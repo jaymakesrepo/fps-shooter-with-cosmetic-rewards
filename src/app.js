@@ -1,0 +1,284 @@
+// The director: loads the bay, runs dives, moves the camera, and answers the menus.
+import * as THREE from 'three';
+import { SunLight } from '../vendor/SunLight.js';
+import { Sound } from './audio.js';
+import { Board, boardView } from './board.js';
+import { dayOf, goalOf, progress } from './daily.js';
+import { GUNS, GUN_IDS, KNIFE, PRIZE, SKINS, TIERS } from './data.js';
+import { Divers } from './divers.js';
+import { FX } from './fx.js';
+import { eyeOf, Game } from './game.js';
+import { flags, kelp, lettering, tufts } from './growth.js';
+import { keyOf, KNIVES } from './guns.js';
+import { drawChart, Hud, nth } from './hud.js';
+import { Input } from './input.js';
+import { Kit } from './kit.js';
+import { makeTextures, material, sandMaterial, SUN, U } from './materials.js';
+import { $, buildMenus, make } from './menu.js';
+import { Nav } from './nav.js';
+import { Post } from './post.js';
+import { keyFor, rewards, tell } from './rewards.js';
+import { Locker, Settings } from './save.js';
+import { Sea } from './sea.js';
+import { Stage } from './stage.js';
+import { Terrain } from './terrain.js';
+import { Things } from './things.js';
+import { angDiff, clamp, damp, dampAng, easeInOut, easeOut, hyp, lerp, sat, smooth, TAU } from './util.js';
+import { View } from './view.js';
+import { World } from './world.js';
+
+const V3 = THREE.Vector3, QUALITY = { low: { px: 1, msaa: 0, ao: false, bloom: false, shadow: 1024 }, medium: { px: 1.25, msaa: 2, ao: false, bloom: true, shadow: 1536 }, high: { px: 1.75, msaa: 4, ao: true, bloom: true, shadow: 2048 } };
+const rest = () => new Promise((r) => { let d = false; const go = () => { if (!d) { d = true; r(); } }; requestAnimationFrame(() => setTimeout(go)); setTimeout(go, 60); });
+const SHEETS = ['settings', 'controls', 'board'];   // cards that open over whatever you were doing
+
+// Views behind the title: where the camera drifts from and to, and what it looks at.
+const SHOTS = [
+  { a: [-40, 5.5, 52], b: [-47, 7, 60], at: [-78, 8, 34] },
+  { a: [64, 9, 38], b: [58, 8, 47], at: [6, 19, -6], tall: { a: [34, 7, 22], b: [27, 9, 28], at: [2, 15, -8] } },
+  { a: [38, 4.5, 56], b: [44, 6, 48], at: [66, 7, 72] },
+  { a: [54, 8, -14], b: [62, 7, -12], at: [84, 7, -44] },
+];
+
+export async function start(show01, fail, opening) {
+  const canvas = $('view'); let r; try { r = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }); } catch { fail(); return; }
+  r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.setPixelRatio(1); r.info.autoReset = false;
+  const set = new Settings(), locker = new Locker(); buildMenus(set, (k) => changed(k));
+
+  // ---- build the bay ------------------------------------------------------------------
+  const step = async (f, words) => { show01(f, words); await rest(); };
+  await step(0.32, 'Painting the seabed'); makeTextures(); const T = new Terrain();
+  await step(0.4, 'Sinking the ships'); const W = new World(T);
+  await step(0.52); const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(72, 1.6, 0.035, 1600); scene.add(cam); const tx = T.textures(); U.uMap.value = tx.map; U.uHgt.value = tx.height;
+  for (const m of T.meshes(sandMaterial())) scene.add(m); for (const [, d] of W.K.parts) { if (!d.p.length) continue; const m = new THREE.Mesh(Kit.toGeometry(d), material('static')); m.castShadow = m.receiveShadow = true; scene.add(m); }
+  await step(0.58, 'Growing kelp'); kelp(scene, W.kelp); tufts(scene, W.tufts); flags(scene, W.flags); try { await Promise.race([document.fonts.load('800 80px "Big Shoulders Stencil"'), new Promise((q) => setTimeout(q, 1500))]); } catch { /* use the fallback face */ } lettering(scene, W.labels, '"Big Shoulders Stencil",Impact,sans-serif');
+  await step(0.62, 'Holding back the water'); const sea = new Sea(scene, r); sea.lamp(W.lamp); const sun = new SunLight(0xffe6c0, 5.6); sun.position.copy(SUN); sun.castShadow = true; sun.shadow.camera.far = 150; sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.05; sun.shadow.radius = 1.5; scene.add(sun);
+  const post = new Post(r), view = new View(cam), divers = new Divers(scene), things = new Things(scene), fx = new FX(scene), hud = new Hud(cam), stage = new Stage(r, sea.env), sound = new Sound(), input = new Input(canvas, $('hud')); scene.add(view.trail);
+  await step(0.68, 'Teaching the rivals the way round'); const nav = new Nav(T, W); let nb = 0; for (const _ of nav.build(-20, -10)) if (++nb % 30 === 0) await step(Math.min(0.76, 0.68 + nb * 0.0002));
+  await step(0.77, 'Tuning the squeezebox'); for (let q = 0, t = performance.now(); q < 1;) { q = sound.prepare(); if (performance.now() - t > 45) { await step(0.77 + q * 0.1); t = performance.now(); } }
+  await step(0.88, 'Polishing the brass'); const chart = drawChart(T, W), thumbs = new Map(), faces = new Map(), snap = (id, finish, w, h) => thumbs.set(keyOf(id, finish), stage.thumb(id, finish, w, h));
+  for (const id of GUN_IDS) { for (const f of ['', 'gold', 'rainbow']) snap(id, f); await step(0.88 + thumbs.size * 0.002); } for (const id of [...KNIVES, 'pearl']) snap(id); const pics = { knife: stage.thumb('rainbow', '', 520, 208), gun: stage.thumb('marlin', 'gold', 520, 208) }; for (const id of ['wrap', 'patch', 'charge', 'wall']) snap(id, '', 128, 128);
+  await step(0.92, 'Dressing the octopuses'); for (const k of SKINS) { faces.set(k.id, stage.portrait(k.id)); await step(0.92 + faces.size * 0.004); } stage.freeThumbs(); hud.setup({ chart, thumbs });
+
+  // ---- state ------------------------------------------------------------------------------
+  let g = null, you = null, mode = 'title', over = null, t = 0, last = performance.now(), fade = 1, fadeTo = 0, offer = null, watch = null;
+  const S = { shot: 0, shotT: 0, dropPitch: -0.95, land: null, kick: 0, rec: 0, shake: 0, fov: 72, hurt: 0, handT: 0, handId: 'charge', quick: null, big: false, wonT: 0, outT: 0, bob: 0, use: null, goal: null, day: '', got: null, missed: false, tick: 0, foe: false, near: null, wasWet: false, conf: 0, rest: 0, card: '' };
+  const show = () => { $('watch').hidden = !!g?.over; document.body.dataset.at = [mode, over, mode === 'out' && S.card].filter(Boolean).join(' '); input.live = !over && (mode === 'drop' || mode === 'play'); if (!input.live) { input.clear(); input.unlock(); }
+    // Only the screen on top can be reached, and it has the keyboard.
+    const top = $(over || (mode === 'out' ? S.card : mode)); for (const e of document.querySelectorAll('.screen')) e.inert = e !== top; if (top === S.top) return; S.top = top; const f = top ? top.querySelector('.card') || top : canvas; f.tabIndex = -1; f.focus({ preventScroll: true });
+  };
+  const swap = (f) => { fadeTo = 1; S.next = f; };          // dip to dark, change what is behind, come back
+  const speak = () => { sound.start(); sound.volume(set.v.vol, set.v.music); };
+  const hear = (dt, s) => { if (S.deaf) return; try { sound.update(dt, s); } catch (e) { S.deaf = true; console.warn('Sound stopped:', e); } };   // sound may fail, the picture may not
+  const click = () => { speak(); sound.play('click', { gain: 0.6, wet: 0 }); };
+
+  function title() { mode = 'title'; over = null; watch = null; S.goal = null; g = new Game({ T, W, nav, skill: 'choppy', you: false, landed: true }); you = null; fx.clear(); S.shotT = 0; S.shot = (S.shot + 1) % SHOTS.length; sound.setMusic('menu'); gifts.side(); show(); }
+  function dive() {
+    board.first = false; speak(); input.clear(); swap(() => {
+      g = new Game({ T, W, nav, skill: set.v.skill, you: true, finish: locker.finish }); you = g.you; you.skin = locker.d.skin; if (you.skin) divers.wear(you.skin); view.dress(you.skin); fx.clear(); mode = 'drop'; over = null; watch = null; hud.reset(g, locker.knife); view.set(locker.knife); Object.assign(S, { dropPitch: -0.95, land: null, kick: 0, rec: 0, shake: 0, hurt: 0, quick: null, big: false, wonT: 0, outT: 0, foe: false, wasWet: false, conf: 0, use: null, handT: 0 }); S.day = dayOf(); Object.assign(S, { goal: locker.did(S.day) ? null : goalOf(S.day), got: null, missed: false }); hud.goal(null); S.c = new V3(you.x + Math.sin(you.yaw) * 9, you.y + 9, you.z + Math.cos(you.yaw) * 9); sound.setMusic('calm'); show(); hud.shout('Pick your spot', { touch: 'Steer with your left thumb, push far to fall faster', pad: 'Steer with the left stick, press it in to fall faster' }[input.kind] || 'Steer with W A S D, hold Shift to fall faster', 4.5);
+    }); input.lock();
+  }
+  function pause() { if (over || (mode !== 'play' && mode !== 'drop')) return; over = 'pause'; score(); sound.pause(true); show(); }
+  function resume() { over = null; sound.pause(false); show(); input.lock(); last = performance.now(); }
+  function open(what) { S.under = over; S.from = document.activeElement; over = what; show(); }
+  function back() { over = S.under || null; S.under = null; show(); S.from?.focus?.({ preventScroll: true }); }
+  function card(c) { S.card = c; show(); }
+
+  // ---- menus --------------------------------------------------------------------------------
+  const press = (id, f) => $(id).addEventListener('click', (e) => { click(); f(e); });
+  press('dive', dive); press('again', dive); press('z-again', dive); press('z-more', () => swap(gifts.reveal)); press('e-gift', () => swap(gifts.reveal)); press('resume', resume); press('leave', () => { sound.pause(false); over = null; swap(title); show(); }); press('e-title', () => swap(title)); press('watch', () => card('watching')); press('w-done', () => card('end')); press('w-next', () => { const L = g.actors.filter((a) => a.alive && a.state === 'live'); if (L.length) { watch = L[(L.indexOf(watch) + 1) % L.length]; S.cut = true; } });
+  press('to-board', () => { wins.draw(); board.sync(); board.call(); open('board'); }); press('to-settings', () => open('settings')); press('p-settings', () => open('settings')); press('to-controls', () => open('controls')); press('p-controls', () => open('controls')); for (const b of document.querySelectorAll('.card .back')) b.addEventListener('click', () => { click(); back(); });
+  press('to-locker', () => swap(() => gifts.rack())); press('z-locker', () => swap(() => gifts.rack(gifts.R.at))); press('l-back', () => swap(title));
+  window.addEventListener('keydown', (e) => { if (e.code !== 'Escape' || e.repeat) return; if (SHEETS.includes(over)) back(); else if (over === 'pause') resume(); else if (mode === 'locker') swap(title); else if (mode === 'out' && S.card === 'watching') card('end'); });
+  input.onpause = pause; input.onkind = (k) => { document.body.classList.toggle('touch', k === 'touch'); document.body.classList.toggle('pad', k === 'pad'); hud.hold(k); }; if (set.touch) { input.kind = 'touch'; document.body.classList.add('touch'); }
+  function changed(k) { if (k === 'vol' || k === 'music') { speak(); sound.volume(set.v.vol, set.v.music); if (k === 'vol') sound.play('hit', { gain: 0.5 }); } if (k === 'quality') { pace.level = set.v.quality === 'auto' ? (set.touch ? 'low' : 'medium') : set.v.quality; pace.fix = set.v.quality !== 'auto'; pace.scale = 1; fit(); } }
+
+  // A gamepad works the menus too: nudge to move about, A to press, B to go back.
+  function nudge(dt) {
+    const o = input.nudge(dt); if (!o) return; if (mode === 'won') { onward(); return; } if (o.back) { if (SHEETS.includes(over)) back(); else if (over === 'pause') resume(); else if (mode === 'locker') swap(title); else if (S.card === 'watching') card('end'); return; } if (o.start && over === 'pause') { resume(); return; }
+    const box = $(over || (mode === 'out' ? S.card : mode)); if (!box) return; const L = [...box.querySelectorAll('button,input')].filter((e) => e.tabIndex >= 0 && !e.disabled && getComputedStyle(e).pointerEvents !== 'none' && e.getClientRects().length), at = document.activeElement, first = box.querySelector('button.main'); if (!L.length) return;
+    if (!L.includes(at)) { (L.includes(first) && over !== 'settings' ? first : L[0]).focus(); return; } if (over === 'board' && o.y) box.querySelector('.card').scrollBy({ top: -o.y * 150 }); if (o.ok) { at.click(); return; } if (at.type === 'range' && o.x) { at.value = +at.value + o.x * at.step; at.dispatchEvent(new Event('input')); return; }
+    const mid = (e) => { const q = (e.closest('label') || e).getBoundingClientRect(); return [q.left + q.width / 2, q.top + q.height / 2]; }, [cx, cy] = mid(at); let best = null, bd = 1e9; for (const e of L) { if (e === at) continue; const [x, y] = mid(e), dx = x - cx, dy = y - cy, go = dx * o.x + dy * o.y, off = Math.abs(dx * o.y) + Math.abs(dy * o.x); if (go < 6) continue; const d = go + off * 2.4; if (d < bd) { bd = d; best = e; } } best?.focus(); best?.scrollIntoView({ block: 'nearest' });
+  }
+
+  // ---- winning, prizes, today's challenge and the board --------------------------------------
+  const board = new Board(locker), wins = boardView({ board, locker, thumbs, faces, keyFor }), enter = (m) => { mode = m; over = null; if (g?.you && g.over) you = null; show(); };
+  // One line for the score card: where you stand among the others, or, the first time, that they can see you now.
+  const standing = () => { const m = board.mine; return board.first ? 'You are on the wins board now. Everyone who can open this game sees your name, wins, prizes and skin there.' : m && board.rows.length > 1 ? `Wins board: ${nth(m.place)} of ${board.rows.length}.` : ''; };
+  const gifts = rewards({ locker, stage, sound, thumbs, faces, pics, enter, swap, click, standing });
+  locker.onchange = () => { if (mode === 'locker') gifts.text(); if (mode === 'title') gifts.side(); }; locker.onsaved = () => board.sync(); board.onchange = () => { if (over === 'board') wins.draw(); if (mode === 'out') score(); gifts.again(); };
+  // The bonus is yours the moment you have earned it, whatever happens to you afterwards.
+  function check() {
+    if (!S.goal || S.got || !you) return; const p = progress(S.goal, you); hud.goal(S.goal, p); if (p.done) { S.got = locker.daily(S.day, S.goal.prize); if (mode === 'play') { hud.shout('Challenge done', S.got === 'pearl' ? 'A pearl is waiting on the surface' : `The ${PRIZE[S.got].name} is yours. It is waiting on the surface.`, 4.5); sound.play('chest', { gain: 0.8, wet: 0.3 }); } if (mode === 'out') score(); }
+    else if (p.off && !S.missed) { S.missed = true; if (you.alive) hud.toast(`Challenge off for this dive: ${S.goal.why}`, 3.4); }
+  }
+  // Fill in the lines on the pause and score cards.
+  function score() { const p = S.goal && progress(S.goal, you), why = S.missed && you.alive ? S.goal.why : ''; tell($('p-day'), S.goal, p, why); tell($('e-day'), S.goal, p); const w = locker.waiting.length > 0, s = standing(); $('e-gift').hidden = !w; $('again').classList.toggle('main', !w); $('e-rank').textContent = s; $('e-rank').hidden = !s; }
+
+  function finish(won) { // you are out, one way or the other
+    const s = you.stats, a = s.shots ? Math.round((s.hits / s.shots) * 100) : 0; locker.record({ won, place: you.place, reeled: s.kills }); if (won) locker.hold(locker.offer(s.killsBy, s.by)); check(); score();
+    const by = you.lastBy, sea = S.how === 'sea'; $('e-by').textContent = sea ? 'The sea took you' : by && S.by ? `Reeled in by ${S.by.name}${S.how === 'knife' ? ' with a knife' : GUNS[S.how] ? ` with a ${GUNS[S.how].name}` : S.how === 'charge' ? ' with a depth charge' : ''}` : 'Reeled in'; $('e-head').textContent = `${nth(you.place)} of ${g.actors.length}`; $('e-stats').replaceChildren(); for (const [k, v] of [['Reeled in', s.kills], ['Damage', Math.round(s.damage)], ['Accuracy', `${a}%`], ['Time dry', `${(g.clock / 60) | 0}:${String((g.clock % 60) | 0).padStart(2, '0')}`]]) { const d = make('div', $('e-stats')); make('dt', d, { textContent: k }); make('dd', d, { textContent: v }); }
+  }
+
+  // ---- what just happened -------------------------------------------------------------------------
+  const D3 = new V3(), P3 = new V3();
+  const jolt = (v) => { S.shake = Math.min(1.4, S.shake + (set.v.sway ? v : v * 0.25)); };
+  const gunOf = (a) => { const y = a.y + a.h * 0.78, c = Math.cos(a.pitch); return P3.set(a.x + Math.cos(a.yaw) * 0.12 - Math.sin(a.yaw) * c * 0.9, y + Math.sin(a.pitch) * 0.9, a.z - Math.sin(a.yaw) * 0.12 - Math.cos(a.yaw) * c * 0.9); };
+  function happen(e) {
+    const a = e.a, me = !!a && a === you, first = me && mode === 'play'; switch (e.type) {
+      case 'land': sound.at('dong', e.x, e.y, e.z, { gain: 1, ref: 14, max: 120 }); for (let i = 0; i < 10; i++) { const q = (i / 10) * TAU; fx.dust(e.x + Math.cos(q) * 1.5, e.y, e.z + Math.sin(q) * 1.5, 0, 2.4); } if (me) { S.land = { t: 0, p: cam.position.clone(), q: cam.quaternion.clone(), f: cam.fov }; mode = 'play'; you.pitch = 0; S.shake = 0; jolt(0.7); view.set(locker.knife); hud.names(false); hud.shout('Find a gun', 'Chests glow. Bubbles hold loot.', 3.4); show(); input.live = true; } break;
+      case 'thud': if (e.v > 3.5) { if (first) { view.thump(e.v); sound.play('thud', { gain: sat(e.v / 14) * 0.8 }); if (e.v > 11) jolt(0.25); } else sound.at('thud', a.x, a.y, a.z, { gain: 0.6, max: 40 }); fx.dust(a.x, a.y, a.z, a.surf || 0, sat(e.v / 9)); } break;
+      case 'mantle': if (first) sound.play('cloth', { gain: 0.6 }); break;
+      case 'jump': if (first) sound.play('jump', { gain: 0.5 }); break;
+      case 'slide': if (first) sound.play('slide', { gain: 0.8 }); else sound.at('slide', a.x, a.y, a.z, { gain: 0.8, max: 40 }); break;
+      case 'vent': sound.at('vent', e.v.x, e.v.y, e.v.z, { gain: 1.2, ref: 12, max: 110 }); fx.spray(e.v.x, e.v.y, e.v.z, 1, e.v.power / 21); if (first) jolt(0.2); break;
+      case 'step': sound.stepAt(a, e.surf, first, e.soft); if (e.surf === 6 || (a.running && !e.soft)) fx.dust(a.x, a.y, a.z, e.surf, e.surf === 6 ? 1 : 0.5); break;
+      case 'shot': shot(e, first); break;
+      case 'hurt': hurt(e); break;
+      case 'down': down(e); break;
+      case 'over': if (e.w && e.w === you) win(); else if (mode === 'out') hud.shout(`${e.w ? e.w.name : 'Nobody'} is the last one dry`, '', 5); break;
+      case 'slash': if (first) { view.swing(); sound.play(locker.knife === 'shucker' ? 'swing' : 'rswing', { gain: 0.8 }); } else sound.at('swing', a.x, a.y + 1, a.z, { gain: 0.8, max: 30 }); break;
+      case 'stab': if (e.v) { sound.at('stab', e.v.x, e.v.y + 1.1, e.v.z, { gain: 1, max: 40 }); if (first) jolt(0.12); } else if (e.h) { hitSound(e.x, e.y, e.z, e.h.surf); if (e.h.surf !== 6) fx.impact(e.x, e.y, e.z, e.h.nx, e.h.ny, e.h.nz, e.h.surf, 0.6); } break;
+      case 'reload': if (first) { if (!GUNS[e.id].single) { const d = GUNS[e.id].reload * TIERS[a.tier].reload; S.rel = [sound.play('magout', { gain: 0.8, delay: d * 0.12 }), sound.play('magin', { gain: 0.9, delay: d * 0.62 }), sound.play('bolt', { gain: 0.6, delay: d * 0.76 })]; } } else sound.at('magin', a.x, a.y + 1, a.z, { gain: 0.6, max: 24 }); break;
+      case 'shell': case 'loaded': if (first && a.slot && GUNS[a.slot.id].single) { sound.play('shell', { gain: 0.8 }); if (e.type === 'loaded') sound.play('pump', { gain: 0.6, delay: 0.1 }); } break;
+      case 'dry': if (first) sound.play('dry', { gain: 0.7 }); break;
+      case 'equip': if (first) { quiet(); view.set(a.gun || locker.knife, a.finish, a.tier); sound.play('equip', { gain: 0.8 }); S.kick = 0; } break;
+      case 'use': if (first) S.use = sound.play(e.id, { gain: 0.9 }); else sound.at(e.id, a.x, a.y + 1, a.z, { gain: 0.7, max: 22 }); break;
+      case 'unuse': case 'used': if (first) { try { S.use?.s.stop(); } catch { /* it had already ended */ } if (e.type === 'used') { sound.play('healed', { gain: 0.7 }); hud.pick(e.id === 'wrap' ? '+40 health' : '+50 suit'); } } break;
+      case 'nope': if (first) { sound.play('nope', { gain: 0.6 }); hud.toast(e.why === 'room' ? 'No room for a breakwater here' : e.why === 'full' ? 'Nothing needs patching' : 'No wraps or patch kits left'); } break;
+      case 'toss': if (first) sound.play('toss', { gain: 0.8 }); else sound.at('toss', a.x, a.y + 1, a.z, { gain: 0.6, max: 26 }); break;
+      case 'clink': sound.at('clink', e.x, e.y, e.z, { gain: 0.9, max: 40 }); break;
+      case 'boom': { sound.at('boom', e.x, e.y, e.z, { gain: 1.5, ref: 14, max: 190, wet: 0.3 }); fx.boom(e.x, e.y, e.z); const d = Math.hypot(e.x - cam.position.x, e.y - cam.position.y, e.z - cam.position.z); jolt(sat(1 - d / 32) * 1.2); break; }
+      case 'wall': sound.at('wall', e.s.x, e.s.y + 1, e.s.z, { gain: 1, max: 60 }); fx.dust(e.s.x, e.s.y, e.s.z, 0, 2); if (first) { S.handT = 0.34; S.handId = 'wallkit'; } break;
+      case 'wallbreak': sound.at('crack', e.s.x, e.s.y + 1, e.s.z, { gain: 1.1, max: 80 }); fx.splinters(e.s.x, e.s.y, e.s.z); break;
+      case 'chest': sound.at('chest', e.c.x, e.c.y + 0.5, e.c.z, { gain: 1, max: 40 }); fx.chest(e.c.x, e.c.y, e.c.z); break;
+      case 'take': { const l = e.l, c = l.kind === 'gun' ? new THREE.Color(TIERS[l.tier].hex).toArray() : [0.8, 0.95, 1]; if (Math.abs(l.x - cam.position.x) + Math.abs(l.z - cam.position.z) < 50) fx.pop(l.x, l.y + 0.5, l.z, c); if (me) { sound.play(l.kind === 'gun' ? 'take' : 'pop', { gain: 0.7, rate: l.kind === 'gun' ? 1 : 0.95 + Math.random() * 0.2 }); hud.pick(l.kind === 'gun' ? `${TIERS[l.tier].name} ${GUNS[l.gun].name}` : l.kind === 'ammo' ? `${l.n} ${{ light: 'light rounds', heavy: 'heavy rounds', shells: 'shells', bolts: 'bolts' }[l.ammo]}` : `${l.n > 1 ? `${l.n} × ` : ''}${{ wrap: 'Kelp wrap', patch: 'Patch kit', charge: 'Depth charge', wall: 'Breakwater' }[l.kind]}`); } break; }
+      case 'tide': if (!you || mode === 'won') break; if (e.mode === 'close') { sound.play('horn', { gain: 0.8, wet: 0.5 }); hud.shout('The sea is coming', 'Follow the yellow mark on the compass', 3.6); } else if (e.mode === 'hold') sound.play('bell', { gain: 0.5, wet: 0.4 }); break;
+    }
+  }
+  const quiet = () => { for (const s of S.rel || []) try { s?.s.stop(); } catch { /* already over */ } S.rel = null; };
+  const hitSound = (x, y, z, surf) => sound.at(surf === 2 ? 'imetal' : surf === 3 || surf === 7 ? 'iwood' : surf === 6 ? 'water1' : surf === 1 ? 'irock' : 'isand', x, y, z, { gain: 0.8, ref: 5, max: 45, rate: 0.9 + Math.random() * 0.25 });
+  function shot(e, first) {
+    const { a, id, hits } = e, gd = GUNS[id], m = first ? view.muzzle : gunOf(a), mx = m.x, my = m.y, mz = m.z, d = Math.hypot(mx - cam.position.x, my - cam.position.y, mz - cam.position.z), big = id === 'grouper' || id === 'longfin'; D3.set(-Math.sin(a.yaw) * Math.cos(a.pitch), Math.sin(a.pitch), -Math.cos(a.yaw) * Math.cos(a.pitch));
+    if (first) { view.fire(id); sound.play(id, { gain: 0.9, wet: 0.2, rate: 0.97 + Math.random() * 0.06 }); if (id === 'grouper') sound.play('pump', { gain: 0.6, delay: 0.26 }); if (id === 'longfin') sound.play('bolt', { gain: 0.7, delay: 0.42 }); fx.flash(mx + D3.x * 1.1, my + D3.y * 1.1 + 0.12, mz + D3.z * 1.1, big ? 15 : 8, big ? 0.09 : 0.06); fx.smoke(mx, my, mz, D3.x, D3.y, D3.z, big ? 0.9 : 0.45); const j = view.eject; if (id !== 'longfin') fx.casing(j.x, j.y, j.z, Math.cos(a.yaw), -Math.sin(a.yaw), a.vx, a.vz, a.y, big); jolt(big ? 0.22 : 0.05); }
+    else { sound.shotAt(id, mx, my, mz, d); if (d < 140) fx.muzzle(mx, my, mz, D3.x, D3.y, D3.z, big); if (d < 26 && !fx.lt) fx.flash(mx, my, mz, 14, 0.05); if (you?.alive && d < 95) hud.heard(a); }
+    hits.forEach((h, i) => {
+      if (i < 4 || hits.length === 1) fx.tracer(mx, my, mz, h.x, h.y, h.z, first, e.tier === 3); const q = h.h; if (q && q.what !== 'actor') { const n = Math.hypot(h.x - cam.position.x, h.z - cam.position.z); if (n < 90) fx.impact(h.x, h.y, h.z, q.nx, q.ny, q.nz, q.surf, id === 'longfin' ? 1.6 : 1); if (i === 0 && n < 45) hitSound(h.x, h.y, h.z, q.surf); }
+      if (i === 0 && !first && you?.alive && mode === 'play') { const ex = cam.position.x - mx, ey = cam.position.y - my, ez = cam.position.z - mz, k = ex * D3.x + ey * D3.y + ez * D3.z, len = Math.hypot(h.x - mx, h.y - my, h.z - mz); if (k > 4 && k < len + 1) { const mi = Math.hypot(ex - D3.x * k, ey - D3.y * k, ez - D3.z * k); if (mi < 2.4 && q?.a !== you) sound.play('whizz', { gain: 0.5 * (1 - mi / 2.6), rate: 0.9 + Math.random() * 0.3 }); } }
+    });
+  }
+  function hurt(e) {
+    const { v, by } = e; if (v === you) { S.hurt = Math.min(1, S.hurt + 0.25 + e.d / 60); if (e.how !== 'sea') { jolt(0.16 + e.d / 160); sound.play(e.broke ? 'suit' : 'hurt', { gain: 0.9 }); } else sound.play('cold', { gain: 0.7 }); if (by && by !== you) hud.sting(by.x, by.z); if (e.broke && mode === 'play') hud.toast('Suit breached'); return; }
+    if (e.how !== 'sea' && e.x !== undefined) fx.puncture(e.x, e.y, e.z, by ? (v.x - by.x) / 10 : 0, by ? (v.z - by.z) / 10 : 0, e.suit > 0, e.head); if (e.broke) fx.suitBreak(v.x, v.y + 1.1, v.z); if (by === you && you) { hud.number(e); hud.mark(v.hp <= 0.5 ? 'kill' : e.head ? 'head' : e.suit > 0 ? 'suit' : ''); sound.play(e.head && e.how !== 'knife' ? 'head' : 'hit', { gain: 0.7, wet: 0, rate: e.suit > 0 ? 1.12 : 1 }); if (e.broke) sound.play('suit', { gain: 0.6 }); }
+  }
+  function down(e) {
+    const { v, by } = e; hud.down(v, by, e.how); fx.reel(v.x, v.y, v.z); sound.at('winch', v.x, v.y + 1, v.z, { gain: 0.9, ref: 8, max: 80 }); sound.at('reel', v.x, v.y + 1, v.z, { gain: 1, ref: 8, max: 60 });
+    if (v === you) { S.how = e.how; S.by = by; mode = 'out'; S.outT = 0; S.done = false; quiet(); watch = null; S.land = { t: 0, p: cam.position.clone(), q: cam.quaternion.clone(), f: cam.fov }; view.root.visible = false; S.card = ''; sound.setMusic('none'); show(); }
+    else if (by === you && you) { sound.play('kill', { gain: 0.8 }); hud.toast(`You reeled in ${v.name}`); } if (you?.alive && g.alive <= 5 && g.alive > 1 && mode === 'play') { sound.setMusic('final'); if (g.alive === 5 || g.alive === 3 || g.alive === 2) hud.shout(g.alive === 2 ? 'One rival left' : `${g.alive} left`, '', 2.4); }
+  }
+  function win() { mode = 'won'; S.wonT = 0; S.conf = 0; S.done = false; quiet(); view.root.visible = false; hud.reset(g, locker.knife); S.land = { t: 0, p: cam.position.clone(), q: cam.quaternion.clone(), f: cam.fov }; S.face = you.yaw; sound.setMusic('none'); finish(true); you.cur = 0; you.use = null; show(); }
+  const onward = () => { if (mode === 'won' && S.wonT > 1.8 && !S.done) { S.done = true; swap(gifts.reveal); } }; window.addEventListener('pointerdown', onward); window.addEventListener('keydown', onward);
+
+  // ---- your hands on the controls -----------------------------------------------------------------------
+  function interact() { if (!offer) return false; if (offer.type === 'chest') g.open(you, offer.o); else g.take(you, offer.o, true); return true; }
+  function cycle(d) { const L = [1, 2, 3, 0].filter((n) => !n || you.guns[n - 1]), i = L.indexOf(you.cur); g.select(you, L[(i + d + L.length) % L.length]); }
+  function control(dt, o) {
+    const a = you, i = a.in, v = set.v, zoom = Math.tan((cam.fov * Math.PI) / 360) / Math.tan((S.base * Math.PI) / 360), slow = assist(dt, o); let sx = o.lx * v.sens * zoom * slow, sy = o.ly * v.sens * zoom * slow * (v.invert ? -1 : 1); a.yaw -= sx; if (mode === 'drop') S.dropPitch = clamp(S.dropPitch - sy, -1.45, -0.3); else a.pitch = clamp(a.pitch - sy, -1.5, 1.5); if (S.rec > 0 && sy > 0) S.rec = Math.max(0, S.rec - sy);
+    const c = Math.cos(a.yaw), s = Math.sin(a.yaw); i.mx = o.x * c - o.y * s; i.mz = -o.x * s - o.y * c; i.sprint = (o.sprint || (v.sprint && o.y > 0.5)) && (mode === 'drop' || o.y > 0.3); i.crouch = o.crouch; i.hold = o.jump; S.lx = sx; S.ly = sy;
+    if (mode === 'drop') { for (const t of o.taps) { if (t === 'pause') pause(); if (t === 'map') S.big = !S.big; } i.fire = i.press = i.ads = false; return; }
+    i.ads = o.ads; i.fire = o.fire; if (o.press) i.press = true; if (input.kind === 'touch' && v.autofire && S.foe && a.slot && a.cool <= 0 && !a.reloadT) { i.fire = true; i.press = true; }
+    for (const t of o.taps) switch (t) { case 'jump': i.jump = true; break; case 'reload': i.reload = true; break; case 'act': interact(); break; case 'padx': if (!interact()) i.reload = true; break; case 'heal': g.heal(a); break; case 'charge': if (!g.toss(a) && !a.items.charge) hud.toast('No depth charges'); break; case 'wall': if (!g.build(a) && !a.items.wall) hud.toast('No breakwaters left'); break; case 'knife': if (a.cur) { S.quick = { back: a.cur, t: 0 }; g.select(a, 0); a.equipT = 0.1; } else i.press = true; break; case 'inspect': view.inspect(); break; case 'map': S.big = !S.big; break; case 'pause': pause(); break; case 'next': cycle(1); break; case 'prev': cycle(-1); break; default: if (t[0] === 's') { S.quick = null; g.select(a, +t[1]); } }
+    if (S.quick) { const q = S.quick; q.t += dt; if (a.cur !== 0) S.quick = null; else if (q.t > 0.1 && !q.hit) { q.hit = true; a.equipT = 0; g.slash(a); } else if (q.t > 0.52) { S.quick = null; if (!o.fire) g.select(a, q.back); } }
+  }
+  // Thumbs and sticks get a gentle hand near a target.
+  function assist(dt, o) {
+    if (input.kind === 'mouse' || mode !== 'play' || !you.slot) return 1; const y = eyeOf(you); let best = null, bd = 0.075; for (const a of g.actors) { if (a === you || !a.alive || a.state !== 'live') continue; const dx = a.x - you.x, dz = a.z - you.z, d = hyp(dx, dz); if (d > 80 || d < 1) continue; const ya = angDiff(you.yaw, Math.atan2(-dx, -dz)), pa = Math.atan2(a.y + a.h * 0.72 - y, d) - you.pitch, q = Math.hypot(ya, pa); if (q < bd + 0.35 / d && g.sight(you.x, y, you.z, a.x, a.y + a.h * 0.72, a.z)) { bd = q; best = { ya, pa }; } } if (!best) return 1; if (Math.abs(o.lx) + Math.abs(o.ly) > 0.0004 || hyp(o.x, o.y) > 0.2) { const k = 1 - Math.exp(-dt * (you.ads > 0.5 ? 5 : 3)); you.yaw += best.ya * k; you.pitch += best.pa * k * 0.7; } return 0.58;
+  }
+
+  // ---- the camera ---------------------------------------------------------------------------------------------
+  const A3 = new V3(), B3 = new V3(), QA = new THREE.Quaternion(), EU = new THREE.Euler(0, 0, 0, 'YXZ'), M4 = new THREE.Matrix4(), UP = new V3(0, 1, 0);
+  const lookAt = (p, at) => QA.setFromRotationMatrix(M4.lookAt(p, at, UP));
+  const clear = (from, to, pad = 0.35) => { D3.subVectors(to, from); const d = D3.length(); D3.divideScalar(d || 1); const h = g.trace(from.x, from.y, from.z, D3.x, D3.y, D3.z, d + pad, null, false); if (h) to.copy(from).addScaledVector(D3, Math.max(0.4, h.t - pad)); const y = T.height(to.x, to.z) + 0.4; if (to.y < y) to.y = y; return to; };
+  const mark = landing(scene); let calm = false; try { calm = matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { /* no preference known */ }
+  function camera(dt) {
+    const port = cam.aspect < 1.1; S.base = Math.max((360 / Math.PI) * Math.atan(Math.tan((set.v.fov * Math.PI) / 360) / (16 / 9)), Math.min(98, (360 / Math.PI) * Math.atan(Math.tan((58 * Math.PI) / 360) / cam.aspect))); let fov = S.base; mark.visible = false;
+    if (mode === 'title') {
+      S.shotT += dt; const s = (port && SHOTS[S.shot].tall) || SHOTS[S.shot], q = S.shotT / 17, go = calm ? 0.4 : q; if (q > 1) { S.shot = (S.shot + 1) % SHOTS.length; S.shotT = 0; S.blink = 1; return camera(0); } A3.set(...s.a).lerp(B3.set(...s.b), go); A3.y += T.height(A3.x, A3.z); B3.set(...s.at); cam.position.copy(A3); cam.quaternion.copy(lookAt(A3, B3)); fov = port ? 76 : 50;
+    } else if (mode === 'drop') {
+      const b = you.bell, n = b.node >= 0 ? b.node : 0, gy = nav.y[n], alt = b.y - gy, k = sat(alt / 40), p = lerp(-0.42, S.dropPitch, k), c = Math.cos(p), dist = lerp(8.5, 11, k); B3.set(b.x, b.y + 2.2, b.z); A3.set(b.x + Math.sin(you.yaw) * c * dist, b.y + 2.6 - Math.sin(p) * dist, b.z + Math.cos(you.yaw) * c * dist); if (alt < 40) clear(B3, A3); S.c.x = damp(S.c.x, A3.x, 9, dt); S.c.z = damp(S.c.z, A3.z, 9, dt); S.c.y = A3.y; cam.position.copy(S.c); EU.set(p, you.yaw, 0); cam.quaternion.setFromEuler(EU); fov = S.base + 6; mark.visible = true; mark.position.set(nav.x[n], gy + 0.06, nav.z[n]); mark.userData.k.value = sat(alt / 14); S.alt = alt;
+    } else if (mode === 'play') {
+      const a = you, gd = a.slot && GUNS[a.slot.id], run = a.ground && a.slideT <= 0 && !a.mantle ? hyp(a.vx, a.vz) : 0;
+      // Recoil climbs fast and settles part of the way back.
+      S.kick += a.kick; a.kick = 0; const up = S.kick * (1 - Math.exp(-dt * 26)); S.kick -= up; a.pitch = Math.min(1.5, a.pitch + (up * Math.PI) / 180); S.rec += (up * Math.PI) / 180 * 0.62; const sd = a.kickX * (1 - Math.exp(-dt * 26)); a.kickX -= sd; a.yaw += (sd * Math.PI) / 180; if (a.shotT > 0.09 && S.rec > 0) { const d = S.rec * (1 - Math.exp(-dt * 8)); S.rec -= d; a.pitch -= d; }
+      S.bob += dt * run * 1.55; const w = set.v.sway ? sat(run / 7) * (1 - a.ads * 0.85) : 0; cam.position.set(a.x, eyeOf(a) - (a.lift || 0) + Math.abs(Math.cos(S.bob)) * 0.035 * w - 0.02 * w, a.z); S.tilt = damp(S.tilt || 0, (a.slideT > 0 ? 0.05 : 0) * (set.v.sway ? 1 : 0), 8, dt); const h = S.shake * S.shake, q = t * 34; EU.set(a.pitch + Math.sin(q * 1.1) * h * 0.022 - (view.land.x || 0) * -0.25, a.yaw + Math.sin(q * 0.83 + 2) * h * 0.02, Math.sin(S.bob) * 0.0035 * w + S.tilt + Math.sin(q * 0.71) * h * 0.03); cam.quaternion.setFromEuler(EU);
+      const e = easeInOut(a.ads); fov = lerp(S.base + (a.running ? 5 : 0) + (a.slideT > 0 ? 7 : 0), (360 / Math.PI) * Math.atan(Math.tan((S.base * Math.PI) / 360) / (gd ? gd.zoom : 1)), e); const L = S.land; if (L) { L.t += dt / 0.85; const k = easeInOut(sat(L.t)); A3.copy(cam.position); QA.copy(cam.quaternion); cam.position.lerpVectors(L.p, A3, k); cam.quaternion.copy(L.q).slerp(QA, k); if (L.t >= 1) S.land = null; } S.fov = a.ads > 0 ? fov : damp(S.fov, fov, 9, dt); fov = S.fov;
+    } else if (mode === 'out') {
+      S.outT += dt; const L = S.land, k = S.outT; if (k < 3) { A3.set(you.x + Math.sin(you.yaw) * 3.4, you.y + 3 + k * 1.5, you.z + Math.cos(you.yaw) * 3.4); B3.set(you.x, you.y + 1, you.z); clear(B3.clone(), A3); const q = easeOut(sat(k / 0.9)); cam.position.lerpVectors(L.p, A3, q); cam.quaternion.copy(L.q).slerp(lookAt(cam.position, B3), sat(k / 0.8)); if (k > 1.5 && !S.done) { S.done = true; finish(false); card('end'); } } else follow(dt, k < 3.05); fov = lerp(S.base, 58, sat(k));
+    } else if (mode === 'won') {
+      S.wonT += dt; const k = S.wonT, L = S.land, an = S.face + Math.PI + 0.55 - k * 0.24, R = lerp(3.1, 4.6, sat(k / 6)) * (port ? 1.35 : 1); B3.set(you.x, you.y + 1.32, you.z); A3.set(you.x + Math.sin(an) * R, you.y + 1.0 + k * 0.10, you.z + Math.cos(an) * R); clear(B3.clone(), A3); B3.y += 0.25; const q = easeInOut(sat(k / 1.1)); cam.position.lerpVectors(L.p, A3, q); cam.quaternion.copy(L.q).slerp(lookAt(A3, B3), q); fov = lerp(L.f, port ? 62 : 50, q); you.cheer = 1;
+    }
+    // While the score card is up, keep whoever you are watching clear of it.
+    S.side = damp(S.side || 0, mode === 'out' && S.card === 'end' && cam.aspect > 1.2 ? 0.2 : 0, 4, dt); if (S.side > 0.002) cam.setViewOffset(1, 1, -S.side, 0, 1, 1); else if (cam.view?.enabled) cam.clearViewOffset();
+    if (Math.abs(cam.fov - fov) > 0.01) { cam.fov = fov; cam.updateProjectionMatrix(); } cam.updateMatrixWorld(); S.shake = Math.max(0, S.shake - dt * 2.6);
+  }
+  // Watching the rest: over the shoulder of whoever is still in it.
+  function follow(dt, snap) {
+    if (!watch || (!watch.alive && watch.reelT > 1.4)) { const n = (watch ? watch.lastBy : S.by) || null; watch = n?.alive && !n.you ? n : g.actors.filter((a) => a.alive && a.state === 'live')[0] || watch; S.wy = watch?.yaw || 0; snap = true; } if (S.cut) { S.cut = false; S.wy = watch.yaw; snap = true; } const w = watch; if (!w) return; if (S.who !== w) { S.who = w; $('w-who').textContent = w.name; } S.wy = g.over ? S.wy + dt * 0.3 : dampAng(S.wy, w.yaw, 2.2, dt); B3.set(w.x, w.y + 1.6, w.z); A3.set(w.x + Math.sin(S.wy) * 4.6 + Math.cos(S.wy) * 0.9, w.y + 2.7, w.z + Math.cos(S.wy) * 4.6 - Math.sin(S.wy) * 0.9); clear(B3.clone(), A3); S.wp = snap || !S.wp ? A3.clone() : S.wp.lerp(A3, 1 - Math.exp(-7 * dt)); S.wa = snap || !S.wa ? B3.clone() : S.wa.lerp(B3, 1 - Math.exp(-10 * dt)); cam.position.copy(S.wp); B3.copy(S.wa); B3.x -= Math.sin(S.wy) * 6; B3.z -= Math.cos(S.wy) * 6; cam.quaternion.copy(lookAt(S.wp, B3));
+  }
+
+  // ---- size and speed ------------------------------------------------------------------------------------------------
+  const pace = { level: set.v.quality === 'auto' ? (set.touch ? 'low' : 'medium') : set.v.quality, fix: set.v.quality !== 'auto', scale: 1, cap: 1, list: [], hold: 0, tried: false, off: false };
+  function fit() {
+    const q = QUALITY[pace.level], w = Math.max(2, innerWidth), h = Math.max(2, innerHeight), px = Math.min(devicePixelRatio || 1, q.px), k = Math.min(1, 2560 / (w * px)), W2 = Math.round(w * px * k), H2 = Math.round(h * px * k); if (canvas.width !== W2 || canvas.height !== H2) r.setSize(W2, H2, false); post.size(W2 * pace.scale, H2 * pace.scale, q.msaa); post.ao = q.ao; post.bloom = q.bloom; if (sun.shadow.mapSize.x !== q.shadow) { sun.shadow.mapSize.set(q.shadow, q.shadow); sun.shadow.map?.dispose(); sun.shadow.map = null; } cam.aspect = w / h; cam.updateProjectionMatrix(); hud.resize(w, h);
+  }
+  window.addEventListener('resize', fit);
+  function measure(raw) { // keep it smooth: sharpness gives way first, then detail
+    if (pace.off || raw > 0.25 || document.hidden) return; pace.hold -= raw; pace.list.push(raw); if (pace.list.length < 40) return; const m = pace.list.sort((a, b) => a - b)[20] * 1000; pace.list.length = 0; if (pace.hold > 0) return; const L = ['low', 'medium', 'high'], i = L.indexOf(pace.level);
+    if (m > 21.5) { if (pace.scale > 0.62) { pace.cap = Math.max(0.6, pace.scale - 0.05); pace.scale = Math.max(0.6, pace.scale * clamp(Math.sqrt(17 / m), 0.72, 0.92)); pace.hold = 0.8; pace.up = 14; fit(); } else if (!pace.fix && i > 0) { pace.level = L[i - 1]; pace.tried = true; pace.scale = 0.8; pace.cap = 1; pace.hold = 1.5; fit(); } }
+    else if (m < 17.8) { pace.up = (pace.up || 0) - 0.7; if (pace.scale < pace.cap - 0.01 && pace.up <= 0) { pace.scale = Math.min(pace.cap, pace.scale + 0.08); pace.hold = 0.8; fit(); } else if (!pace.fix && !pace.tried && pace.scale > 0.98 && i < 2 && mode === 'title') { pace.level = L[i + 1]; pace.tried = i + 1 === 2; pace.hold = 1.5; fit(); } }
+  }
+
+  // ---- every frame ---------------------------------------------------------------------------------------------------------
+  const base = { ads: 0, speed: 0, ground: true, sprint: false, crouch: false, slide: false, vy: 0, dx: 0, dy: 0, reload: 0, equip: 1, use: null, throwT: 0, throwId: 'charge', empty: false, hide: false, scoped: false };
+  function hands(dt) {
+    const a = you, w = a.slot, gd = w && GUNS[w.id], scoped = !!gd?.scope && a.ads > 0.82; S.handT -= dt; S.scoped = scoped; view.update(dt, Object.assign(base, { ads: easeInOut(a.ads), speed: hyp(a.vx, a.vz), ground: a.ground && !a.mantle, sprint: a.running, crouch: a.crouch, slide: a.slideT > 0, vy: a.vy, dx: S.lx || 0, dy: S.ly || 0, reload: a.reloadT > 0 && gd ? a.reloadT / (gd.reload * TIERS[w.tier].reload) : 0, equip: 1 - sat(a.equipT / 0.32), use: a.use, throwT: Math.max(a.throwT - 0.16, S.handT, 0), throwId: S.handT > 0 ? S.handId : 'charge', empty: !!w && w.mag === 0, hide: scoped || (S.land && S.land.t < 0.72) || mode !== 'play', scoped })); if (a.mantle) view.land.v -= dt * 1.2;
+  }
+  function world(dt) { // one step of the match and everything it stirs up
+    for (const a of g.actors) a.floorAt = (x, z) => g.floorAt(x, z, a.y + 0.6); let left = dt; while (left > 1e-5) { const h = Math.min(left, 1 / 45); g.step(h); left -= h; for (const e of g.events.splice(0)) happen(e); if (mode === 'title') { g.tide.r = 104; g.tide.x = g.tide.z = 0; g.tide.left = 99; g.tide.mode = 'hold'; } }
+    if (you && (mode === 'play' || mode === 'drop' || mode === 'out')) check(); if (you && mode === 'play') { offer = g.offer(you); const y = eyeOf(you), c = Math.cos(you.pitch), h = you.slot ? g.trace(you.x, y, you.z, -Math.sin(you.yaw) * c, Math.sin(you.pitch), -Math.cos(you.yaw) * c, GUNS[you.slot.id].scope ? 200 : GUNS[you.slot.id].far * 1.1, you) : null; S.foe = h?.what === 'actor'; } else { offer = null; S.foe = false; }
+    if (you?.slideT > 0 && mode === 'play' && Math.random() < dt * 40) fx.dust(you.x, you.y, you.z, you.surf, 0.6);
+  }
+  function frame(now) {
+    requestAnimationFrame(frame); const raw = (now - last) / 1000; last = now; if (raw <= 0) return; let dt = Math.min(raw, 0.05); if (raw < 1) measure(raw);
+    // Fades between places.
+    fade = clamp(fade + Math.sign(fadeTo - fade) * dt * 4.2, Math.min(fade, fadeTo), Math.max(fade, fadeTo)); if (S.next && fade >= 1) { const f = S.next; S.next = null; f(); fadeTo = 0; if (S.next) fadeTo = 1; } if (S.blink) { S.blink = Math.max(0, S.blink - dt * 1.6); }
+    const f = post.fx; f.fade = Math.max(easeInOut(fade), S.blink ? S.blink : 0); r.info.reset();
+    if (!input.live) nudge(raw); if (mode === 'prize' || mode === 'locker') { t += dt; gifts.update(t, dt); hear(dt, { wall: 60, inside: false, hush: true }); stage.render(post, t); return; }
+    if (mode === 'title' && (S.tick += raw) > 15) { S.tick = 0; gifts.today(); }   // the challenge turns over at midnight
+    if (over && you) { post.render(scene, cam, t); return; }        // paused: hold the picture
+    const o = input.poll(dt); if (you && (mode === 'play' || mode === 'drop') && !over) { control(dt, o); if (over) return; }
+    const slow = mode === 'won' ? lerp(0.22, 1, smooth(0.9, 2.2, S.wonT)) : 1; t += dt; world(dt * slow); camera(dt); if (you && mode === 'play') hands(dt); else view.root.visible = false; view.trail.visible = view.trail.visible && mode === 'play';
+    const c = cam.position, wet = hyp(c.x - g.tide.x, c.z - g.tide.z) > g.tide.r && c.y < 34; sea.update(t, dt, g.tide, c); divers.update(dt * slow, t, g.actors, mode === 'play' ? you : null); things.update(g, c, offer?.type === 'gun' ? offer.o : null); fx.update(dt * slow);
+    S.hurt = Math.max(0, S.hurt - dt * 2.2); f.hurt = S.hurt * S.hurt; f.low = damp(f.low, mode === 'play' && you.hp < 35 ? 1 - you.hp / 50 : 0, 5, dt); f.wet = damp(f.wet, wet ? 1 : 0, 8, dt); f.gold = damp(f.gold, mode === 'won' ? 0.12 : 0, 2, dt); if (wet !== S.wasWet && mode === 'play') { S.wasWet = wet; sound.play('water0', { gain: 0.9 }); jolt(0.2); }
+    if (you) { hud.update(dt, { a: mode === 'out' ? watch : you, yaw: mode === 'out' ? S.wy || 0 : you.yaw, drop: mode === 'drop', alt: S.alt || 0, spread: spread(), foe: S.foe, scoped: S.scoped && mode === 'play', big: S.big && (mode === 'play' || mode === 'drop'), offer: mode === 'play' && !you.use ? offer : null }); hud.names(mode === 'drop'); }
+    Object.assign(sound.l, { x: c.x, y: c.y, z: c.z, yaw: mode === 'out' ? S.wy || 0 : you ? you.yaw : 0 }); hear(dt, { wall: Math.max(0, g.tide.r - hyp(c.x - g.tide.x, c.z - g.tide.z)), inside: wet, fall: mode === 'drop', high: sat(c.y / 60), hush: mode === 'won' });
+    if (mode === 'won') { if (S.wonT > 0.5 && S.conf === 0) { S.conf = 1; sound.setMusic('win'); } if (S.conf && S.wonT > S.conf * 0.5 && S.conf < 9) { S.conf++; const q = S.conf * 2.4; fx.confetti(you.x + Math.cos(q) * 2.2, you.y + 0.4, you.z + Math.sin(q) * 2.2, 34); } if (S.wonT > 6.4) onward(); }
+    if (mode === 'title' && g.over && g.overT > 5) swap(title); if (mode === 'out' && g.over && !$('watch').hidden) show(); if (mode === 'out' && S.card === 'watching' && g.over && g.overT > 5) card('end'); post.render(scene, cam, t);
+  }
+  function spread() { const px = innerHeight / 2 / Math.tan((cam.fov * Math.PI) / 360); return you?.slot ? 3 + Math.tan((g.spread(you) * Math.PI) / 180) * px : 6; }
+
+  // ---- ready ------------------------------------------------------------------------------------------------------------------
+  // Your own two records, private and shared, if this view has them. The game never waits for either.
+  async function online() {
+    try { const c = window.claude, [user, db] = c?.use ? await Promise.all([c.use('user'), c.use('db')]) : []; if (!user || !db) { board.none(); return; } const id = await user.id(); await locker.connect({ id, db }); await board.connect({ id, db, user }); } catch { board.none(); }
+  }
+  await step(0.95, 'Opening the hatch'); fit(); title(); document.body.dataset.at = 'load'; camera(0); sea.update(0, 0.016, g.tide, cam.position); divers.update(0.016, 0, g.actors, null); things.update(g, cam.position, null); fx.update(0.016); divers.wear('reef', 0.06).show(true); try { await Promise.race([r.compileAsync(scene, cam), new Promise((q) => setTimeout(q, 6000))]); } catch { /* it will compile as it goes */ } divers.drop('reef');
+  await step(1); await opening; $('intro').remove(); fadeTo = 0; fade = 1; document.body.classList.add('ready', 'first'); setTimeout(() => document.body.classList.remove('first'), 2600); show(); last = performance.now(); requestAnimationFrame(frame); online();
+  if (location.hostname === 'localhost') window.app = { THREE, S, sea, set, locker, pace, post, scene, cam, view, sound, input, hud, fx, stage, nav, T, W, r, sun, title, dive, gifts, board, wins, check, resume, pause, fit, KNIFE, get g() { return g; }, get you() { return you; }, get mode() { return mode; }, get t() { return t; }, SHOTS, step: (n, dt) => { for (let i = 0; i < n; i++) world(dt); }, draw: () => post.render(scene, cam, t) };
+}
+
+// Where the bell will come down: a ring on the ground and a thin column of light.
+function landing(scene) {
+  const G = new THREE.Group(), k = { value: 1 }, mk = (geo, fs, blending) => { const m = new THREE.Mesh(geo, new THREE.ShaderMaterial({ uniforms: { k, uTime: U.uTime }, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending, vertexShader: 'varying vec2 u; void main(){ u=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: `varying vec2 u; uniform float k,uTime; void main(){ ${fs} }` })); m.renderOrder = 6; m.frustumCulled = false; G.add(m); return m; };
+  const p = new THREE.PlaneGeometry(9, 9); p.rotateX(-Math.PI / 2); mk(p, 'vec2 q=u*2.-1.; float r=length(q), a=atan(q.y,q.x), d=step(.3,fract(a*1.9099+uTime*.3)); float w=smoothstep(.075,.045,abs(r-.62))*d+smoothstep(.05,.025,abs(r-.36)); float e=smoothstep(.12,.05,abs(r-.62))*d+smoothstep(.10,.04,abs(r-.36)); float p=smoothstep(.06,.0,abs(r-fract(uTime*.7)*.9))*.55*(1.-r); float A=clamp(max(e*.7,w)+p,0.,1.)*k; gl_FragColor=vec4(mix(vec3(.01,.05,.06),vec3(1.5,1.02,.02),clamp(w+p,0.,1.)),A);', THREE.NormalBlending).material.depthTest = false;
+  const c = new THREE.CylinderGeometry(0.5, 0.5, 70, 20, 1, true); c.translate(0, 35, 0); mk(c, 'gl_FragColor=vec4(vec3(1.,.72,.1)*pow(1.-u.y,2.2)*.95*k,1.);', THREE.AdditiveBlending); G.userData.k = k; G.visible = false; scene.add(G); return G;
+}

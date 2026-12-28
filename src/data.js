@@ -1,0 +1,84 @@
+// Numbers and names that define a match. No code lives here.
+
+export const GUNS = {
+  minnow: { name: 'Minnow', kind: 'Pistol', ammo: 'light', dmg: 24, head: 1.8, rate: 6.5, mag: 14, reload: 1.3, hip: 0.9, ads: 0.22, bloom: 0.34, auto: false, kick: 1.15, side: 0.3, near: 26, far: 62, low: 0.55, zoom: 1.18, adsT: 0.13, move: 1.0, range: [6, 24], price: 1 },
+  sprat: { name: 'Sprat', kind: 'SMG', ammo: 'light', dmg: 14, head: 1.6, rate: 13, mag: 32, reload: 1.9, hip: 2.1, ads: 1.05, bloom: 0.16, auto: true, kick: 0.42, side: 0.34, near: 16, far: 42, low: 0.5, zoom: 1.16, adsT: 0.14, move: 1.0, range: [4, 18], price: 2 },
+  marlin: { name: 'Marlin', kind: 'Rifle', ammo: 'heavy', dmg: 28, head: 1.7, rate: 6.2, mag: 30, reload: 2.2, hip: 1.35, ads: 0.24, bloom: 0.2, auto: true, kick: 0.78, side: 0.26, near: 48, far: 110, low: 0.62, zoom: 1.45, adsT: 0.19, move: 0.96, range: [12, 48], price: 3 },
+  grouper: { name: 'Grouper', kind: 'Shotgun', ammo: 'shells', dmg: 9, pellets: 10, head: 1.35, rate: 1.1, mag: 6, reload: 0.5, single: true, hip: 4.3, ads: 3.4, bloom: 0, auto: false, kick: 4.6, side: 0.8, near: 9, far: 26, low: 0.22, zoom: 1.12, adsT: 0.18, move: 0.96, range: [2, 10], price: 2 },
+  longfin: { name: 'Longfin', kind: 'Sniper', ammo: 'bolts', dmg: 95, head: 2.2, rate: 0.75, mag: 5, reload: 2.6, hip: 5, ads: 0.0, bloom: 0, auto: false, kick: 5.2, side: 0.9, near: 300, far: 400, low: 1, zoom: 4, scope: true, adsT: 0.28, move: 0.9, range: [30, 90], price: 3 },
+};
+export const GUN_IDS = Object.keys(GUNS);
+export const KNIFE = { name: 'Shucker', dmg: 45, back: 1.6, reach: 2.1, rate: 2.1 };
+
+// Loot grades, flown as signal flags: white, blue, red, yellow.
+export const TIERS = [
+  { name: 'Salvage', color: '#f2efe4', hex: 0xf2efe4, mul: 1.0, reload: 1.0 },
+  { name: 'Shipshape', color: '#3f8cff', hex: 0x2f7bff, mul: 1.08, reload: 0.95 },
+  { name: "Captain's", color: '#ff4a4f', hex: 0xff3038, mul: 1.16, reload: 0.9 },
+  { name: 'Relic', color: '#ffc800', hex: 0xffc800, mul: 1.25, reload: 0.8 },
+];
+
+export const AMMO = {
+  light: { name: 'Light rounds', tin: 30, max: 180, start: 0 },
+  heavy: { name: 'Heavy rounds', tin: 30, max: 150, start: 0 },
+  shells: { name: 'Shells', tin: 6, max: 30, start: 0 },
+  bolts: { name: 'Bolts', tin: 5, max: 20, start: 0 },
+};
+export const AMMO_IDS = Object.keys(AMMO);
+
+export const ITEMS = {
+  wrap: { name: 'Kelp wrap', what: '+40 health', max: 6, time: 2.4, heal: 40 },
+  patch: { name: 'Patch kit', what: '+50 suit', max: 4, time: 3.0, suit: 50 },
+  charge: { name: 'Depth charge', what: 'Thrown', max: 4 },
+  wall: { name: 'Breakwater', what: 'Cover', max: 5 },
+};
+export const CHARGE = { dmg: 95, r: 6.2, fuse: 1.9, speed: 19 };
+export const WALL = { w: 3.2, h: 2.15, d: 0.34, hp: 250, rise: 0.32 };
+
+// The sea comes in five steps: wait, then close to the next radius.
+export const TIDE = [
+  { hold: 45, close: 35, r: 92, dps: 3 },
+  { hold: 30, close: 30, r: 56, dps: 5 },
+  { hold: 25, close: 25, r: 32, dps: 8 },
+  { hold: 20, close: 22, r: 15, dps: 12 },
+  { hold: 12, close: 25, r: 0.1, dps: 18 },
+];
+
+export const PLAYERS = 20;
+export const NAMES = ['Barnaby', 'Old Kettle', 'Pickle', 'Mrs. Tansy', 'Dogfish', 'Wick', 'Moss', 'Juno Reef', 'Tollan', 'Bosun Bea', 'Captain Nim', 'Eel', 'Salt', 'Cobble', 'Marlow', 'Sprocket', 'Ferris', 'Oona', 'Quill', 'Hob'];
+
+// Suit and helmet colours for the other divers (linear light).
+export const SUITS = [
+  [0x1c4f8a, 0xe8dfc8], [0x8f2a1e, 0xe0b040], [0x2c6b4a, 0xd8d2c0], [0x5a3a7a, 0xe08a30], [0x9a5a1c, 0x2a5a66], [0x2a2e36, 0xc23a2a], [0x1f7a80, 0xe6c050],
+  [0xa03a5a, 0xe8e0d0], [0x6a6a30, 0x9a3020], [0x3a5aa8, 0xd05030], [0x7a4a30, 0x60a090], [0x305a30, 0xe0a0a8], [0x8a7a5a, 0x203a6a], [0x602028, 0x8ab0b8], [0x2a7a5a, 0xe8c8a0],
+  [0x484848, 0xe8b030], [0x9a6a20, 0xe8e4d8], [0x204a5a, 0xe07050], [0x704060, 0xc0d0a0],
+];
+export const YOU = [0xd98a16, 0xece4d0];
+
+// What you can keep. Winning a dive earns one of WON, the daily challenge earns the next of BONUS.
+// 'of' is what it goes on: only one finish can be in use on each weapon.
+export const PRIZE = {
+  rainbow: { name: 'Rainbow knife', of: 'knife', model: 'rainbow' }, gilt: { name: 'Gold knife', of: 'knife', model: 'gilt' },
+  ...Object.fromEntries(GUN_IDS.flatMap((g) => [[g, { name: `Gold ${GUNS[g].name}`, of: g, model: g, finish: 'gold' }], [`rainbow-${g}`, { name: `Rainbow ${GUNS[g].name}`, of: g, model: g, finish: 'rainbow' }]])),
+  pearl: { name: 'Pearl', of: 'pearl', model: 'pearl' },
+};
+export const WON = ['rainbow', ...GUN_IDS], BONUS = ['gilt', ...GUN_IDS.map((g) => `rainbow-${g}`)];
+
+// Diver skins, each for more wins than the last.
+export const SKINS = [
+  { id: '', name: 'Brass and canvas', need: 0, what: 'The suit you came in.' },
+  { id: 'reef', name: 'Reef octopus', need: 1, what: 'Rust and cream, with eight arms that never quite settle.' },
+  { id: 'ring', name: 'Blue ring', need: 3, what: 'The rings light up one after another. In the wild, that means back away.' },
+  { id: 'flapjack', name: 'Flapjack', need: 5, what: 'Webbed from arm to arm, with ears that do nothing useful.' },
+  { id: 'blanket', name: 'Blanket octopus', need: 8, what: 'Trails a cape the colours of oil on water.' },
+  { id: 'kraken', name: 'Kraken', need: 12, what: 'Gold bands, lit suckers and a crown of spines.' },
+];
+
+// Measured over 40 or more matches each with a stand-in player: an ordinary one wins about 9 in 10 calm dives, 4 in 10 choppy
+// ones and 1 in 10 in a gale; a beginner about 6 in 10, 1 or 2 in 10, and none. 'open' and 'first' are the gentler first minute.
+export const SKILL = {
+  calm: { name: 'Calm', err: 1.9, react: 1.15, toYou: 0.42, onYou: 1, burst: 0.75, sight: 0.75, open: 0.5, first: 1 },
+  choppy: { name: 'Choppy', err: 1.5, react: 0.85, toYou: 0.55, onYou: 2, burst: 1, sight: 0.95, open: 0.5, first: 1 },
+  gale: { name: 'Gale', err: 1.1, react: 0.6, toYou: 0.7, onYou: 3, burst: 1.2, sight: 1.1, open: 0.85, first: 2 },
+};
+export const RINGS = { seconds: [0, 60, 120, 180, 230, 270, 300], alive: [20, 16, 12, 7, 4, 2, 1] };

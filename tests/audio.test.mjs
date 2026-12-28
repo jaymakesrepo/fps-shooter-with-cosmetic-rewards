@@ -1,0 +1,3 @@
+import fs from 'node:fs'; const { Sound } = await import('../src/audio.js'); const s=new Sound(); const t0=performance.now(); let worst=[0,'']; let n=0; while(true){ const a=performance.now(), nm=s.names[s.i||0]; if(!nm) break; s.prepare(); const d=performance.now()-a; if(d>worst[0]) worst=[d,nm]; }
+let tot=0; const bad=[]; for(const k of s.names){ const b=s.buf[k]; let p=0,e=0; for(const v of b){ if(!isFinite(v)){bad.push(k);break;} p=Math.max(p,Math.abs(v)); e+=v*v; } tot+=b.length/44100; const rms=Math.sqrt(e/b.length); if(p<.05||rms<.002) bad.push(k+' quiet '+p.toFixed(3)); }
+console.log('sounds',s.names.length,'seconds',tot.toFixed(1),'built in',(performance.now()-t0|0)+'ms','slowest',worst,'bad',bad);

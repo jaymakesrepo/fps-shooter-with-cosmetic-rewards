@@ -1,0 +1,3 @@
+const t0=performance.now(); const { gun, gunGeometry, prop, PROPS, BUILD } = await import('../src/guns.js'); console.log('import',(performance.now()-t0|0));
+for(const id of Object.keys(BUILD)) for(const g of id==='rainbow'?[false]:[false,true]){ const t=performance.now(); const o=gun(id,g); let v=0,i=0; for(const [,d] of o.parts){v+=d.p.length/3;i+=d.i.length/3;} console.log(id,g?'gold':'','parts',[...o.parts.keys()].join(','),'verts',v,'tris',i,(performance.now()-t).toFixed(0)+'ms'); }
+for(const id of Object.keys(PROPS)){ const g=prop(id); console.log('prop',id,g.attributes.position.count,g.index.count/3); }

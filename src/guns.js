@@ -1,0 +1,230 @@
+// Every gun, knife and pick-up, built from the geometry kit. Barrels point along -Z,
+// up is +Y, and the origin sits in the palm of the right hand.
+import * as THREE from 'three';
+import { ball, box, cyl, dome, Kit, lathe, LOOK, pill, profile, rbox, ring, tube, xf } from './kit.js';
+
+const Q = -Math.PI / 2, TAU = Math.PI * 2;
+// Round section along the barrel, from z=a (back) to z=b (front).
+const bar = (K, r0, r1, a, b, y, o, seg = 16, x = 0, open = false) => K.add(cyl(r0, r1, a - b, seg, open), xf(x, y, (a + b) / 2, Q, 0, 0), o);
+const slab = (K, w, h, l, x, y, z, o, r = 0.006, rx = 0, ry = 0, rz = 0) => K.add(rbox(w, h, l, r, 2), xf(x, y, z, rx, ry, rz), o);
+const hoop = (K, r, t, z, y, o, seg = 20) => K.add(ring(r, t, seg, 6), xf(0, y, z), o);
+const side = (K, pts, w, x, y, z, o, bevel = 0.004, holes = []) => K.add(profile(pts, w, bevel, holes), xf(x, y, z), o);
+
+// Colours are linear light. Gold swaps every surface for polished or engraved gold, with a little pearl.
+// Rainbow is the winner's knife turned into a gun: shifting enamel, pearl grips, pale gold fittings.
+function paint(finish, enamel) {
+  if (finish === 'rainbow') {
+    const r = { color: 0xffffff, look: LOOK.rainbow, rough: 0.14, metal: 0.5 }, p = { color: 0xf6f0ea, look: LOOK.pearl, rough: 0.2 }, g = { color: 0xffc865, metal: 1, rough: 0.14 };
+    return { steel: { color: 0xd8dcec, metal: 1, rough: 0.15 }, dark: { color: 0x1c1638, metal: 0.8, rough: 0.28 }, brass: g, enamel: r, stripe: g, wood: p, rope: { color: 0xffb23c, metal: 1, rough: 0.3 }, leather: p, rubber: { color: 0x1c1638, metal: 0.6, rough: 0.4 } };
+  }
+  if (finish) {
+    const g = { color: 0xffb23c, metal: 1, rough: 0.2, look: LOOK.gold }, s = { color: 0xffc865, metal: 1, rough: 0.16 };
+    return { steel: s, dark: { color: 0xb87414, metal: 1, rough: 0.3 }, brass: { color: 0xffe0a0, metal: 1, rough: 0.12 }, enamel: g, stripe: { color: 0xf4ead8, rough: 0.2, look: LOOK.pearl }, wood: { color: 0xff9f1e, metal: 1, rough: 0.27 }, rope: g, leather: { color: 0xf0e8dc, rough: 0.25, look: LOOK.pearl }, rubber: { color: 0xb87414, metal: 1, rough: 0.34 } };
+  }
+  return {
+    steel: { color: 0x565d61, metal: 1, rough: 0.27 }, dark: { color: 0x0c0e10, metal: 0.6, rough: 0.4 }, brass: { color: 0xd9a548, metal: 1, rough: 0.24 },
+    enamel: { color: enamel, metal: 0.12, rough: 0.24 }, stripe: { color: 0xe9e2cf, rough: 0.3 }, wood: { color: 0x3a1809, rough: 0.34, look: LOOK.rubber }, rope: { color: 0xbfa577, rough: 0.95, look: LOOK.rubber },
+    leather: { color: 0x220d05, rough: 0.55, look: LOOK.rubber }, rubber: { color: 0x101314, rough: 0.75, look: LOOK.rubber },
+  };
+}
+const TAG = { rough: 0.45, tint: 1 };   // the loot-grade band, coloured per gun
+
+// Shared trigger and guard.
+function trigger(K, P, z, y = 0.022) {
+  K.add(tube([[0, y, z - 0.012], [0, y - 0.034, z - 0.02], [0, y - 0.04, z - 0.045], [0, y - 0.034, z - 0.066], [0, y + 0.004, z - 0.074]], 0.0042, 18, 6), null, P.dark);
+  K.add(tube([[0, y + 0.004, z - 0.04], [0, y - 0.014, z - 0.046], [0, y - 0.026, z - 0.04]], 0.0036, 8, 6), null, P.brass);
+}
+function grip(K, P, o = {}) {
+  const w = o.w ?? 0.034, h = o.h ?? 0.115, lean = o.lean ?? 0.3;
+  side(K, [[0.022, 0.03], [-0.026, 0.03], [-0.03 - h * lean * 0.55, -h * 0.55], [-0.03 - h * lean, -h], [0.012 - h * lean, -h - 0.006], [0.014 - h * lean * 0.4, -h * 0.45], [0.02, -0.01]], w, 0, 0, 0, P.wood, 0.011);
+  for (const s of [1, -1]) K.add(cyl(0.0052, 0.0052, 0.003, 10), xf(s * w * 0.5, -0.03, 0.012, 0, 0, Q), P.brass);
+}
+
+// Each builder returns where hands, sights, muzzle and ejected cases go.
+export const BUILD = {
+  // Snub brass pistol with an enamel frame and a fishtail hammer.
+  minnow(K, P) {
+    K.into('body'); grip(K, P);
+    side(K, [[0.150, 0.066], [0.150, 0.040], [0.074, 0.032], [0.06, 0.018], [0.0, 0.016], [-0.034, 0.03], [-0.046, 0.05], [-0.046, 0.066]], 0.028, 0, 0, 0, P.enamel, 0.005);
+    trigger(K, P, -0.01, 0.024);
+    bar(K, 0.0098, 0.0098, -0.13, -0.196, 0.083, P.steel, 14); hoop(K, 0.0098, 0.0028, -0.194, 0.083, P.brass);
+    bar(K, 0.0062, 0.0062, -0.15, -0.1965, 0.083, { color: 0x050505, rough: 0.9 }, 10);
+    slab(K, 0.031, 0.011, 0.036, 0, 0.052, -0.118, TAG, 0.003);
+    K.add(profile([[-0.044, 0.07], [-0.058, 0.09], [-0.066, 0.106], [-0.056, 0.1], [-0.05, 0.108], [-0.036, 0.09], [-0.034, 0.072]], 0.009, 0.002), null, P.dark);
+    K.into('slide');
+    side(K, [[0.156, 0.068], [0.162, 0.076], [0.158, 0.098], [0.146, 0.104], [-0.036, 0.104], [-0.044, 0.096], [-0.044, 0.068]], 0.031, 0, 0, 0, P.brass, 0.006);
+    for (let i = 0; i < 6; i++) slab(K, 0.0325, 0.022, 0.0028, 0, 0.087, 0.03 - i * 0.0078, P.dark, 0.001, 0.2);
+    slab(K, 0.0324, 0.012, 0.04, 0.0006, 0.095, -0.052, P.dark, 0.002);
+    K.add(rbox(0.004, 0.011, 0.009, 0.0015, 2), xf(0, 0.109, -0.142), { color: 0xffe28a, glow: 0.3 }); for (const s of [1, -1]) slab(K, 0.006, 0.009, 0.007, s * 0.0072, 0.108, 0.034, P.dark, 0.001);
+    K.into('mag'); side(K, [[0.008, 0.02], [-0.026, 0.02], [-0.062, -0.118], [-0.062, -0.127], [-0.016, -0.127], [-0.016, -0.118]], 0.022, 0, 0, 0.004, P.dark, 0.003);
+    return { fore: [0.004, -0.028, -0.02], foreRot: [0.25, -0.5, 0.3], sight: [0, 0.114, 0.035], muzzle: [0, 0.083, -0.2], eject: [0.018, 0.098, -0.05], len: 0.25, hold: 'pistol' };
+  },
+
+  // Tube-steel submachine gun fed from a sardine tin on its side.
+  sprat(K, P) {
+    K.into('body'); grip(K, P, { lean: 0.2 }); trigger(K, P, -0.012, 0.03);
+    bar(K, 0.0245, 0.0245, 0.085, -0.175, 0.066, P.enamel, 20); for (const z of [0.08, -0.028, -0.168]) hoop(K, 0.0245, 0.0032, z, 0.066, P.brass);
+    slab(K, 0.03, 0.03, 0.13, 0, 0.036, -0.03, P.dark, 0.004);
+    bar(K, 0.0195, 0.0195, -0.175, -0.285, 0.066, P.steel, 18); bar(K, 0.0105, 0.0105, -0.285, -0.33, 0.066, P.dark, 14); hoop(K, 0.0112, 0.0034, -0.328, 0.066, P.brass);
+    for (let i = 0; i < 4; i++) for (let a = 0; a < 6; a++) { const t = (a / 6) * TAU + (i % 2) * 0.52; K.add(cyl(0.0056, 0.0056, 0.003, 8), xf(Math.cos(t) * 0.0192, 0.066 + Math.sin(t) * 0.0192, -0.195 - i * 0.024, 0, 0, t + Q), { color: 0x040505, rough: 0.9 }); }
+    slab(K, 0.036, 0.034, 0.052, -0.034, 0.066, -0.092, P.dark, 0.004); slab(K, 0.0045, 0.0365, 0.054, -0.05, 0.066, -0.092, TAG, 0.001);
+    K.add(tube([[0, 0.066, 0.08], [0, 0.066, 0.17], [0, 0.056, 0.205], [0, 0.0, 0.215], [0, -0.052, 0.21]], 0.0072, 22, 8), null, P.steel); K.add(tube([[0, 0.03, 0.03], [0, 0.026, 0.12], [0, 0.0, 0.205]], 0.0056, 14, 7), null, P.steel); slab(K, 0.032, 0.118, 0.016, 0, 0.006, 0.217, P.leather, 0.007);
+    K.add(ring(0.0105, 0.0024, 16, 6), xf(0, 0.106, 0.048), P.dark); K.add(cyl(0.0022, 0.0022, 0.012, 6), xf(0, 0.0945, 0.048), P.dark); slab(K, 0.004, 0.022, 0.006, 0, 0.098, -0.155, P.dark, 0.001); K.add(ball(0.0032, 8, 6), xf(0, 0.108, -0.155), { color: 0xff7a40, glow: 0.35 });
+    slab(K, 0.003, 0.016, 0.052, 0.0236, 0.07, -0.058, { color: 0x060606, rough: 0.8 }, 0.001);
+    K.into('bolt'); bar(K, 0.0045, 0.0045, 0.012, -0.012, 0.0, P.brass, 8, 0); K.add(cyl(0.004, 0.004, 0.03, 8), xf(0.014, 0, 0, 0, 0, Q), P.brass); K.add(ball(0.0088, 12, 8), xf(0.032, 0, 0), P.brass);
+    K.into('mag'); // the tin: rounded, ribbed, with its key still on
+    K.add(rbox(0.128, 0.05, 0.074, 0.021, 3), xf(-0.112, 0.066, -0.092), { ...P.steel, rough: 0.2 }); K.add(rbox(0.1, 0.0535, 0.05, 0.016, 2), xf(-0.112, 0.066, -0.092), P.enamel.look ? P.enamel : { ...P.enamel, color: 0xc08a06 }); K.add(rbox(0.086, 0.0545, 0.018, 0.006, 2), xf(-0.112, 0.066, -0.092), P.enamel.look ? P.stripe : { color: 0x700a05, rough: 0.35 });
+    for (const x of [-0.074, -0.15]) K.add(rbox(0.004, 0.0525, 0.077, 0.002, 1), xf(x, 0.066, -0.092), P.steel); K.add(ring(0.011, 0.0022, 14, 6), xf(-0.186, 0.074, -0.092, 0, Math.PI / 2, 0), P.brass); K.add(cyl(0.0028, 0.0028, 0.05, 7), xf(-0.178, 0.066, -0.092, Q, 0, 0), P.brass);
+    return { fore: [0, 0.048, -0.232], foreRot: [0.1, 0, 0], sight: [0, 0.106, 0.075], muzzle: [0, 0.066, -0.335], eject: [0.028, 0.072, -0.058], bolt: [0.022, 0.078, -0.02], len: 0.55, hold: 'long' };
+  },
+
+  // Long-billed rifle in hull enamel with a white boot stripe.
+  marlin(K, P) {
+    K.into('body'); grip(K, P, { lean: 0.36 }); trigger(K, P, -0.014, 0.03);
+    side(K, [[0.17, 0.10], [0.196, 0.086], [0.196, 0.046], [0.11, 0.028], [-0.045, 0.03], [-0.085, 0.044], [-0.085, 0.09], [-0.06, 0.102]], 0.04, 0, 0, 0, P.enamel, 0.007);
+    side(K, [[0.19, 0.074], [0.19, 0.066], [-0.084, 0.066], [-0.084, 0.074]], 0.0412, 0, 0, 0, P.stripe, 0.0005);
+    side(K, [[-0.078, 0.084], [-0.13, 0.082], [-0.262, 0.076], [-0.288, 0.066], [-0.294, -0.052], [-0.278, -0.062], [-0.22, -0.02], [-0.13, 0.032], [-0.078, 0.044]], 0.036, 0, 0, 0, P.wood, 0.012); side(K, [[-0.284, 0.074], [-0.298, 0.07], [-0.304, -0.058], [-0.284, -0.066]], 0.038, 0, 0, 0, P.brass, 0.004);
+    side(K, [[0.196, 0.094], [0.40, 0.084], [0.415, 0.074], [0.40, 0.05], [0.196, 0.042]], 0.042, 0, 0, 0, P.wood, 0.012);
+    for (let i = 0; i < 6; i++) for (const s of [1, -1]) slab(K, 0.003, 0.018, 0.013, s * 0.0205, 0.068, -0.23 - i * 0.027, P.dark, 0.001);
+    hoop(K, 0.024, 0.0045, -0.202, 0.068, P.brass); hoop(K, 0.0205, 0.0042, -0.402, 0.068, P.brass);
+    bar(K, 0.0125, 0.0092, -0.4, -0.56, 0.07, P.steel, 16); bar(K, 0.0148, 0.0112, -0.55, -0.62, 0.07, P.dark, 16); hoop(K, 0.0126, 0.003, -0.555, 0.07, P.brass); bar(K, 0.006, 0.006, -0.6, -0.6215, 0.07, { color: 0x040404, rough: 0.9 }, 10);
+    side(K, [[0.555, 0.084], [0.47, 0.09], [0.40, 0.108], [0.41, 0.088], [0.555, 0.076]], 0.006, 0, 0, 0, P.enamel, 0.002);   // sail-fin front sight
+    slab(K, 0.0036, 0.017, 0.007, 0, 0.116, -0.402, { color: 0xffe28a, glow: 0.3 }, 0.001);
+    side(K, [[0.17, 0.10], [0.17, 0.106], [-0.05, 0.106], [-0.05, 0.10]], 0.018, 0, 0, 0, P.dark, 0.002); K.add(ring(0.0125, 0.003, 20, 6), xf(0, 0.124, 0.03), P.dark); slab(K, 0.02, 0.01, 0.014, 0, 0.109, 0.03, P.dark, 0.002);
+    slab(K, 0.042, 0.024, 0.02, 0, 0.066, -0.176, TAG, 0.002); slab(K, 0.003, 0.02, 0.062, 0.0205, 0.082, -0.062, { color: 0x060606, rough: 0.8 }, 0.001);
+    K.into('bolt'); K.add(cyl(0.0042, 0.0042, 0.026, 8), xf(0.012, 0, 0, 0, 0, Q), P.steel); K.add(pill(0.007, 0.012, 8), xf(0.026, 0, 0, Q, 0, 0), P.brass);
+    K.into('mag'); side(K, [[0.128, 0.045], [0.072, 0.045], [0.066, -0.03], [0.082, -0.094], [0.108, -0.138], [0.158, -0.116], [0.134, -0.068], [0.126, -0.02]], 0.027, 0, 0, 0, P.dark, 0.004); for (let i = 0; i < 3; i++) side(K, [[0.13 + i * 0.006, -0.02 - i * 0.032], [0.073 + i * 0.007, -0.026 - i * 0.034], [0.074 + i * 0.007, -0.032 - i * 0.034], [0.132 + i * 0.006, -0.026 - i * 0.032]], 0.0285, 0, 0, 0, P.brass, 0.001);
+    return { fore: [0, 0.04, -0.29], foreRot: [0, 0, 0], sight: [0, 0.124, 0.075], muzzle: [0, 0.07, -0.625], eject: [0.024, 0.084, -0.06], bolt: [0.02, 0.084, -0.02], len: 0.92, hold: 'long' };
+  },
+
+  // Fat-mouthed pump gun with a rope-bound slide.
+  grouper(K, P) {
+    K.into('body'); grip(K, P, { lean: 0.42, h: 0.1 }); trigger(K, P, -0.012, 0.03);
+    side(K, [[0.12, 0.112], [0.135, 0.10], [0.135, 0.036], [-0.04, 0.03], [-0.07, 0.05], [-0.07, 0.094], [-0.04, 0.112]], 0.046, 0, 0, 0, P.enamel, 0.009);
+    side(K, [[-0.062, 0.09], [-0.12, 0.076], [-0.27, 0.056], [-0.282, 0.046], [-0.286, -0.076], [-0.268, -0.086], [-0.19, -0.032], [-0.1, 0.018], [-0.062, 0.036]], 0.042, 0, 0, 0, P.wood, 0.014); side(K, [[-0.276, 0.054], [-0.292, 0.05], [-0.297, -0.082], [-0.274, -0.09]], 0.044, 0, 0, 0, P.rubber, 0.005);
+    bar(K, 0.0205, 0.0205, -0.13, -0.5, 0.086, P.steel, 20); K.add(lathe([[0.0205, 0], [0.0215, 0.03], [0.026, 0.055], [0.034, 0.072], [0.036, 0.078], [0.031, 0.079], [0.024, 0.06], [0.0165, 0.03]], 22), xf(0, 0.086, -0.488, Q, 0, 0), P.brass); bar(K, 0.0165, 0.0165, -0.5, -0.53, 0.086, { color: 0x040404, rough: 0.9 }, 14);
+    bar(K, 0.0125, 0.0125, -0.13, -0.44, 0.048, P.dark, 14); for (const z of [-0.15, -0.44]) { hoop(K, 0.0225, 0.004, z, 0.086, P.brass); hoop(K, 0.0145, 0.0036, z, 0.048, P.brass); }
+    slab(K, 0.048, 0.03, 0.022, 0, 0.076, -0.106, TAG, 0.002); slab(K, 0.003, 0.028, 0.07, 0.0235, 0.082, -0.052, { color: 0x060606, rough: 0.8 }, 0.001); K.add(ball(0.0056, 10, 8), xf(0, 0.115, -0.47), P.brass); slab(K, 0.012, 0.006, 0.09, 0, 0.1145, -0.03, P.dark, 0.002);
+    for (let i = 0; i < 4; i++) { const z = 0.034 - i * 0.026; K.add(cyl(0.0088, 0.0088, 0.04, 12), xf(-0.033, 0.07, z), P.enamel.look ? P.stripe : { color: 0x7a0b06, rough: 0.4 }); K.add(cyl(0.0094, 0.0094, 0.01, 12), xf(-0.033, 0.052, z), P.brass); } slab(K, 0.012, 0.014, 0.112, -0.027, 0.07, -0.005, P.leather, 0.003);
+    K.into('pump'); bar(K, 0.0215, 0.0235, 0.055, -0.055, 0, P.wood, 18); for (let i = 0; i < 8; i++) K.add(ring(0.0232, 0.0046, 18, 6), xf(0, 0, 0.032 - i * 0.0092, 0, 0, 0), P.rope); for (const z of [0.052, -0.053]) K.add(ring(0.0225, 0.0036, 18, 6), xf(0, 0, z), P.brass);
+    return { fore: [0, 0.028, -0.27], foreRot: [0, 0, 0], sight: [0, 0.122, 0.07], muzzle: [0, 0.086, -0.57], eject: [0.026, 0.084, -0.05], pump: [0, 0.05, -0.27], len: 0.87, hold: 'long' };
+  },
+
+  // Slim bolt-action under a brass ship's telescope.
+  longfin(K, P) {
+    K.into('body'); grip(K, P, { lean: 0.5, h: 0.092 }); trigger(K, P, -0.014, 0.026);
+    side(K, [[0.17, 0.066], [0.36, 0.062], [0.52, 0.056], [0.53, 0.046], [0.36, 0.03], [0.16, 0.018], [-0.05, 0.02], [-0.1, 0.03], [-0.2, -0.01], [-0.292, -0.074], [-0.306, -0.066], [-0.306, 0.05], [-0.29, 0.066], [-0.16, 0.072], [-0.11, 0.058], [-0.06, 0.066]], 0.04, 0, 0, 0, P.wood, 0.013); side(K, [[-0.298, 0.064], [-0.314, 0.06], [-0.316, -0.072], [-0.298, -0.08]], 0.042, 0, 0, 0, P.brass, 0.005);
+    side(K, [[0.17, 0.092], [0.18, 0.066], [-0.075, 0.062], [-0.085, 0.078], [-0.07, 0.092]], 0.034, 0, 0, 0, P.enamel, 0.007);
+    bar(K, 0.0135, 0.0098, -0.165, -0.76, 0.08, P.steel, 16); bar(K, 0.0155, 0.0155, -0.745, -0.83, 0.08, P.brass, 16); for (let i = 0; i < 3; i++) hoop(K, 0.0152, 0.0028, -0.765 - i * 0.022, 0.08, P.dark); bar(K, 0.0072, 0.0072, -0.81, -0.8315, 0.08, { color: 0x040404, rough: 0.9 }, 10);
+    for (const z of [-0.24, -0.47]) { hoop(K, 0.019, 0.004, z, 0.07, P.brass); } slab(K, 0.0365, 0.028, 0.022, 0, 0.077, -0.15, TAG, 0.002); side(K, [[0.77, 0.094], [0.72, 0.108], [0.66, 0.094]], 0.005, 0, 0, 0, P.enamel, 0.0015);
+    // The telescope: three brass draws, leather between, glass at both ends.
+    const y = 0.134; bar(K, 0.0185, 0.0185, 0.03, -0.1, y, P.leather, 22); bar(K, 0.0165, 0.0165, 0.085, 0.03, y, P.brass, 22); bar(K, 0.0225, 0.0225, -0.1, -0.19, y, P.brass, 22); bar(K, 0.0205, 0.0225, 0.108, 0.085, y, P.brass, 22);
+    for (const [z, r] of [[0.03, 0.019], [-0.1, 0.0228], [-0.188, 0.0232], [0.106, 0.0208], [-0.035, 0.0192]]) hoop(K, r, 0.003, z, y, P.brass); K.add(cyl(0.0205, 0.0205, 0.002, 22), xf(0, y, -0.1885, Q, 0, 0), { color: 0x0b3038, rough: 0.04, look: LOOK.glass }); K.add(cyl(0.0178, 0.0178, 0.002, 22), xf(0, y, 0.1085, Q, 0, 0), { color: 0x0a1c20, rough: 0.04, look: LOOK.glass });
+    for (const z of [0.0, -0.13]) { slab(K, 0.016, 0.032, 0.016, 0, 0.105, z, P.dark, 0.003); } K.add(cyl(0.0088, 0.0088, 0.016, 14), xf(0, y + 0.024, -0.036), P.brass);
+    K.into('bolt'); bar(K, 0.0088, 0.0088, 0.05, -0.03, 0, P.steel, 12); K.add(tube([[0, 0, 0.036], [0.022, -0.006, 0.036], [0.042, -0.024, 0.04]], 0.0046, 12, 7), null, P.steel); K.add(ball(0.0115, 14, 10), xf(0.046, -0.029, 0.041), P.brass);
+    K.into('mag'); side(K, [[0.13, 0.03], [0.06, 0.03], [0.062, -0.022], [0.126, -0.03]], 0.026, 0, 0, 0, P.dark, 0.004);
+    return { fore: [0, 0.024, -0.3], foreRot: [0, 0, 0], sight: [0, 0.134, 0.16], muzzle: [0, 0.08, -0.835], eject: [0.022, 0.092, -0.03], bolt: [0.004, 0.084, 0.03], len: 1.15, hold: 'long' };
+  },
+
+  // Everyday oyster knife.
+  shucker(K, P) {
+    K.into('body'); K.add(lathe([[0, -0.062], [0.012, -0.06], [0.0165, -0.045], [0.0155, -0.01], [0.0175, 0.02], [0.013, 0.036], [0.0105, 0.04], [0, 0.04]], 18), xf(0, 0, 0, Q, 0, 0), P.wood);
+    K.add(cyl(0.023, 0.023, 0.005, 20), xf(0, 0, -0.043, Q, 0, 0), P.brass); K.add(cyl(0.0085, 0.0075, 0.02, 12), xf(0, 0, -0.055, Q, 0, 0), P.brass); K.add(ball(0.0068, 10, 8), xf(0, 0, 0.063), P.brass);
+    side(K, [[0.06, 0.012], [0.12, 0.016], [0.158, 0.012], [0.178, 0.001], [0.16, -0.01], [0.12, -0.014], [0.06, -0.011]], 0.0075, 0, 0, 0, { ...P.steel, rough: 0.22 }, 0.0032);
+    return { muzzle: [0, 0, -0.18], len: 0.24, hold: 'knife' };
+  },
+
+  // The winner's knife: a swept, gill-slotted blade that never settles on one colour.
+  rainbow(K) {
+    const R = { color: 0xffffff, look: LOOK.rainbow, rough: 0.14, metal: 0.5 }, G = { color: 0xffc865, metal: 1, rough: 0.14 }, E = { color: 0xffb23c, metal: 1, look: LOOK.gold }, W = { color: 0xf6f0ea, look: LOOK.pearl, rough: 0.2 };
+    K.into('body');
+    side(K, [[0.052, 0.021], [0.1, 0.0245], [0.15, 0.03], [0.2, 0.043], [0.247, 0.066], [0.262, 0.078], [0.256, 0.05], [0.24, 0.018], [0.212, -0.008], [0.17, -0.024], [0.12, -0.0275], [0.075, -0.021], [0.066, -0.013], [0.052, -0.013]], 0.0092, 0, 0, 0, R, 0.0042,
+      [0, 1, 2].map((i) => { const x = 0.106 + i * 0.026, h = 0.0085 - i * 0.0008; return [[x, 0.003 - h], [x + 0.0055, 0.004 - h * 0.5], [x + 0.008, 0.005 + h * 0.6], [x + 0.0025, 0.006 + h], [x - 0.002, 0.004]]; }));
+    side(K, [[0.056, 0.032], [0.049, 0.044], [0.041, 0.034], [0.041, -0.026], [0.05, -0.04], [0.058, -0.026]], 0.016, 0, 0, 0, E, 0.004);
+    side(K, [[0.042, 0.0165], [0.0, 0.019], [-0.04, 0.0145], [-0.064, 0.0175], [-0.066, -0.0165], [-0.036, -0.018], [-0.014, -0.0145], [0.012, -0.0185], [0.042, -0.0145]], 0.0215, 0, 0, 0, W, 0.0075); for (const z of [-0.022, 0.012, 0.044]) for (const s of [1, -1]) K.add(dome(0.0045, 10, 5), xf(s * 0.0105, 0, z, 0, 0, -s * Math.PI / 2), G);
+    K.add(ring(0.0155, 0.0052, 22, 9), xf(0, -0.002, 0.083, 0, Math.PI / 2, 0), E); K.add(rbox(0.018, 0.022, 0.012, 0.004, 2), xf(0, 0, 0.066), G);
+    return { muzzle: [0, 0.03, -0.25], len: 0.36, hold: 'knife' };
+  },
+
+  // The daily knife: a wavy boarding blade in gold, fullered and engraved, on a deep red grip.
+  gilt(K) {
+    const S = { color: 0xffc865, metal: 1, rough: 0.12 }, E = { color: 0xffb23c, metal: 1, rough: 0.2, look: LOOK.gold }, D = { color: 0xb87414, metal: 1, rough: 0.28 }, R = { color: 0x5a0610, rough: 0.2, look: LOOK.rubber }, W = { color: 0xf6f0ea, look: LOOK.pearl, rough: 0.2 };
+    const wave = (x) => 0.006 + 0.0085 * Math.sin((x - 0.056) * 50) * Math.min(1, (x - 0.05) * 22), wide = (x) => 0.0215 * (1 - ((x - 0.05) / 0.216) ** 2.4) + 0.0012, N = 22, up = [], lo = [], X = (i, k = 1) => 0.054 + 0.206 * k * (i / N);
+    for (let i = 0; i <= N; i++) { const x = X(i); up.push([x, wave(x) + wide(x)]); lo.unshift([x, wave(x) - wide(x)]); } K.into('body'); side(K, [...up, ...lo], 0.0086, 0, 0, 0, S, 0.004);
+    const iu = [], il = []; for (let i = 1; i <= N; i++) { const x = X(i, 0.86); iu.push([x, wave(x) + wide(x) * 0.42]); il.unshift([x, wave(x) - wide(x) * 0.42]); } side(K, [...iu, ...il], 0.0104, 0, 0, 0, E, 0.0008);
+    side(K, [[0.056, 0.02], [0.062, 0.05], [0.052, 0.058], [0.043, 0.038], [0.04, 0.01], [0.04, -0.012], [0.03, -0.04], [0.036, -0.056], [0.048, -0.046], [0.056, -0.016]], 0.0175, 0, 0, 0, E, 0.005); for (const y of [0.054, -0.05]) K.add(ball(0.0095, 12, 9), xf(0, y, y > 0 ? -0.053 : -0.036), S);
+    K.add(lathe([[0, -0.045], [0.0125, -0.043], [0.0145, -0.02], [0.0125, 0.0], [0.015, 0.024], [0.0118, 0.05], [0.0128, 0.058], [0, 0.058]], 20), xf(0, 0, 0, Q, 0, 0), R); for (let i = 0; i < 5; i++) K.add(ring(0.0146 - Math.abs(i - 2) * 0.0004, 0.0017, 18, 6), xf(0, 0, 0.036 - i * 0.017), S);
+    K.add(cyl(0.0165, 0.0125, 0.012, 18), xf(0, 0, 0.064, Q, 0, 0), D); K.add(ball(0.0165, 18, 14), xf(0, 0, 0.08), W); for (let i = 0; i < 4; i++) K.add(rbox(0.004, 0.0035, 0.024, 0.0015, 1), xf(Math.cos(i * 1.571 + 0.785) * 0.0148, Math.sin(i * 1.571 + 0.785) * 0.0148, 0.078), S);
+    return { muzzle: [0, 0.01, -0.25], len: 0.35, hold: 'knife' };
+  },
+};
+export const KNIVES = ['shucker', 'rainbow', 'gilt'];
+export const ENAMEL = { minnow: 0x02343a, sprat: 0x2d4a38, marlin: 0x03202f, grouper: 0x4a0703, longfin: 0x030a20, shucker: 0x111111, rainbow: 0xffffff, gilt: 0xffffff };
+
+// What a weapon in a given finish is filed under, here and for its picture.
+export const keyOf = (id, finish) => (finish ? `${id}*${finish}` : id);
+const made = new Map();
+// Parts and hand points for a gun. Cached, because building bevels is slow.
+export function gun(id, finish = '') {
+  const key = keyOf(id, finish);
+  if (!made.has(key)) { const K = new Kit(), info = BUILD[id](K, paint(finish, ENAMEL[id])); K.parts.delete('main'); made.set(key, { parts: K.parts, info, id, finish }); }
+  return made.get(key);
+}
+const REST = { bolt: 1, pump: 1 };
+// One merged shape for guns seen from outside: in other divers' hands and on the sand.
+const solid = new Map();
+export function gunGeometry(id, finish = '') {
+  const key = keyOf(id, finish);
+  if (!solid.has(key)) {
+    const K = new Kit(), info = BUILD[id](K, paint(finish, ENAMEL[id])), out = { p: [], n: [], c: [], m: [], u: [], i: [] };
+    for (const [name, d] of K.parts) {
+      const o = REST[name] && info[name] ? info[name] : [0, 0, 0], b = out.p.length / 3;
+      for (let i = 0; i < d.p.length; i += 3) out.p.push(d.p[i] + o[0], d.p[i + 1] + o[1], d.p[i + 2] + o[2]);
+      for (const k of ['n', 'c', 'm', 'u']) for (const v of d[k]) out[k].push(v);
+      for (const v of d.i) out.i.push(v + b);
+    }
+    solid.set(key, { geometry: Kit.toGeometry(out), info });
+  }
+  return solid.get(key);
+}
+
+// ---- things found on the sand -------------------------------------------------
+const wood = { color: 0x5a2c12, look: LOOK.wood, uv: [0.6, 0.5] }, brass = { color: 0xc98a30, metal: 1, rough: 0.26 }, dark = { color: 0x0d0f10, metal: 0.6, rough: 0.45 };
+export const PROPS = {
+  chest(K) { // hollow, with its glow lying inside
+    for (const s of [1, -1]) { K.add(box(1.0, 0.46, 0.05), xf(0, 0.25, s * 0.285), { ...wood, uv: [1, 0.55] }); K.add(box(0.05, 0.46, 0.52), xf(s * 0.475, 0.25, 0), { ...wood, uv: [0.6, 0.55] }); for (const x of [-0.44, 0, 0.44]) K.add(rbox(0.07, 0.49, 0.03, 0.01, 1), xf(x, 0.245, s * 0.318), brass); K.add(ring(0.07, 0.014, 14, 6), xf(s * 0.52, 0.27, 0, 0, Math.PI / 2, 0), dark); K.add(rbox(1.03, 0.035, 0.07, 0.01, 1), xf(0, 0.47, s * 0.295), brass); K.add(rbox(0.07, 0.035, 0.52, 0.01, 1), xf(s * 0.48, 0.47, 0), brass); }
+    K.add(rbox(1.04, 0.05, 0.66, 0.01, 1), xf(0, 0.025, 0), dark); K.add(box(0.9, 0.02, 0.52), xf(0, 0.34, 0), { color: 0xffc25a, glow: 0.6 });
+    for (let i = 0; i < 26; i++) K.add(cyl(0.042, 0.042, 0.012, 10), xf(Math.sin(i * 7.3) * 0.38, 0.35 + (i % 5) * 0.012, Math.cos(i * 4.1) * 0.2, Math.sin(i * 3.1) * 0.7, i, Math.cos(i * 5.7) * 0.7), { color: 0xffb23c, metal: 1, rough: 0.2, glow: 0.12 });
+  },
+  lid(K) { // hinge along the back edge
+    const g = cyl(0.31, 0.31, 1.0, 18); K.push(xf(0, 0, 0.31)); K.add(g, xf(0, 0.0, 0, 0, 0, Math.PI / 2, 0.7, 1, 1), { ...wood, uv: [1.2, 1] });
+    for (const x of [-0.44, 0, 0.44]) K.add(cyl(0.328, 0.328, 0.07, 18), xf(x, 0, 0, 0, 0, Math.PI / 2, 0.72, 1, 1), brass); K.add(rbox(0.16, 0.15, 0.05, 0.02, 2), xf(0, 0.0, 0.32), brass); K.add(cyl(0.022, 0.022, 0.03, 10), xf(0, -0.01, 0.345, Math.PI / 2, 0, 0), dark); K.pop();
+  },
+  tin(K) { K.add(rbox(0.34, 0.2, 0.2, 0.03, 2), xf(0, 0.12, 0), { rough: 0.45, metal: 0.25, tint: 1 }); K.add(rbox(0.35, 0.045, 0.21, 0.015, 1), xf(0, 0.205, 0), brass); K.add(rbox(0.2, 0.09, 0.206, 0.01, 1), xf(0, 0.115, 0), { color: 0xeee6d2, rough: 0.6 }); K.add(tube([[-0.09, 0.225, 0], [-0.07, 0.275, 0], [0.07, 0.275, 0], [0.09, 0.225, 0]], 0.012, 14, 6), null, dark); },
+  wrap(K) { for (let i = 0; i < 3; i++) K.add(ring(0.085 + i * 0.022, 0.026, 20, 7), xf(0, 0.1 + i * 0.012, 0, Math.PI / 2, 0, 0, 1, 1, 1.9), { color: i % 2 ? 0x3f6a1c : 0x2c5414, rough: 0.55, look: LOOK.rubber }); K.add(cyl(0.05, 0.05, 0.14, 14), xf(0, 0.1, 0), { color: 0xeee6d2, rough: 0.7 }); K.add(rbox(0.05, 0.016, 0.018, 0.004, 1), xf(0, 0.176, 0), { color: 0xd02018, glow: 0.25 }); K.add(rbox(0.018, 0.016, 0.05, 0.004, 1), xf(0, 0.176, 0), { color: 0xd02018, glow: 0.25 }); },
+  patch(K) { K.add(rbox(0.36, 0.26, 0.13, 0.03, 2), xf(0, 0.16, 0), { color: 0x1d5fb8, rough: 0.4 }); K.add(rbox(0.2, 0.15, 0.14, 0.02, 1), xf(0, 0.16, 0), { color: 0xeee6d2, rough: 0.7 }); K.add(ring(0.045, 0.012, 16, 6), xf(0, 0.16, 0.07), brass); K.add(ring(0.045, 0.012, 16, 6), xf(0, 0.16, -0.07), brass); K.add(tube([[-0.07, 0.285, 0], [-0.05, 0.33, 0], [0.05, 0.33, 0], [0.07, 0.285, 0]], 0.012, 12, 6), null, dark); },
+  charge(K) { K.add(cyl(0.085, 0.085, 0.2, 18), xf(0, 0.12, 0), { color: 0x2c3a30, rough: 0.5, metal: 0.4 }); for (const y of [0.03, 0.12, 0.21]) K.add(ring(0.086, 0.01, 18, 6), xf(0, y, 0, Math.PI / 2, 0, 0), brass); K.add(cyl(0.022, 0.03, 0.05, 10), xf(0, 0.245, 0), brass); K.add(ball(0.02, 10, 8), xf(0, 0.285, 0), { color: 0xff3a1c, glow: 0.6 }); },
+  wallkit(K) { for (let i = 0; i < 4; i++) K.add(rbox(0.46, 0.05, 0.1, 0.012, 1), xf(0, 0.05 + i * 0.056, (i % 2) * 0.02, 0, i * 0.05, 0), wood); for (const x of [-0.15, 0.15]) K.add(ring(0.12, 0.014, 14, 6), xf(x, 0.135, 0, 0, Math.PI / 2, 0, 0.62, 1, 1), { color: 0xc8b48c, rough: 0.95 }); },
+  // A slab of sea wall: timber sheets, brass straps, sandbags at the foot.
+  breakwater(K) {
+    for (let i = 0; i < 8; i++) K.add(box(0.385, 2.1 + ((i * 7) % 3) * 0.06, 0.13), xf(-1.4 + i * 0.4, 1.05 + ((i * 7) % 3) * 0.03, (i % 2) * 0.03), { color: i % 3 === 1 ? 0x9c6a3c : 0x7a4a26, look: LOOK.wood, uv: [0.45, 1.2] });
+    for (const y of [0.5, 1.6]) { K.add(rbox(3.24, 0.14, 0.24, 0.02, 1), xf(0, y, 0.01), { color: 0x2360a8, rough: 0.5, look: LOOK.paint }); for (let i = 0; i < 8; i++) K.add(cyl(0.026, 0.026, 0.28, 8), xf(-1.4 + i * 0.4, y, 0.01, Math.PI / 2, 0, 0), brass); }
+    for (let i = 0; i < 9; i++) for (const s of [1, -1]) K.add(rbox(0.42, 0.18, 0.24, 0.08, 2), xf(-1.5 + i * 0.375, 0.09 + (i % 3 === 1 ? 0.12 : 0), s * 0.17, 0, (i % 2) * 0.16 - 0.08, 0.05), { color: 0xb09a70, rough: 0.95, look: LOOK.rubber });
+  },
+  // An open oyster with a pearl in it: what the daily challenge pays once you own every bonus prize.
+  pearl(K) {
+    const shell = (s) => { const g = new THREE.SphereGeometry(1, 40, 14, 0, TAU, 0, Math.PI / 2), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), a = Math.atan2(x, z), r = Math.hypot(x, z), f = 1 + 0.045 * Math.cos(a * 15) * r * r; p.setXYZ(i, x * 0.2 * f, y * 0.058 + 0.007 * Math.cos(a * 15) * r * (1 - r), (z * 0.175 + 0.03 * r * r) * f); } g.computeVertexNormals(); return g; }, inside = (g) => { const h = g.clone(), q = h.index.array; h.scale(0.965, 0.9, 0.965); for (let i = 0; i < q.length; i += 3) { const t = q[i]; q[i] = q[i + 1]; q[i + 1] = t; } h.computeVertexNormals(); return h; };
+    const g = shell(), n = inside(g), out = { color: 0x4a3a34, color2: 0x8a7462, rough: 0.72, look: LOOK.rubber }, nacre = { color: 0xe8dce4, rough: 0.2, look: LOOK.pearl };
+    K.push(xf(0, 0.062, 0, Math.PI, 0, 0, 1, 1, -1)); K.add(g, null, out); K.add(n, null, nacre); K.pop(); K.push(xf(0, 0.064, -0.13, -1.05, 0, 0)); K.push(xf(0, 0, 0.13)); K.add(g, null, out); K.add(n, null, nacre); K.pop(); K.pop();
+    K.add(ball(0.062, 28, 20), xf(0, 0.078, 0.035), { color: 0xfff6f2, rough: 0.12, look: LOOK.pearl }); K.add(ball(0.085, 20, 10), xf(0, 0.03, 0.03, 0, 0, 0, 1.3, 0.32, 1.1), { color: 0xc98a90, rough: 0.35, look: LOOK.rubber });
+  },
+  // The brass bell each diver rides down in.
+  bell(K) {
+    K.add(lathe([[1.22, 0.0], [1.3, 0.05], [1.3, 0.24], [1.2, 0.3], [1.17, 1.35], [1.1, 1.75], [0.86, 2.14], [0.5, 2.38], [0.24, 2.46], [0.2, 2.62], [0, 2.62]], 28), null, { tint: 1, rough: 0.34, metal: 0.25, look: LOOK.paint });
+    for (const [y, r] of [[0.15, 1.31], [0.32, 1.2], [1.42, 1.17], [1.78, 1.09]]) K.add(ring(r, 0.045, 32, 7), xf(0, y, 0, Math.PI / 2, 0, 0), brass); K.add(ring(0.22, 0.06, 18, 8), xf(0, 2.8, 0), dark);
+    for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU; K.push(xf(Math.sin(a) * 1.175, 0.95, Math.cos(a) * 1.175, -0.03, a, 0)); K.add(ring(0.27, 0.052, 22, 8), null, brass); K.add(cyl(0.25, 0.25, 0.03, 20), xf(0, 0, 0, Math.PI / 2, 0, 0), i % 3 ? { color: 0x0a2c34, rough: 0.05, look: LOOK.glass } : { color: 0xffd98a, glow: 0.4 }); for (let j = 0; j < 6; j++) { const b = (j / 6) * TAU; K.add(ball(0.026, 7, 5), xf(Math.cos(b) * 0.33, Math.sin(b) * 0.33, 0.01), brass); } K.pop(); }
+    for (let i = 0; i < 12; i++) { const a = ((i + 0.5) / 12) * TAU; K.add(ball(0.034, 7, 5), xf(Math.sin(a) * 1.31, 0.15, Math.cos(a) * 1.31), brass); }
+  },
+};
+const props = new Map();
+export function prop(id) { if (!props.has(id)) { const K = new Kit(); PROPS[id](K); props.set(id, K.geometry()); } return props.get(id); }

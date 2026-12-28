@@ -1,0 +1,140 @@
+// How the other divers think: loot up, stay out of the water, pick fights they can win,
+// break off when hurt. They play by the same rules and use the same controls as you.
+import { AMMO, GUNS, TIDE, TIERS } from './data.js';
+import { angDiff, clamp, damp, hyp, lerp, sat, TAU } from './util.js';
+
+const D = 180 / Math.PI;
+
+export class Brain {
+  constructor(game, a) {
+    const r = game.r; this.g = game; this.a = a; this.r = r; this.path = null; this.pi = 0; this.goal = null; this.target = null; this.seen = -99; this.last = { x: 0, y: 0, z: 0 }; this.lookT = r() * 0.25; this.planT = r() * 0.4; this.react = 0; this.track = 0; this.burst = 0; this.rest = 0; this.side = r.sign(); this.sideT = 0; this.stuckT = 0; this.sx = 0; this.sz = 0; this.fails = 0; this.idle = 0; this.phase = r() * TAU; this.heard = null; this.heardT = -99; this.hop = r.range(2, 6); this.nerve = r.range(0.6, 1.3); this.skillK = r.range(0.85, 1.3); this.wallT = 0; this.scanYaw = 0;
+  }
+  // Something just hurt us.
+  struck(by) { const { a, g } = this; if (!by || !by.alive) return; this.heard = by; this.heardT = g.t; if (!this.target || !this.vis || hyp(by.x - a.x, by.z - a.z) < hyp(this.target.x - a.x, this.target.z - a.z) * 0.7) { if (!(by.you && this.crowded(by))) this.engage(by, 0.65); } if (this.goal?.type === 'loot' || this.goal?.type === 'roam') this.goal = null; }
+  crowded(you) { const g = this.g; let n = 0; for (const o of g.actors) if (o !== this.a && o.alive && o.brain?.target === you && o.brain.vis) n++; return n >= (g.t - you.landedAt < 60 ? Math.min(g.skill.onYou, g.skill.first) : g.skill.onYou); }
+  engage(o, k = 1) { if (this.target !== o) { this.target = o; this.react = this.g.skill.react * k * this.r.range(0.8, 1.35) * (this.g.clock < 25 ? 1.5 : 1); this.track = 0; this.burst = 0; this.seen = this.g.t; Object.assign(this.last, { x: o.x, y: o.y, z: o.z }); } }
+
+  // How far away a stranger can be before this diver picks a fight. Grows as the match goes on.
+reach(o) { const g = this.g, k = clamp((g.clock - 25) / 230 + g.ahead * 0.16, 0, 1); return (this.heard === o && g.t - this.heardT < 4 ? 8 : 0) + lerp(g.clock < 18 ? 5 : 8, 62, k) * this.nerve * (o.you ? (g.t - o.landedAt < 28 ? 0.6 : 1.3 * g.skill.sight) : 1); }
+
+  think(dt) {
+    const { a, g } = this, i = a.in; i.mx = i.mz = 0; i.fire = i.ads = i.sprint = i.crouch = i.hold = false; if (a.state !== 'live' || a.mantle) return;
+    if ((this.lookT -= dt) <= 0) { this.lookT = 0.2 + this.r() * 0.08; this.#look(); }
+    if ((this.planT -= dt) <= 0) { this.planT = 0.3 + this.r() * 0.2; this.#plan(); }
+    const t = this.target; if (t && !t.alive) { this.target = null; this.vis = false; }
+    if (this.target && this.mode === 'fight') this.#fight(dt); else this.#go(dt);
+    // Weapon housekeeping when nobody is shooting at us.
+    const s = a.slot, gun = s && GUNS[s.id]; if (gun && !a.reloadT && s.mag < gun.mag * (this.vis ? 0.01 : 0.6) && a.ammo[gun.ammo] > 0) i.reload = true;
+    this.#unstick(dt);
+  }
+
+  #look() {
+    const { a, g } = this, ey = a.y + a.h - 0.13, fx = -Math.sin(a.yaw), fz = -Math.cos(a.yaw), range = 78 * g.skill.sight; let best = null, bs = 1e9; this.vis = false;
+    for (const o of g.actors) {
+      if (o === a || !o.alive || o.state !== 'live') continue; const dx = o.x - a.x, dz = o.z - a.z, d = hyp(dx, dz); const noisy = g.t - o.loud < 0.7; if (d > (noisy ? range * 1.35 : range)) { continue; }
+      if (noisy && d < 62 && g.t - this.heardT > 1.5 && this.r() < 0.4) { this.heard = o; this.heardT = g.t; }
+      const front = (dx * fx + dz * fz) / (d || 1), mine = o === this.target; if (!mine && front < 0.3 && d > 7 && !(this.heard === o && g.t - this.heardT < 1.2)) continue;
+      const hid = hyp(o.x + 68, o.z + 58) < 27; if (!mine && hid && d > (hyp(o.vx, o.vz) < 3 ? 15 : 30)) continue; if (!mine && d > 30 && this.r() < (d / range) * 0.6) continue;
+      const y = o.y + o.h; if (!g.sight(a.x, ey, a.z, o.x, y - 0.25, o.z) && !g.sight(a.x, ey, a.z, o.x, o.y + o.h * 0.5, o.z)) continue;
+      if (!mine && d > this.reach(o)) continue;   // not worth starting something at this range yet
+      let s = d - (mine ? 14 : 0) - (100 - o.hp) * 0.08; if (o.you && !mine && this.crowded(o)) s += 90; if (g.t - o.landedAt < 4) s += 30; if (s < bs) { bs = s; best = o; }
+    }
+    if (best && (bs < 85 || best === this.target)) { this.engage(best); this.vis = true; this.seen = g.t; Object.assign(this.last, { x: best.x, y: best.y, z: best.z }); }
+    else if (this.target && g.t - this.seen > 7) this.target = null;
+  }
+
+  #plan() {
+    const { a, g } = this, t = this.target, armed = a.guns.some((q) => q && (q.mag > 0 || a.ammo[GUNS[q.id].ammo] > 0)), hp = a.hp + a.suit, d = t ? hyp(t.x - a.x, t.z - a.z) : 999, since = g.t - this.seen; this.armed = armed; if (armed) this.#choose(d);
+    const sea = g.tide, P = TIDE[sea.phase], toR = hyp(a.x - sea.to.x, a.z - sea.to.z) - sea.to.r + 3, now = hyp(a.x - sea.x, a.z - sea.z) - sea.r + 2.5; const late = P && toR > 0 && (sea.mode === 'close' ? toR > (sea.left / P.close) * 40 || toR > sea.left * 3.4 : sea.left < toR / 5.2 + 5); const must = now > 0 || late;
+    if (must && !(this.vis && d < 9 && armed && now < 0)) { if (this.goal?.type !== 'sea' || this.goal.phase !== sea.phase) this.#seaGoal(); this.mode = 'move'; return; }
+    if (this.goal?.type === 'sea' && !must) this.goal = null;
+    if (t && armed && (this.vis || since < 5)) {
+      const hurt = hp < 62 && t.hp + t.suit > hp * 0.8, meds = a.items.wrap + a.items.patch > 0;
+      if (hurt && !this.fleeing && this.r() < 0.55 * this.nerve) { this.fleeing = g.t; if (a.items.wall > 0 && this.vis && g.t - this.wallT > 4) { this.wallT = g.t; this.wantWall = true; } }
+      if (this.fleeing && g.t - this.fleeing < 6 && !this.vis && since > 0.7 && meds) { if (!a.use) g.heal(a); this.mode = 'hold'; this.goal = null; return; }
+      if (this.fleeing && g.t - this.fleeing < 5 && this.vis && d > 6) { if (this.goal?.type !== 'cover') this.#cover(t); if (this.goal) { this.mode = 'move'; return; } }
+      if (this.fleeing && g.t - this.fleeing > 9) this.fleeing = 0; this.mode = 'fight';
+      if (this.vis && a.items.charge > 0 && d > 9 && d < 24 && this.r() < 0.05 * g.skill.burst) this.wantToss = true; return;
+    }
+    if (t && !armed && this.vis && d < 24) { if (this.goal?.type !== 'cover' && this.goal?.type !== 'loot') this.#cover(t); if (d < 3) { this.mode = 'fight'; return; } }
+    this.mode = 'move'; this.fleeing = 0;
+    if (!this.vis && g.t - a.lastT > 2.5 && !a.use) { if ((a.hp < 72 && a.items.wrap) || (a.suit < 45 && a.items.patch)) { if (g.heal(a)) { this.goal = null; return; } } } if (a.use) return;
+    if (this.goal && this.goal.type !== 'sea') { const q = this.goal; if (q.ref && (q.type === 'loot' ? !g.loot.includes(q.ref) : q.ref.open)) this.goal = null; else if (g.t - q.t > (q.type === 'roam' ? 16 : 22)) this.goal = null; else if (q.type === 'roam' && !armed) this.goal = null; }
+    if (!this.goal) this.#pickGoal(armed);
+  }
+
+  #setGoal(o) { o.t = this.g.t; this.goal = o; this.path = null; return true; }
+  #seaGoal() { const s = this.g.tide.to, q = this.r() * TAU, k = Math.sqrt(this.r()) * Math.max(0.5, s.r - 3) * 0.75, near = this.r() < 0.65; let x = s.x + Math.cos(q) * k, z = s.z + Math.sin(q) * k; if (near && s.r > 14) { const dx = this.a.x - s.x, dz = this.a.z - s.z, d = hyp(dx, dz) || 1, m = s.r * this.r.range(0.45, 0.82), w = this.r.range(-0.5, 0.5), c = Math.cos(w), n = Math.sin(w); x = s.x + ((dx * c - dz * n) / d) * m; z = s.z + ((dx * n + dz * c) / d) * m; } this.#setGoal({ type: 'sea', x, y: this.g.T.height(x, z), z, phase: this.g.tide.phase }); }
+  #pickGoal(armed) {
+    const { a, g } = this, n = a.guns.filter(Boolean).length, worst = Math.min(...a.guns.map((q) => (q ? q.tier : -1))), to = g.tide.to, far = armed ? lerp(46, 20, sat(g.clock / 160)) : 95; let best = null, bv = 0;
+    const value = (o, base, type) => { const d = hyp(o.x - a.x, o.z - a.z) + Math.abs(o.y - a.y) * 2; if (d > far) return; if (hyp(o.x - to.x, o.z - to.z) > to.r + (g.tide.mode === 'close' ? -4 : g.tide.left * 2.6)) return; if (hyp(o.x - g.tide.x, o.z - g.tide.z) > g.tide.r - 3) return; if (this.bad?.has(o)) return; let v = base - d * 1.05 - (o.claim > g.t ? 30 : 0) + this.r() * 5; if (v > bv) { bv = v; best = { o, type }; } };
+    for (const c of g.chests) if (!c.open) value(c, armed ? 48 : 78, 'chest');
+    for (const l of g.loot) { if (g.t - l.born < 0.6) continue; let v = 0; if (l.kind === 'gun') v = n < 2 ? (n ? 44 : 100) : n < 3 ? 26 : l.tier > worst ? 22 : 0; else if (l.kind === 'ammo') { const low = a.guns.some((q) => q && GUNS[q.id].ammo === l.ammo && a.ammo[l.ammo] < AMMO[l.ammo].tin); v = low ? 34 : 0; } else if (g.room(a, l)) v = l.kind === 'wrap' ? 22 : l.kind === 'patch' ? (a.suit < 60 ? 30 : 20) : 14; if (v) value(l, v, 'loot'); }
+    if (best) { best.o.claim = g.t + 9; return this.#setGoal({ type: best.type, x: best.o.x, y: best.o.y, z: best.o.z, ref: best.o }); }
+    // Nothing worth fetching: go looking for company.
+    let x, z; const foes = g.actors.filter((o) => o !== a && o.alive && o.state === 'live' && !(o.you && this.crowded(o))); const keen = armed && this.r() < 0.35 + g.eager * 0.55;
+    if (keen && foes.length) { let f = null, fd = 1e9; for (const o of foes) { const d = hyp(o.x - a.x, o.z - a.z) * this.r.range(0.7, 1.5); if (d < fd) { fd = d; f = o; } } const q = this.r() * TAU, k = this.r.range(4, 14); x = f.x + Math.cos(q) * k; z = f.z + Math.sin(q) * k; } else { const q = this.r() * TAU, k = Math.sqrt(this.r()) * Math.max(1, to.r - 4) * 0.9; x = to.x + Math.cos(q) * k; z = to.z + Math.sin(q) * k; }
+    const d = hyp(x - g.tide.x, z - g.tide.z), m = Math.max(0.5, g.tide.r - 4); if (d > m) { x = g.tide.x + ((x - g.tide.x) / d) * m; z = g.tide.z + ((z - g.tide.z) / d) * m; } this.#setGoal({ type: 'roam', x, y: g.T.height(x, z), z });
+  }
+  // A nearby spot the enemy cannot see.
+  #cover(t) {
+    const { a, g, r } = this, n = g.nav; let best = null, bs = 1e9; for (let k = 0; k < 14; k++) { const q = r() * TAU, d = r.range(3, 13), x = a.x + Math.cos(q) * d, z = a.z + Math.sin(q) * d, i = n.nearest(x, a.y, z, 2); if (i < 0 || hyp(n.x[i] - g.tide.x, n.z[i] - g.tide.z) > g.tide.r - 3) continue; if (g.sight(t.x, t.y + 1.5, t.z, n.x[i], n.y[i] + 1.1, n.z[i])) continue; const away = (n.x[i] - a.x) * (t.x - a.x) + (n.z[i] - a.z) * (t.z - a.z) > 0 ? 6 : 0, s = d + away; if (s < bs) { bs = s; best = i; } } if (best !== null) this.#setGoal({ type: 'cover', x: n.x[best], y: n.y[best], z: n.z[best] }); else this.goal = null;
+  }
+  // Pick the right gun for the distance.
+  #choose(d) {
+    const { a, g } = this; let k = -1, bs = -1e9; a.guns.forEach((q, i) => { if (!q) return; const G = GUNS[q.id], has = q.mag > 0 || a.ammo[G.ammo] > 0; if (!has) return; const [lo, hi] = G.range, dd = d > 200 ? 20 : d; let s = (dd < lo ? -(lo - dd) * 1.6 : dd > hi ? -(dd - hi) * 1.1 : 6) + TIERS[q.tier].mul * 16 + G.price * 2; if (q.mag === 0) s -= this.vis && d < 25 ? 22 : 4; if (a.cur === i + 1) s += 7; if (s > bs) { bs = s; k = i; } }); if (k >= 0 && a.cur !== k + 1 && !(a.reloadT > 0 && !this.vis)) g.select(a, k + 1);
+  }
+
+  // ---- moving -------------------------------------------------------------------------
+  #route() {
+    const { a, g, goal } = this, n = g.nav, s = n.nearest(a.x, a.y, a.z, 4), e = n.nearest(goal.x, goal.y, goal.z, 6); if (s < 0 || e < 0) return false; const S = g.tide, R = Math.max(0, S.r - 3), p = n.path(s, e, (i) => (hyp(n.x[i] - S.x, n.z[i] - S.z) > R ? 5 : 0), 14000); if (!p || (p[p.length - 1] !== e && hyp(n.x[p[p.length - 1]] - goal.x, n.z[p[p.length - 1]] - goal.z) > 5)) { if (s === e) { this.path = [e]; this.pi = 0; return true; } return false; }
+    const out = [p[0]]; let k = 0; while (k < p.length - 1) { let j = Math.min(p.length - 1, k + 9); while (j > k + 1 && !n.straight(p[k], p[j])) j--; out.push(p[j]); k = j; } this.path = out; this.pi = 1; return true;
+  }
+  #steer(x, z, run, dt, face = true) {
+    const { a } = this, i = a.in, dx = x - a.x, dz = z - a.z, d = hyp(dx, dz) || 1; let mx = dx / d, mz = dz / d;
+    for (const o of this.g.actors) { if (o === a || !o.alive || o.state !== 'live') continue; const ex = a.x - o.x, ez = a.z - o.z, q = hyp(ex, ez); if (q < 1.1 && q > 0.01) { mx += (ex / q) * (1.1 - q); mz += (ez / q) * (1.1 - q); } }
+    const l = hyp(mx, mz) || 1; i.mx = mx / l; i.mz = mz / l; i.sprint = run; if (face) this.#turn(Math.atan2(-i.mx, -i.mz), clamp(Math.sin(this.g.t * 0.7 + this.phase) * 0.05, -0.1, 0.1), 7, dt);
+  }
+  #turn(yaw, pitch, k, dt) { const { a } = this, d = angDiff(a.yaw, yaw), step = d * (1 - Math.exp(-k * dt)), m = 7.5 * dt; a.yaw += clamp(step, -m, m); a.pitch = damp(a.pitch, pitch, k, dt); }
+  #go(dt) {
+    const { a, g } = this; if (this.vis && this.target && this.armed) { const t = this.target, d = hyp(t.x - a.x, t.z - a.z); if (this.goal?.type === 'cover' || (this.goal?.type === 'sea' && d < 34)) { this.#aim(dt, t, d); this.#follow(dt, false); return; } }
+    if (this.mode === 'hold' || a.use) { if (this.heard && g.t - this.heardT < 3) this.#turn(Math.atan2(a.x - this.heard.x, a.z - this.heard.z), 0, 5, dt); a.in.crouch = true; return; }
+    if (!this.goal) { a.yaw += Math.sin(g.t * 0.9 + this.phase) * dt * 0.7; return; }
+    this.#follow(dt, true);
+  }
+  #follow(dt, face) {
+    const { a, g, goal } = this; if (!goal) return; if (!this.path) { if (!this.#route()) { this.fails++; (this.bad ||= new Set()).add(goal.ref || goal); this.goal = null; if (this.fails > 2) { this.fails = 0; this.#steer(g.tide.to.x, g.tide.to.z, true, dt); } return; } this.fails = 0; }
+    const n = g.nav; let end = this.pi >= this.path.length, x = goal.x, z = goal.z, y = goal.y; if (!end) { const i = this.path[this.pi]; x = n.x[i]; z = n.z[i]; y = n.y[i]; if (n.blocked[i] && this.pi < this.path.length - 1) { this.path = null; return; } }
+    const d = hyp(x - a.x, z - a.z); if (!end && d < 0.85 && Math.abs(y - a.y) < 1.5) { this.pi++; return; }
+    const left = hyp(goal.x - a.x, goal.z - a.z), wide = goal.type === 'chest' ? 1.7 : goal.type === 'loot' ? 0.75 : goal.type === 'sea' || goal.type === 'roam' ? 1.6 : 0.8; if (left < wide && Math.abs(goal.y - a.y) < 1.8) { if (goal.type === 'chest') g.open(a, goal.ref); else if (goal.type === 'loot' && goal.ref) { if (goal.ref.kind === 'gun') { const q = goal.ref, w = a.guns.indexOf(null); if (w < 0) { let m = 0; a.guns.forEach((e, k) => { if (e.tier < a.guns[m].tier) m = k; }); if (a.guns[m].tier < q.tier) { a.cur = m + 1; g.take(a, q, true); } else (this.bad ||= new Set()).add(q); } else g.take(a, q, true); } else { g.take(a, goal.ref); (this.bad ||= new Set()).add(goal.ref); } } this.goal = null; this.path = null; return; }
+    this.#steer(x, z, a.running || left > 6, dt, face); if ((this.hop -= dt) < 0) { this.hop = this.r.range(3, 9); if (left > 14 && this.r() < 0.4) a.in.jump = true; }
+  }
+  #unstick(dt) {
+    const { a } = this, i = a.in, want = hyp(i.mx, i.mz) > 0.3; if (!want) { this.stuckT = 0; this.sx = a.x; this.sz = a.z; return; }
+    this.stuckT += dt; if (hyp(a.x - this.sx, a.z - this.sz) > 0.9) { this.stuckT = 0; this.sx = a.x; this.sz = a.z; this.jam = 0; return; }
+    if (this.stuckT > 0.7) { this.stuckT = 0.2; this.jam = (this.jam || 0) + 1; i.jump = true; i.hold = true; if (this.jam > 1) this.path = null; if (this.jam > 3) { if (this.goal?.ref) (this.bad ||= new Set()).add(this.goal.ref); this.goal = null; this.side *= -1; } if (this.jam > 6) { const n = this.g.nav, q = n.nearest(a.x, a.y, a.z, 5); if (q >= 0) { a.x = n.x[q]; a.y = n.y[q] + 0.05; a.z = n.z[q]; } this.jam = 0; } }
+  }
+
+  // ---- fighting -------------------------------------------------------------------------
+  // Swing onto the target with an error that shrinks the longer it is tracked.
+  #aim(dt, t, d) {
+    const { a, g } = this, k = g.skill, s = a.slot, G = s && GUNS[s.id], ey = a.y + a.h - 0.13; this.react -= dt; if (this.vis) this.track += dt; else this.track = Math.max(0, this.track - dt * 2);
+    const mv = hyp(t.vx, t.vz), w = g.t * 1.9 + this.phase, amp = k.err * this.skillK * (0.16 + 0.85 * Math.exp(-this.track * 0.85) + mv * 0.035 + (t.slideT > 0 || !t.ground ? 0.28 : 0) + hyp(a.vx, a.vz) * 0.02) * (0.55 + d * 0.021), ex = Math.sin(w * 1.3) * amp, ez = Math.sin(w * 0.9 + 2) * amp, eyy = Math.sin(w * 1.7 + 4) * amp * 0.55;
+    const tx = t.x + ex, tz = t.z + ez, high = G?.pellets || d > 45 ? 0.62 : 0.72, ty = t.y + t.h * high + eyy, dx = tx - a.x, dz = tz - a.z, yaw = Math.atan2(-dx, -dz), pitch = Math.atan2(ty - ey, hyp(dx, dz)); this.#turn(yaw, pitch, 11, dt); a.aimT = Math.max(a.aimT, 0.4);
+    if (!G || !this.vis || this.react > 0 || a.reloadT > 0 || g.t - this.seen > 0.35) return; const off = Math.hypot(angDiff(a.yaw, yaw), a.pitch - pitch) * D, tol = clamp((0.75 / d) * D, 0.7, 9); a.in.ads = d > 13 && !G.pellets; if (off > tol * 1.5) return; if (G.pellets && d > 17) return; if (G.scope && a.ads < 0.95) return;
+    if (G.auto) { if (this.burst > 0) { this.burst -= dt; a.in.fire = true; } else if ((this.rest -= dt) <= 0) { this.burst = this.r.range(0.28, 0.85) * k.burst * (d < 10 ? 1.7 : 1); this.rest = this.r.range(0.22, 0.6) / k.burst * (d > 30 ? 1.5 : 1); } }
+    else if ((this.rest -= dt) <= 0 && a.cool <= 0) { a.in.press = true; this.rest = s.id === 'minnow' ? this.r.range(0.17, 0.34) / k.burst : s.id === 'longfin' ? this.r.range(0.35, 1.1) / k.burst : this.r.range(0.05, 0.3); }
+  }
+  #fight(dt) {
+    const { a, g, r } = this, t = this.target, p = this.vis ? t : this.last, d = hyp(p.x - a.x, p.z - a.z), s = a.slot, G = s && GUNS[s.id], i = a.in, n = g.nav;
+    if (this.wantWall) { this.wantWall = false; if (Math.abs(angDiff(a.yaw, Math.atan2(a.x - t.x, a.z - t.z))) < 0.5) g.build(a); } if (this.wantToss) { this.wantToss = false; a.pitch = clamp(d * 0.012, 0, 0.35); g.toss(a, clamp(d / 17, 0.55, 1.15)); }
+    if (!this.vis) { // go and see where they went
+      this.track = Math.max(0, this.track - dt); if (!this.goal || this.goal.type !== 'hunt' || hyp(this.goal.x - this.last.x, this.goal.z - this.last.z) > 4) this.#setGoal({ type: 'hunt', x: this.last.x, y: this.last.y, z: this.last.z }); this.#follow(dt, false); this.#turn(Math.atan2(a.x - this.last.x, a.z - this.last.z), 0, 6, dt); if (this.path === null && !this.goal) this.target = null; return;
+    }
+    this.#aim(dt, t, d); if (!G) { if (d < 2.2) { i.press = true; } this.#steer(t.x, t.z, true, dt, false); return; }
+    // Keep to the gun's favourite distance and never stand still for long.
+    const [lo, hi] = G.range, fx = (p.x - a.x) / (d || 1), fz = (p.z - a.z) / (d || 1), push = d > hi * 0.95 ? 0.9 : d < lo ? -0.8 : Math.sin(g.t * 0.6 + this.phase) * 0.25; if ((this.sideT -= dt) < 0) { this.sideT = r.range(0.5, 1.5); if (r() < 0.6) this.side *= -1; this.still = d > 26 && r() < 0.4; this.low = d > 16 && r() < 0.3; }
+    const sd = this.still ? 0 : this.side * (d < 12 ? 1 : 0.8); let mx = fx * push - fz * sd, mz = fz * push + fx * sd; const l = hyp(mx, mz); if (l > 0.15) { mx /= l; mz /= l; const x = a.x + mx * 1.5, z = a.z + mz * 1.5, q = n.nearest(x, a.y, z, 1), S = g.tide; if (q < 0 || hyp(n.x[q] - x, n.z[q] - z) > 1.25 || Math.abs(n.y[q] - a.y) > 1.6 || hyp(x - S.x, z - S.z) > S.r - 1.5) { this.side *= -1; this.sideT = 0.5; } else { i.mx = mx; i.mz = mz; } }
+    i.crouch = this.low; i.sprint = false; if ((this.hop -= dt) < 0) { this.hop = r.range(1.4, 5) / g.skill.burst; if (d < 24 && r() < 0.5) i.jump = true; }
+  }
+}

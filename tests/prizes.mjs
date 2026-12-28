@@ -1,0 +1,7 @@
+// The prize screen alone: where the two buttons and their touch areas sit, and which prize each spot gives. node prizes.mjs tag W H touch
+import { open } from './page.mjs'; const [,,tag,W='390',H='780',T='1']=process.argv;
+const q=await open({w:+W,h:+H,touch:T==='1',quality:'low'}); const {p,run,shot,errs}=q; const ev=(f,a)=>p.evaluate(f,a);
+await run(.6,1/30); await ev(()=>{ const L=app.locker; L.record({won:true,place:1,reeled:3}); L.hold(['rainbow','marlin']); }); console.log(tag,'pending',JSON.stringify(await ev(()=>app.locker.d.pending)));
+await ev(()=>app.gifts.reveal()); await run(3.4,1/30); await p.waitForTimeout(900);
+console.log(tag,JSON.stringify(await ev(()=>[...document.querySelectorAll('#picks button')].map(b=>{ const r=b.getBoundingClientRect(); const c=[r.x+r.width/2,r.y+r.height/2], e=document.elementFromPoint(...c); return [b.className||'-',b.innerText.slice(0,24),Math.round(r.x),Math.round(r.y),Math.round(r.width),Math.round(r.height),'centre hits:',e?.className+'/'+(e?.innerText||'').slice(0,22), e===b]; })),null,0));
+await shot(tag,{still:true}); const c=await ev(()=>{ const r=document.querySelector('#picks .main').getBoundingClientRect(); return [r.x+r.width/2,r.y+r.height/2]; }); if(T==='1') await p.touchscreen.tap(...c); else await p.mouse.click(...c); await run(.3,1/30); console.log(tag,'tapped the first button, got',JSON.stringify(await ev(()=>app.locker.d.owned))); console.log(tag,'errors',errs.filter(e=>!/KHR/.test(e)).length); await q.b.close();
