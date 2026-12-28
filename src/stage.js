@@ -8,7 +8,7 @@ import { material, SEA_GLSL, U } from './materials.js';
 import { damp, easeInOut, easeOut, sat } from './util.js';
 
 const HOME = new THREE.Vector3(0, 0, 500);   // the bay it is lit for
-const PROPS = { wrap: 'wrap', patch: 'patch', charge: 'charge', wall: 'wallkit', pearl: 'pearl' };
+const PROPS = { small: 'small', big: 'big', wrap: 'wrap', med: 'med', charge: 'charge', wall: 'wallkit', pearl: 'pearl' };
 const figure = (skin) => ({ id: 0, x: HOME.x, y: HOME.y, z: HOME.z, yaw: Math.PI + 0.45, pitch: 0, vx: 0, vz: 0, h: 1.75, ground: true, state: 'live', suitId: 19, skin, cheer: 0, aimT: 0, slashT: 0, useT: 0, shotT: 9, reloadT: 0, slideT: 0, gun: null, finish: '', tier: 0 });
 
 export class Stage {

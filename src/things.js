@@ -1,21 +1,21 @@
 // Loot, chests, sea walls and thrown charges. Every pick-up floats in its own air bubble,
 // tinted with the colour of its grade so you can read it from across the sand.
 import * as THREE from 'three';
-import { GUN_IDS, TIERS, WALL } from './data.js';
+import { GUN_IDS, ITEM_IDS, TIERS, WALL } from './data.js';
 import { gunGeometry, prop } from './guns.js';
 import { material, SEA_GLSL, U } from './materials.js';
 import { easeOut, sat } from './util.js';
 
 const MAX = 190, V3 = THREE.Vector3;
 export const AMMO_TINT = { light: [0.95, 0.72, 0.18], heavy: [0.10, 0.45, 0.20], shells: [0.75, 0.10, 0.06], bolts: [0.10, 0.25, 0.75] };
-const TINT = { wrap: [0.35, 0.95, 0.45], patch: [0.3, 0.65, 1], charge: [1, 0.35, 0.25], wall: [0.95, 0.8, 0.55], ammo: [0.8, 0.85, 0.85] };
+export const TINT = { small: [0.35, 0.72, 1], big: [0.2, 0.5, 1], wrap: [0.35, 0.95, 0.45], med: [0.95, 1, 0.95], charge: [1, 0.35, 0.25], wall: [0.95, 0.8, 0.55], ammo: [0.8, 0.85, 0.85] };
 const lin = (h) => [((h >> 16) & 255) / 255, ((h >> 8) & 255) / 255, (h & 255) / 255].map((c) => c * c), GRADE = TIERS.map((t) => lin(t.hex));
 
 export class Things {
   constructor(scene) {
     this.scene = scene; this.m = {}; this.M = new THREE.Matrix4(); this.P = new V3(); this.Q = new THREE.Quaternion(); this.E = new THREE.Euler(); this.S = new V3();
     const mk = (g, n, kind, shadow = true) => { g = g.clone(); if (kind === 'diver') { g.setAttribute('iTintA', new THREE.InstancedBufferAttribute(new Float32Array(n * 3).fill(1), 3)); g.setAttribute('iTintB', new THREE.InstancedBufferAttribute(new Float32Array(n * 3).fill(1), 3)); } const m = new THREE.InstancedMesh(g, material(kind), n); m.frustumCulled = false; m.castShadow = shadow; m.receiveShadow = true; m.count = 0; scene.add(m); return m; };
-    for (const id of GUN_IDS) this.m[id] = mk(gunGeometry(id).geometry, 60, 'diver'); this.m.ammo = mk(prop('tin'), 110, 'diver'); this.m.wrap = mk(prop('wrap'), 60, 'prop'); this.m.patch = mk(prop('patch'), 60, 'prop'); this.m.charge = mk(prop('charge'), 40, 'prop'); this.m.wall = mk(prop('wallkit'), 50, 'prop');
+    for (const id of GUN_IDS) this.m[id] = mk(gunGeometry(id).geometry, 60, 'diver'); this.m.ammo = mk(prop('tin'), 110, 'diver'); for (const id of ITEM_IDS) this.m[id] = mk(prop(id === 'wall' ? 'wallkit' : id), 60, 'prop');
     this.base = mk(prop('chest'), 42, 'prop'); this.lid = mk(prop('lid'), 42, 'prop'); this.walls = mk(prop('breakwater'), 40, 'prop');
     const g = new THREE.InstancedBufferGeometry().copy(new THREE.SphereGeometry(1, 20, 14)); this.bA = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4); this.bC = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4); g.setAttribute('iA', this.bA); g.setAttribute('iC', this.bC); g.instanceCount = 0;
     this.bub = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: { ...U }, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,

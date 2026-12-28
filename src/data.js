@@ -26,12 +26,20 @@ export const AMMO = {
 };
 export const AMMO_IDS = Object.keys(AMMO);
 
+// Everything you can carry besides guns. 'heal' goes to health and 'suit' to the shield, after 'time' seconds. max: how many fit in one place.
 export const ITEMS = {
-  wrap: { name: 'Kelp wrap', what: '+40 health', max: 6, time: 2.4, heal: 40 },
-  patch: { name: 'Patch kit', what: '+50 suit', max: 4, time: 3.0, suit: 50 },
+  small: { name: 'Small shield', what: '+25 shield', max: 6, time: 1.6, suit: 25 },
+  big: { name: 'Big shield', what: '+50 shield', max: 3, time: 3.0, suit: 50 },
+  wrap: { name: 'Kelp wrap', what: '+40 health', max: 5, time: 2.4, heal: 40 },
+  med: { name: 'Med kit', what: 'Full health', max: 3, time: 5.0, heal: 100 },
   charge: { name: 'Depth charge', what: 'Thrown', max: 4 },
   wall: { name: 'Breakwater', what: 'Cover', max: 5 },
 };
+export const ITEM_IDS = Object.keys(ITEMS), HEALS = ITEM_IDS.filter((k) => ITEMS[k].time);
+// The bag has ten places. The knife never leaves place 0. Guns go in from place 1, and each kind of item has a place it goes to if it can,
+// so that it is always under the same key. guns: how many you pick up just by walking over them; beyond that you have to ask.
+// order: the places as they are on screen, from left to right, under the keys 1 to 9 and then 0.
+export const BAG = { size: 10, guns: 3, home: { small: 4, big: 5, wrap: 6, med: 7, charge: 8, wall: 9 }, start: { small: 1, med: 1, wall: 1 }, order: [1, 2, 3, 0, 4, 5, 6, 7, 8, 9] };
 export const CHARGE = { dmg: 95, r: 6.2, fuse: 1.9, speed: 19 };
 export const WALL = { w: 3.2, h: 2.15, d: 0.34, hp: 250, rise: 0.32 };
 
@@ -80,9 +88,8 @@ export const SKINS = [
   { id: 'kraken', name: 'Kraken', need: 12, what: 'Gold bands, lit suckers and a crown of spines.' },
 ];
 
-// Measured over 48 solo matches each with a stand-in player: an ordinary one wins about 9 in 10 calm dives, 4 or 5 in 10 choppy
-// ones and 1 or 2 in 10 in a gale; a beginner about 8 in 10 calm ones and 2 in 10 choppy ones. 'open' and 'first' are the gentler
-// first minute.
+// Measured over 60 solo matches each with a stand-in player: an ordinary one wins about 8 in 10 calm dives, 3 in 10 choppy ones and
+// 1 in 25 in a gale; a beginner about 8 in 10 calm ones and 1 or 2 in 10 choppy ones. 'open' and 'first' are the gentler first minute.
 export const SKILL = {
   calm: { name: 'Calm', err: 2.2, react: 1.3, toYou: 0.36, onYou: 1, burst: 0.75, sight: 0.75, open: 0.5, first: 1, mercy: 9 },
   choppy: { name: 'Choppy', err: 1.5, react: 0.85, toYou: 0.55, onYou: 2, burst: 1, sight: 0.95, open: 0.5, first: 1, mercy: 1.15 },

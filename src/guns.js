@@ -202,7 +202,24 @@ export const PROPS = {
   },
   tin(K) { K.add(rbox(0.34, 0.2, 0.2, 0.03, 2), xf(0, 0.12, 0), { rough: 0.45, metal: 0.25, tint: 1 }); K.add(rbox(0.35, 0.045, 0.21, 0.015, 1), xf(0, 0.205, 0), brass); K.add(rbox(0.2, 0.09, 0.206, 0.01, 1), xf(0, 0.115, 0), { color: 0xeee6d2, rough: 0.6 }); K.add(tube([[-0.09, 0.225, 0], [-0.07, 0.275, 0], [0.07, 0.275, 0], [0.09, 0.225, 0]], 0.012, 14, 6), null, dark); },
   wrap(K) { for (let i = 0; i < 3; i++) K.add(ring(0.085 + i * 0.022, 0.026, 20, 7), xf(0, 0.1 + i * 0.012, 0, Math.PI / 2, 0, 0, 1, 1, 1.9), { color: i % 2 ? 0x3f6a1c : 0x2c5414, rough: 0.55, look: LOOK.rubber }); K.add(cyl(0.05, 0.05, 0.14, 14), xf(0, 0.1, 0), { color: 0xeee6d2, rough: 0.7 }); K.add(rbox(0.05, 0.016, 0.018, 0.004, 1), xf(0, 0.176, 0), { color: 0xd02018, glow: 0.25 }); K.add(rbox(0.018, 0.016, 0.05, 0.004, 1), xf(0, 0.176, 0), { color: 0xd02018, glow: 0.25 }); },
-  patch(K) { K.add(rbox(0.36, 0.26, 0.13, 0.03, 2), xf(0, 0.16, 0), { color: 0x1d5fb8, rough: 0.4 }); K.add(rbox(0.2, 0.15, 0.14, 0.02, 1), xf(0, 0.16, 0), { color: 0xeee6d2, rough: 0.7 }); K.add(ring(0.045, 0.012, 16, 6), xf(0, 0.16, 0.07), brass); K.add(ring(0.045, 0.012, 16, 6), xf(0, 0.16, -0.07), brass); K.add(tube([[-0.07, 0.285, 0], [-0.05, 0.33, 0], [0.05, 0.33, 0], [0.07, 0.285, 0]], 0.012, 12, 6), null, dark); },
+  // Shields are glass net floats full of light: a small one in knotted rope, a big one in a brass cage.
+  small(K) {
+    const y = 0.12, r = 0.088, rope = { color: 0xb08d55, rough: 0.95, look: LOOK.rubber }; K.add(ball(r, 26, 18), xf(0, y, 0), { color: 0x0d4fd0, color2: 0x2b8cf0, rough: 0.05, glow: 0.12, look: LOOK.glass });
+    for (let i = 0; i < 3; i++) K.add(ring(r + 0.003, 0.0075, 26, 6), xf(0, y, 0, 0, (i * Math.PI) / 3, 0), rope); for (const s of [0.045, -0.045]) K.add(ring(Math.sqrt(r * r - s * s) + 0.003, 0.0075, 26, 6), xf(0, y + s, 0, Q, 0, 0), rope);
+    K.add(ball(0.019, 12, 9), xf(0, y + r + 0.004, 0), rope); K.add(ring(0.024, 0.0075, 16, 6), xf(0, y + r + 0.032, 0), rope);
+  },
+  big(K) {
+    const y = 0.17, r = 0.128; K.add(ball(r, 30, 20), xf(0, y, 0), { color: 0x0a35c8, color2: 0x1c6cf0, rough: 0.05, glow: 0.14, look: LOOK.glass });
+    for (let i = 0; i < 4; i++) K.add(ring(r + 0.006, 0.009, 30, 7), xf(0, y, 0, 0, (i * Math.PI) / 4, 0), brass); K.add(ring(r + 0.008, 0.013, 32, 8), xf(0, y, 0, Q, 0, 0), brass); for (let i = 0; i < 8; i++) K.add(ball(0.015, 9, 7), xf(Math.sin((i * TAU) / 8) * (r + 0.01), y, Math.cos((i * TAU) / 8) * (r + 0.01)), brass);
+    K.add(cyl(0.05, 0.056, 0.026, 18), xf(0, y - r - 0.004, 0), brass); K.add(cyl(0.036, 0.046, 0.03, 16), xf(0, y + r + 0.008, 0), brass); K.add(ring(0.03, 0.0085, 18, 7), xf(0, y + r + 0.046, 0), brass);
+  },
+  // White enamel tin, a green panel with a white cross on both faces, brass corners, latches and a leather handle.
+  med(K) {
+    const white = { color: 0xe9e6dc, rough: 0.3 }, green = { color: 0x04683a, rough: 0.34 }, d = 0.075; K.add(rbox(0.4, 0.27, 0.15, 0.035, 3), xf(0, 0.155, 0), white); K.add(rbox(0.405, 0.014, 0.155, 0.006, 1), xf(0, 0.215, 0), dark);
+    for (const s of [1, -1]) { K.add(rbox(0.17, 0.17, 0.012, 0.022, 2), xf(0, 0.145, s * d), green); K.add(rbox(0.04, 0.125, 0.012, 0.006, 1), xf(0, 0.145, s * (d + 0.005)), white); K.add(rbox(0.125, 0.04, 0.012, 0.006, 1), xf(0, 0.145, s * (d + 0.005)), white); for (const x of [-0.135, 0.135]) K.add(rbox(0.032, 0.055, 0.014, 0.005, 1), xf(x, 0.212, s * d), brass); }
+    for (const x of [-0.185, 0.185]) for (const y of [0.04, 0.27]) K.add(rbox(0.045, 0.045, 0.158, 0.012, 1), xf(x, y, 0), brass);
+    K.add(tube([[-0.085, 0.29, 0], [-0.075, 0.335, 0], [-0.03, 0.352, 0], [0.03, 0.352, 0], [0.075, 0.335, 0], [0.085, 0.29, 0]], 0.0125, 20, 8), null, { color: 0x3a1809, rough: 0.5, look: LOOK.rubber }); for (const x of [-0.085, 0.085]) K.add(ball(0.018, 9, 7), xf(x, 0.29, 0), brass);
+  },
   charge(K) { K.add(cyl(0.085, 0.085, 0.2, 18), xf(0, 0.12, 0), { color: 0x2c3a30, rough: 0.5, metal: 0.4 }); for (const y of [0.03, 0.12, 0.21]) K.add(ring(0.086, 0.01, 18, 6), xf(0, y, 0, Math.PI / 2, 0, 0), brass); K.add(cyl(0.022, 0.03, 0.05, 10), xf(0, 0.245, 0), brass); K.add(ball(0.02, 10, 8), xf(0, 0.285, 0), { color: 0xff3a1c, glow: 0.6 }); },
   wallkit(K) { for (let i = 0; i < 4; i++) K.add(rbox(0.46, 0.05, 0.1, 0.012, 1), xf(0, 0.05 + i * 0.056, (i % 2) * 0.02, 0, i * 0.05, 0), wood); for (const x of [-0.15, 0.15]) K.add(ring(0.12, 0.014, 14, 6), xf(x, 0.135, 0, 0, Math.PI / 2, 0, 0.62, 1, 1), { color: 0xc8b48c, rough: 0.95 }); },
   // A slab of sea wall: timber sheets, brass straps, sandbags at the foot.

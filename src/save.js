@@ -39,6 +39,8 @@ export class Locker {
   // The finish each gun gets when you pick it up, and the knife you dive with.
   get finish() { return Object.fromEntries(this.d.on.filter((p) => PRIZE[p].finish).map((p) => [PRIZE[p].of, PRIZE[p].finish])); }
   get knife() { const p = this.d.on.find((q) => PRIZE[q].of === 'knife'); return p ? PRIZE[p].model : 'shucker'; }
+  get knives() { return ['shucker', ...ALL.filter((p) => PRIZE[p].of === 'knife' && this.has(p)).map((p) => PRIZE[p].model)]; }   // every knife you could carry
+  carry(model) { const p = ALL.find((q) => PRIZE[q].of === 'knife' && PRIZE[q].model === model); if (p) this.wear(p, true); else { const on = this.d.on.find((q) => PRIZE[q].of === 'knife'); if (on) this.wear(on, false); } }
   get full() { return WON.every((p) => this.has(p)); }
 
   #put(p, on) { this.d.on = ALL.filter((q) => (q === p ? on : this.worn(q) && !(on && PRIZE[q].of === PRIZE[p].of))); }

@@ -1,7 +1,7 @@
 // What you hold: gun or knife, gloved hands, and all the movement that sells their weight.
 // Everything hangs off the camera at a third of real size, so it never pokes through walls.
 import * as THREE from 'three';
-import { GUNS, TIERS } from './data.js';
+import { GUNS, ITEM_IDS, TIERS } from './data.js';
 import { gun, keyOf, KNIVES, prop } from './guns.js';
 import { ball, Kit, lathe, LOOK, rbox, ring, tube, xf } from './kit.js';
 import { material, U } from './materials.js';
@@ -57,7 +57,7 @@ export class View {
     this.cam = camera; this.root = new THREE.Group(); camera.add(this.root); this.sway = new THREE.Group(); this.root.add(this.sway);
     const mat = material('view'); this.gunG = new THREE.Group(); this.sway.add(this.gunG); this.wardrobe = new Map(); this.dress('');
     this.models = new Map(); this.cur = null; this.id = null;
-    this.item = new THREE.Group(); this.sway.add(this.item); this.items = {}; for (const k of ['wrap', 'patch', 'charge', 'wallkit']) { const m = new THREE.Mesh(prop(k), mat); m.receiveShadow = true; m.visible = false; this.item.add(m); this.items[k] = m; }
+    this.item = new THREE.Group(); this.sway.add(this.item); this.items = {}; for (const k of ITEM_IDS) { const m = new THREE.Mesh(prop(k === 'wall' ? 'wallkit' : k), mat); m.receiveShadow = true; m.visible = false; this.item.add(m); this.items[k] = m; }
     this.kz = new Spring(210, 19); this.kr = new Spring(190, 16); this.ky = new Spring(160, 14); this.lx = new Spring(120, 15); this.ly = new Spring(120, 15); this.land = new Spring(130, 13); this.roll = new Spring(60, 11);
     this.bob = 0; this.sprint = 0; this.crouch = 0; this.slide = 0; this.air = 0; this.busy = 0; this.slash = 9; this.slashN = 0; this.insp = 9; this.shotT = 9; this.muzzle = new THREE.Vector3(); this.eject = new THREE.Vector3();
     this.#flash(); this.#trail();
@@ -161,7 +161,7 @@ export class View {
     const L = this.info.hold === 'long' ? this.left : this.leftF, pt = this.info.fore; this.left.visible = this.leftF.visible = false;
     if (this.busy > 0.04 && (use || s.throwT > 0)) {
       const n = use ? use.id : s.throwId, m = this.items[n] || this.items.wrap, q = use ? use.t : 0, up = this.busy; m.visible = true; const th = use ? 0 : sat(1 - s.throwT / 0.34);
-      this.item.position.set(-0.03 + (use ? Math.sin(q * 20) * 0.008 : 0.10), lerp(-0.42, -0.13, up) + th * 0.12, -0.44 - th * 0.22); this.item.rotation.set(0.35, use ? 0.4 + q * 1.2 : 0.3, 0.1); this.item.scale.setScalar(0.52);
+      this.item.position.set(-0.03 + (use ? Math.sin(q * 20) * 0.008 : 0.10), lerp(-0.42, -0.13, up) + th * 0.12, -0.44 - th * 0.22); this.item.rotation.set(0.35, use ? 0.4 + q * 1.2 : 0.3, 0.1); this.item.scale.setScalar(0.3 + 0.22 * Math.min(1, innerWidth / innerHeight));   // smaller on a phone held upright
       this.left.visible = true; this.left.position.set(this.item.position.x - 0.01, this.item.position.y + 0.016, this.item.position.z); this.left.rotation.set(0.1, 0, use ? Math.sin(q * 20) * 0.12 : 0);
     } else if (pt) {
       L.visible = true; this.gunG.updateMatrix(); const v = this.v || (this.v = new THREE.Vector3()), r = this.info.foreRot || [0, 0, 0];

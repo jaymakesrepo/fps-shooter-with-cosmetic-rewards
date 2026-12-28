@@ -2,7 +2,7 @@
 import { clamp, hyp, sat } from './util.js';
 
 const HOLD = { KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', ShiftLeft: 'sprint', ShiftRight: 'sprint', KeyC: 'crouch', KeyX: 'crouch', Space: 'jump' };
-const TAP = { Space: 'jump', KeyR: 'reload', KeyE: 'act', KeyF: 'heal', KeyG: 'charge', KeyQ: 'wall', KeyV: 'knife', KeyT: 'inspect', KeyM: 'map', Tab: 'map', KeyZ: 'point', Digit1: 's1', Digit2: 's2', Digit3: 's3', Digit4: 's0', KeyP: 'pause', Escape: 'pause' };
+const TAP = { Space: 'jump', KeyR: 'reload', KeyE: 'act', KeyF: 'heal', KeyG: 'charge', KeyQ: 'wall', KeyV: 'knife', KeyT: 'inspect', KeyM: 'map', Tab: 'map', KeyZ: 'point', Digit1: 's1', Digit2: 's2', Digit3: 's3', Digit4: 's0', Digit5: 's4', Digit6: 's5', Digit7: 's6', Digit8: 's7', Digit9: 's8', Digit0: 's9', KeyP: 'pause', Escape: 'pause' };
 const PAD = ['jump', null, 'padx', 'next', 'charge', 'wall', null, null, 'map', 'pause', null, 'knife', 'heal', 'inspect', 'padl', 'next'];
 
 export class Input {

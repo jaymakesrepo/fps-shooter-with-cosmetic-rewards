@@ -1,6 +1,6 @@
 // Everything drawn flat on the visor: chart, compass, health, weapons, messages.
 import * as THREE from 'three';
-import { AMMO, CREW, GUNS, ITEMS, KNIFE, PRIZE, TIERS } from './data.js';
+import { AMMO, BAG, CREW, GUNS, ITEMS, KNIFE, PRIZE, TIERS } from './data.js';
 import { keyOf } from './guns.js';
 import { PLACES } from './terrain.js';
 import { clamp, hyp, sat, TAU } from './util.js';
@@ -12,6 +12,8 @@ const css = (el, p, v) => { const k = `$${p}`; if (el[k] !== v) { el[k] = v; el.
 const el = (tag, parent, cls) => { const e = document.createElement(tag); if (cls) e.className = cls; parent.append(e); return e; };
 export const clock = (s) => { s = Math.max(0, Math.ceil(s)); return `${(s / 60) | 0}:${String(s % 60).padStart(2, '0')}`; };
 export const nth = (n) => `${n}${n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th'}`;
+// What to call something from a bag, or from the sand.
+const called = (s) => (s.kind === 'gun' ? `${TIERS[s.tier].name} ${GUNS[s.gun || s.id].name}` : ITEMS[s.kind].name);
 // How many seconds of air somebody on the ground has left.
 const airOf = (a) => Math.ceil((a.air / 100) * CREW.air[Math.min(Math.max(a.falls, 1), 3) - 1]);
 const SPAN = 300, PX = 4;   // metres across the chart, and its pixels per metre
@@ -37,13 +39,13 @@ export class Hud {
     this.cam = cam; this.root = $('hud'); this.v = new THREE.Vector3(); this.nums = []; this.arcs = []; this.feed = []; this.markT = 0; this.frame = 0; this.act = 'E'; this.w = innerWidth; this.h = innerHeight; this.rows = []; this.gx = $('compass').getContext('2d'); this.mx = $('map').getContext('2d'); this.bx = $('big').querySelector('canvas').getContext('2d'); this.fire = [];
     for (let i = 0; i < 26; i++) { const e = el('b', $('nums')); e.style.opacity = 0; this.nums.push({ e, t: 9, who: null, sum: 0 }); } for (let i = 0; i < 5; i++) this.arcs.push({ e: el('i', $('arcs')), t: 9, x: 0, z: 0 });
     this.marks = PLACES.map((p) => { const e = el('span', $('marks')); e.textContent = p.name; e.style.opacity = 0; return { e, p }; });
-    this.slots = [1, 2, 3, 0].map((n, i) => { const e = el('button', $('slots')); e.dataset.act = `s${n}`; e.tabIndex = -1; const c = el('canvas', e); c.width = 200; c.height = 80; el('kbd', e).textContent = i + 1; return { e, n, x: c.getContext('2d'), key: '' }; });
-    this.kit = [['wrap', 'F', 'heal'], ['patch', 'F', 'heal'], ['charge', 'G', 'charge'], ['wall', 'Q', 'wall']].map(([id, k, act]) => { const e = el('button', $('kit')); e.dataset.act = act; e.tabIndex = -1; e.setAttribute('aria-label', ITEMS[id].name); const c = el('canvas', e); c.width = c.height = 96; const b = el('b', e); el('kbd', e).textContent = k; return { id, e, c, b }; });
+    // The bag, all ten places: guns and the knife in one group, the rest in another, which small screens put somewhere else.
+    const hand = el('div', $('slots'), 'hand'), pack = el('div', $('slots'), 'pack'); this.slots = BAG.order.map((n, i) => { const e = el('button', i < 4 ? hand : pack); e.dataset.act = `s${n}`; e.tabIndex = -1; const c = el('canvas', e); c.width = 150; c.height = 100; return { e, n, x: c.getContext('2d'), b: el('b', e), k: el('kbd', e), num: (i + 1) % 10, key: '?' }; });
   }
   resize(w, h) { this.w = w; this.h = h; for (const m of this.marks) m.w = 0; }
   // Label things with the buttons you are actually holding.
-  hold(kind) { const pad = kind === 'pad'; this.act = pad ? 'X' : 'E'; this.kit.forEach((k, i) => say(k.e.querySelector('kbd'), (pad ? ['▲', '▲', 'LB', 'RB'] : ['F', 'F', 'G', 'Q'])[i])); }
-  setup({ chart, thumbs }) { this.chart = chart; this.thumbs = thumbs; for (const k of this.kit) k.c.getContext('2d').drawImage(thumbs.get(k.id), 0, 0, 96, 96); }
+  hold(kind) { this.pad = kind === 'pad'; this.act = this.pad ? 'X' : 'E'; for (const s of this.slots) s.key = '?'; }
+  setup({ chart, thumbs }) { this.chart = chart; this.thumbs = thumbs; }
   reset(g, knife) {
     this.g = g; this.knife = knife; this.#crew(g); for (const s of this.slots) s.key = '?'; for (const n of this.nums) { n.t = 9; n.e.style.opacity = 0; } for (const a of this.arcs) { a.t = 9; a.e.style.opacity = 0; } for (const f of this.feed) f.e.remove(); this.feed.length = 0; this.fire.length = 0; for (const id of ['say', 'toast', 'got', 'prompt', 'use', 'scope', 'big']) flip($(id), 'on', false); flip(document.querySelector('#pad .act'), 'on2', false); this.sayT = this.toastT = this.gotT = 0; this.place = null; this.got = []; for (const m of this.marks) m.e.style.opacity = 0; $('mark').style.opacity = 0; this.markT = 0; flip(this.root, 'floored', false); flip($('use'), 'air', false); css($('ping'), 'opacity', '0');
   }
@@ -101,7 +103,7 @@ export class Hud {
   }
   // The nearest place to that which is on the screen and not on top of a button, the chart, the list or an announcement.
   #free(x, y) {
-    const { w, h } = this, R = 58, L = (this.boxes ??= [...document.querySelectorAll('#life,#kit,#crew,#corner,#goal span,#left,#top,#say.on,#toast.on,#use.on,#prompt.on,#pad .stick,#pad button')].filter((e) => !e.classList.contains('act') || e.classList.contains('on2')).map((e) => e.getBoundingClientRect()).filter((b) => b.width && b.height));
+    const { w, h } = this, R = 58, L = (this.boxes ??= [...document.querySelectorAll('#life,#slots div,#crew,#corner,#goal span,#left,#top,#say.on,#toast.on,#use.on,#prompt.on,#pad .stick,#pad button')].filter((e) => !e.classList.contains('act') || e.classList.contains('on2')).map((e) => e.getBoundingClientRect()).filter((b) => b.width && b.height));
     x = clamp(x, R, w - R); y = clamp(y, h * 0.24, h * 0.76); const free = (x, y) => x >= R && x <= w - R && y >= h * 0.12 && y <= h * 0.86 && !L.some((b) => x + R > b.left && x - R < b.right && y > b.top && y - 40 < b.bottom); if (free(x, y)) return [x, y];
     let best = [x, y], bd = 1e9; const X = [x], Y = [y]; for (const b of L) { X.push(b.left - R - 3, b.right + R + 3); Y.push(b.top - 5, b.bottom + 43); } for (const p of X) for (const q of Y) { const d = hyp(p - x, q - y); if (d < bd && free(p, q)) { bd = d; best = [p, q]; } } return best;
   }
@@ -135,16 +137,17 @@ export class Hud {
   }
   #you(dt, a, o) {
     const [suit, hp] = $('life').querySelectorAll('.bar'); css(suit.children[0], 'transform', `scaleX(${(a.suit / 100).toFixed(3)})`); css(hp.children[0], 'transform', `scaleX(${(a.hp / 100).toFixed(3)})`); say(suit.children[1], Math.ceil(a.suit)); say(hp.children[1], Math.ceil(a.hp)); flip(hp, 'low', a.hp < 35);
-    for (const k of this.kit) { say(k.b, a.items[k.id]); flip(k.e, 'none', !a.items[k.id]); }
-    for (const s of this.slots) {
-      const w = s.n ? a.guns[s.n - 1] : { id: this.knife, tier: 0 }, key = w ? `${keyOf(w.id, w.finish)}${w.tier}` : ''; flip(s.e, 'on', a.cur === s.n); if (key === s.key) continue; s.key = key; flip(s.e, 'none', !w); s.x.clearRect(0, 0, 200, 80); css(s.e, 'border-color', w && s.n ? TIERS[w.tier].color : 'rgba(247,244,234,.3)'); s.e.setAttribute('aria-label', w ? (s.n ? GUNS[w.id].name : KNIFE.name) : 'Empty'); if (w) { const im = this.thumbs.get(keyOf(w.id, w.finish)), k = Math.min(192 / im.width, 74 / im.height); s.x.drawImage(im, 100 - (im.width * k) / 2, 40 - (im.height * k) / 2, im.width * k, im.height * k); }
+    for (const s of this.slots) { // what you hold, or are using, stands up from the rest
+      const w = a.bag[s.n], gun = w?.kind === 'gun', I = w && ITEMS[w.kind], pic = !s.n ? this.knife : gun ? keyOf(w.id, w.finish) : w?.kind, key = pic ? `${pic} ${gun ? w.tier : ''}` : ''; flip(s.e, 'on', a.cur === s.n || (I && a.use?.id === w.kind)); say(s.b, w?.n || ''); if (key === s.key) continue;
+      s.key = key; flip(s.e, 'none', !key); css(s.e, 'border-color', gun ? TIERS[w.tier].color : I?.suit ? 'var(--blue)' : I?.heal ? 'var(--white)' : 'rgba(247,244,234,.3)'); s.e.setAttribute('aria-label', !s.n ? PRIZE[this.knife]?.name || KNIFE.name : w ? called(w) : 'Empty'); say(s.k, this.pad ? (I ? { charge: 'LB', wall: 'RB' }[w.kind] || '▲' : '') : s.num);
+      s.x.clearRect(0, 0, 150, 100); if (pic) { const im = this.thumbs.get(pic), k = Math.min(146 / im.width, 96 / im.height); s.x.drawImage(im, 75 - (im.width * k) / 2, 50 - (im.height * k) / 2, im.width * k, im.height * k); }
     }
     const A = $('ammo'), w = a.slot, gd = w && GUNS[w.id]; say(A.children[0], w ? w.mag : ''); say(A.children[1], w ? a.ammo[gd.ammo] : ''); say(A.children[2], w ? (a.reloadT > 0 ? 'Reloading' : w.mag === 0 && a.ammo[gd.ammo] === 0 ? 'Out of rounds' : AMMO[gd.ammo].name) : PRIZE[this.knife]?.name || KNIFE.name); flip(A, 'dry', w && w.mag <= gd.mag * 0.2);
     const c = $('aim'); css(c, '--g', `${Math.round(o.spread)}px`); flip(c, 'foe', o.foe); flip(c, 'off', o.scoped || (w && a.ads > 0.55) || a.mantle || a.use); flip(c, 'dot', !w || a.running); flip($('scope'), 'on', o.scoped);
     const u = $('use'), fell = a.state === 'felled', h = fell && a.helper?.use ? a.helper : null, use = h ? h.use : a.use; flip(this.root, 'floored', fell); flip(u, 'on', fell || !!use); flip(u, 'air', fell && !h);
     if (use || fell) { u.children[0].style.width = `${(sat(use ? use.t : a.air / 100) * 100).toFixed(1)}%`; say(u.children[1], h ? `${h.name} is helping you up` : fell ? `${airOf(a)} s of air left` : use.mate ? `Helping ${use.mate.name} up` : ITEMS[use.id].name); }
     for (const q of this.arcs) { if (q.t > 1.6) continue; q.t += dt; css(q.e, 'opacity', sat((1.5 - q.t) * 1.6).toFixed(2)); q.e.style.transform = `rotate(${(Math.atan2(q.x - a.x, -(q.z - a.z)) + o.yaw).toFixed(3)}rad)`; }
-    const f = o.offer; if (!f) this.prompt('', ''); else if (f.type === 'mate') this.prompt(this.act, `Help ${f.o.name} up`, `Takes ${CREW.help} seconds`); else if (f.type === 'chest') this.prompt(this.act, 'Open the chest'); else { const l = f.o, n = `${TIERS[l.tier].name} ${GUNS[l.gun].name}`, same = a.guns.find((q) => q && q.id === l.gun && q.tier < l.tier), full = !a.guns.includes(null), sw = same || (full ? a.guns[a.cur ? a.cur - 1 : 0] : null); this.prompt(this.act, `Take the ${n}`, sw ? `Swaps out your ${TIERS[sw.tier].name} ${GUNS[sw.id].name}` : GUNS[l.gun].kind); }
+    const f = o.offer; if (!f) this.prompt('', ''); else if (f.type === 'mate') this.prompt(this.act, `Help ${f.o.name} up`, `Takes ${CREW.help} seconds`); else if (f.type === 'chest') this.prompt(this.act, 'Open the chest'); else { const l = f.o, k = this.g.trade(a, l); this.prompt(this.act, `${k ? 'Swap for' : 'Take'} the ${called(l)}`, k ? `You leave your ${called(a.bag[k])}` : l.kind === 'gun' ? GUNS[l.gun].kind : ITEMS[l.kind].what); }
     // Name of the place you have just walked into.
     if (this.frame % 20 === 0 && !o.card) { let p = null; for (const q of PLACES) if (hyp(a.x - q.x, a.z - q.z) < q.r) p = q; if (p && p !== this.place && !(this.sayT > 0)) this.shout(p.name, '', 2.2); if (p) this.place = p; }
   }

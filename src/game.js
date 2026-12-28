@@ -1,7 +1,7 @@
 // The rules of a match: moving, shooting, looting, the closing sea, and who is left.
 // Nothing here draws or makes noise. It reports what happened through `events`.
 import { R, segTri } from './bvh.js';
-import { AMMO, AMMO_IDS, CHARGE, CREW, GUNS, GUN_IDS, ITEMS, KNIFE, NAMES, PLAYERS, RINGS, SKILL, TIDE, TIERS, WALL } from './data.js';
+import { AMMO, AMMO_IDS, BAG, CHARGE, CREW, GUNS, GUN_IDS, HEALS, ITEMS, ITEM_IDS, KNIFE, NAMES, PLAYERS, RINGS, SKILL, TIDE, TIERS, WALL } from './data.js';
 import { Brain } from './bots.js';
 import { R0 } from './terrain.js';
 import { angDiff, clamp, damp, hyp, lerp, rng, sat, TAU } from './util.js';
@@ -17,14 +17,18 @@ const HIT = { t: 0, nx: 0, ny: 0, nz: 0, surf: 0 }, N3 = { x: 0, y: 0, z: 0 };
 export class Actor {
   constructor(id, name, suitId) {
     Object.assign(this, { id, name, suitId, you: false, alive: true, state: 'bell', x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, h: STAND, ground: true, surf: 0, crouch: false, slideT: 0, slideCool: 0, hp: 100, suit: 50 });
-    Object.assign(this, { guns: [null, null, null], cur: 0, ammo: Object.fromEntries(AMMO_IDS.map((k) => [k, 0])), items: { wrap: 1, patch: 0, charge: 0, wall: 1 }, cool: 0, reloadT: 0, equipT: 0, bloom: 0, ads: 0, shotT: 9, aimT: 0, slashT: 0, hitAt: -1, use: null, useT: 0, throwT: 0, mantle: null, coyote: 0, jumpBuf: 0, walked: 0, flinch: 0, reelT: 0, cheer: 0 });
+    Object.assign(this, { bag: Array(BAG.size).fill(null), cur: 0, ammo: Object.fromEntries(AMMO_IDS.map((k) => [k, 0])), cool: 0, reloadT: 0, equipT: 0, bloom: 0, ads: 0, shotT: 9, aimT: 0, slashT: 0, hitAt: -1, use: null, useT: 0, throwT: 0, mantle: null, coyote: 0, jumpBuf: 0, walked: 0, flinch: 0, reelT: 0, cheer: 0 });
     this.in = { mx: 0, mz: 0, jump: false, hold: false, crouch: false, sprint: false, fire: false, press: false, ads: false, reload: false };
+    for (const k in BAG.start) this.bag[BAG.home[k]] = { kind: k, n: BAG.start[k] };
     this.crew = id; this.mates = []; this.still = true; this.air = 0; this.falls = 0; this.fellT = -99; this.blame = null; this.helper = null; this.aid = 0; this.aidT = -99;   // still: this crew is in the match. aid: how far a helper got, so that the next one can carry on
     this.stats = { kills: 0, helped: 0, damage: 0, shots: 0, hits: 0, heads: 0, chests: 0, tossed: 0, healed: 0, far: 0, slid: 0, leapt: 0, early: 0, by: {}, killsBy: {} };
     this.place = 0; this.lastBy = null; this.lastT = -99; this.loud = -99; this.kick = 0; this.kickX = 0; this.outside = 0; this.landedAt = -1;
   }
-  get slot() { return this.cur ? this.guns[this.cur - 1] : null; }
-  get gun() { return this.cur && this.state === 'live' && this.guns[this.cur - 1] ? this.guns[this.cur - 1].id : null; }
+  // cur: the place in the bag that is in your hands, 0 for the knife. slot: the gun there, if it is a gun.
+  get slot() { const s = this.cur ? this.bag[this.cur] : null; return s?.kind === 'gun' ? s : null; }
+  get gun() { return this.state === 'live' ? this.slot?.id || null : null; }
+  get guns() { return this.bag.filter((s) => s?.kind === 'gun'); }
+  has(kind) { for (const s of this.bag) if (s?.kind === kind) return s.n; return 0; }   // how many of an item
   get tier() { return this.slot?.tier || 0; }
   get finish() { return this.slot?.finish || ''; }
 }
@@ -64,12 +68,12 @@ export class Game {
     const { r, W } = this, open = r.shuffle(W.chests.map((_, i) => i)).slice(0, Math.min(34, W.chests.length));
     for (const i of open) { const c = W.chests[i]; const o = { kind: 'chest', x: c.x, y: c.y, z: c.z, yaw: c.yaw, hw: 0.52, hd: 0.34, h: 0.7, open: false, t: 0, id: this.chests.length }; this.chests.push(o); this.solids.push(o); }
     for (const s of r.shuffle([...W.spots]).slice(0, 84)) {
-      const k = r.weighted([['gun', 46], ['ammo', 17], ['wrap', 13], ['patch', 10], ['charge', 7], ['wall', 9]]);
+      const k = r.weighted([['gun', 46], ['ammo', 16], ['small', 9], ['big', 5], ['wrap', 9], ['med', 4], ['charge', 7], ['wall', 8]]);
       if (k === 'gun') { const g = this.#rollGun(0); this.drop({ kind: 'gun', gun: g.id, tier: g.tier, mag: GUNS[g.id].mag }, s.x, s.y, s.z); const am = GUNS[g.id].ammo; if (r() < 0.7) this.drop({ kind: 'ammo', ammo: am, n: AMMO[am].tin }, s.x + 0.75, s.y, s.z + 0.35); } else this.drop(this.#pack(k), s.x, s.y, s.z);
     }
   }
   #rollGun(luck) { const { r } = this; const tier = r.weighted(luck ? [[0, 14], [1, 42], [2, 30], [3, 14]] : [[0, 52], [1, 33], [2, 12], [3, 3]]); return { id: r.weighted([['minnow', luck ? 10 : 26], ['sprat', 24], ['marlin', 24], ['grouper', 20], ['longfin', luck ? 16 : 9]]), tier }; }
-  #pack(k) { const { r } = this; if (k === 'ammo') { const a = r.pick(['light', 'light', 'heavy', 'heavy', 'shells', 'bolts']); return { kind: 'ammo', ammo: a, n: AMMO[a].tin }; } return { kind: k, n: k === 'wall' ? 2 : k === 'wrap' ? 2 : 1 }; }
+  #pack(k) { const { r } = this; if (k === 'ammo') { const a = r.pick(['light', 'light', 'heavy', 'heavy', 'shells', 'bolts']); return { kind: 'ammo', ammo: a, n: AMMO[a].tin }; } return { kind: k, n: k === 'wall' || k === 'wrap' || k === 'small' ? 2 : 1 }; }
   drop(o, x, y, z, from = null) { const l = { id: this.lootId++, x, y, z, born: this.t, from, tier: 0, n: 1, claim: 0, ...o }; this.loot.push(l); return l; }
   // Throw things out in a fan, onto ground you can reach.
   scatter(list, x, y, z, yaw = null, r0 = 1.25) {
@@ -89,7 +93,7 @@ export class Game {
       if (a.you) Object.assign(a.bell, { x: Math.cos(q) * 34, z: Math.sin(q) * 34, y: 232, node: -1 }); else if (this.you?.mates.includes(a)) { const w = q + (a.id * TAU) / 3, b = this.you.bell, off = [Math.cos(w) * 9.5, r.range(-1.5, 2), Math.sin(w) * 9.5]; Object.assign(a.bell, { off, x: b.x + off[0], y: b.y + off[1], z: b.z + off[2] }); } a.x = a.bell.x; a.y = a.bell.y; a.z = a.bell.z; a.yaw = a.you ? Math.atan2(a.bell.x, a.bell.z) : a.bell.yaw;
       if (landed) { a.bell.x = lx; a.bell.z = lz; this.#touch(a); }
     }
-    if (landed) { this.t = 40; this.clock = 30; this.tide.left -= 30; for (const a of this.actors) { const g = this.#rollGun(1); a.guns[0] = { id: g.id, tier: g.tier, mag: GUNS[g.id].mag, finish: '' }; a.cur = 1; a.ammo[GUNS[g.id].ammo] = 60; } }
+    if (landed) { this.t = 40; this.clock = 30; this.tide.left -= 30; for (const a of this.actors) { const g = this.#rollGun(1); a.bag[1] = { kind: 'gun', id: g.id, tier: g.tier, mag: GUNS[g.id].mag, finish: '' }; a.cur = 1; a.ammo[GUNS[g.id].ammo] = 60; } }
   }
   #fall(a, dt) {
     const b = a.bell; b.t += dt;
@@ -237,7 +241,7 @@ export class Game {
     const i = a.in, s = a.slot, g = s && GUNS[s.id]; a.cool -= dt; a.equipT -= dt; a.shotT += dt; a.aimT -= dt; a.slashT -= dt; a.throwT -= dt; a.flinch = Math.max(0, a.flinch - dt * 5); a.bloom = Math.max(0, a.bloom - dt * (g ? 5 : 0));
     const can = !a.mantle && !a.use && a.equipT <= 0, aim = i.ads && g && can && !a.reloadT && !a.running; a.ads = clamp(a.ads + (aim ? dt : -dt) / (g ? g.adsT : 0.15), 0, 1); if (aim) a.aimT = 0.6;
     if (a.hitAt >= 0 && (a.hitAt -= dt) < 0) this.#stab(a);
-    if (a.use) { a.use.t += dt / a.use.dur; a.useT = 1; const m = a.use.mate; if (m) { m.aid = a.use.t; m.aidT = this.t; } if (i.press || a.slideT > 0 || (m && (m.state !== 'felled' || hyp(m.x - a.x, m.z - a.z) > CREW.reach + 0.6))) { a.use = null; a.useT = 0; this.emit('unuse', { a }); } else if (a.use.t >= 1 && m) { a.use = null; a.useT = 0; a.stats.helped++; this.#raise(m); this.emit('helped', { a, v: m }); } else if (a.use.t >= 1) { const u = a.use.id; a.use = null; a.useT = 0; a.items[u]--; a.stats.healed++; if (u === 'wrap') a.hp = Math.min(100, a.hp + ITEMS.wrap.heal); else a.suit = Math.min(100, a.suit + ITEMS.patch.suit); this.emit('used', { a, id: u }); } i.press = false; return; }
+    if (a.use) { a.use.t += dt / a.use.dur; a.useT = 1; const m = a.use.mate; if (m) { m.aid = a.use.t; m.aidT = this.t; } if (i.press || a.slideT > 0 || (m && (m.state !== 'felled' || hyp(m.x - a.x, m.z - a.z) > CREW.reach + 0.6))) { a.use = null; a.useT = 0; this.emit('unuse', { a }); } else if (a.use.t >= 1 && m) { a.use = null; a.useT = 0; a.stats.helped++; this.#raise(m); this.emit('helped', { a, v: m }); } else if (a.use.t >= 1) { const u = a.use.id, I = ITEMS[u]; a.use = null; a.useT = 0; this.#spend(a, u); a.stats.healed++; a.hp = Math.min(100, a.hp + (I.heal || 0)); a.suit = Math.min(100, a.suit + (I.suit || 0)); this.emit('used', { a, id: u }); } i.press = false; return; }
     if (!g) { if ((i.press || i.fire) && can && a.cool <= 0) this.slash(a); i.press = false; return; }
     const T = TIERS[s.tier];
     if (a.reloadT > 0) {
@@ -252,7 +256,7 @@ export class Game {
     i.reload = false;
   }
   reload(a) { const s = a.slot, g = s && GUNS[s.id]; if (!g || a.reloadT > 0 || s.mag >= g.mag || a.ammo[g.ammo] <= 0) return false; a.reloadT = 0.0001; this.emit('reload', { a, id: s.id }); return true; }
-  select(a, n) { if (n === a.cur || n < 0 || n > 3 || (n && !a.guns[n - 1])) return false; a.last = a.cur; a.cur = n; a.reloadT = 0; a.equipT = 0.32; a.ads = 0; a.use = null; a.useT = 0; this.emit('equip', { a }); return true; }
+  select(a, n) { if (n === a.cur || n < 0 || (n && a.bag[n]?.kind !== 'gun')) return false; a.last = a.cur; a.cur = n; a.reloadT = 0; a.equipT = 0.32; a.ads = 0; a.use = null; a.useT = 0; this.emit('equip', { a }); return true; }
   spread(a) { const s = a.slot, g = s && GUNS[s.id]; if (!g) return 0; const m = hyp(a.vx, a.vz), k = lerp(g.hip, g.ads, a.ads); return k * (1 + (a.ground ? sat(m / 8) * (a.ads > 0.5 ? 0.6 : 0.55) : 1.1)) * (a.crouch && a.ground ? 0.8 : 1) + a.bloom * lerp(1, 0.55, a.ads); }
   #fire(a, s, g, T) {
     s.mag--; a.cool = 1 / g.rate; a.shotT = 0; a.aimT = 1.4; a.loud = this.t; a.stats.shots++; const sp = (this.spread(a) * Math.PI) / 180, y = eyeOf(a), hits = [], cp = Math.cos(a.pitch); let landed = false; const n = g.pellets || 1, sum = new Map();
@@ -270,8 +274,11 @@ export class Game {
     if (best) { const back = -Math.sin(best.yaw) * fx - Math.cos(best.yaw) * fz > 0.5; a.stats.hits++; this.hurt(best, KNIFE.dmg * (back ? KNIFE.back : 1), a, { head: back, how: 'knife', x: best.x, y: best.y + 1.2, z: best.z }); this.emit('stab', { a, v: best }); best.vx += fx * 3; best.vz += fz * 3; return; }
     const dx = fx * Math.cos(a.pitch), dy = Math.sin(a.pitch), dz = fz * Math.cos(a.pitch), h = this.trace(a.x, y, a.z, dx, dy, dz, KNIFE.reach, a, false); if (h) { this.emit('stab', { a, h, x: a.x + dx * h.t, y: y + dy * h.t, z: a.z + dz * h.t }); if (h.solid?.kind === 'wall') this.#crack(h.solid, 40, a); }
   }
+  // Use this from the bag, or, with nothing named, whatever would help most.
   heal(a, id = null) {
-    if (a.use || a.mantle || a.state !== 'live') return false; const w = a.items.wrap > 0 && a.hp < 99.5, p = a.items.patch > 0 && a.suit < 99.5; let u = id; if (!u) u = w && p ? (a.hp < 60 || 100 - a.hp > 100 - a.suit ? 'wrap' : 'patch') : w ? 'wrap' : p ? 'patch' : null; if (!u || (u === 'wrap' ? !w : !p)) { this.emit('nope', { a, why: a.items.wrap + a.items.patch ? 'full' : 'none' }); return false; }
+    if (a.use || a.mantle || a.state !== 'live') return false; const ok = (k) => a.has(k) > 0 && (ITEMS[k].heal ? a.hp : a.suit) < 99.5, first = (...L) => L.find(ok); let u = id;
+    if (!u) { const calm = this.t - (a.hurtT ?? -99) > 3, h = a.hp <= 45 && calm ? first('med', 'wrap') : first('wrap', 'med'), s = a.suit <= 55 ? first('big', 'small') : first('small', 'big'); u = h && s ? (a.hp < 60 || a.hp < a.suit ? h : s) : h || s; }   // a med kit takes a while, so only when nobody is shooting
+    if (!u || !ok(u)) { this.emit('nope', { a, id, why: HEALS.some((k) => a.has(k)) ? 'full' : 'none' }); return false; }
     a.use = { id: u, t: 0, dur: ITEMS[u].time }; a.useT = 1; a.reloadT = 0; a.ads = 0; this.emit('use', { a, id: u }); return true;
   }
   // Kneel by a crewmate who is down and get them back on their feet.
@@ -283,13 +290,13 @@ export class Game {
   // Point your crew at a place, or at a rival.
   mark(a, x, y, z, who = null) { this.order = { x, y, z, who, t: this.t }; this.emit('mark', { a, x, y, z, who }); }
   toss(a, power = 1) {
-    if (a.items.charge <= 0 || a.throwT > 0 || a.mantle || a.use) return false; a.items.charge--; a.stats.tossed++; a.throwT = 0.5; a.reloadT = 0; const p = a.pitch + 0.14, c = Math.cos(p), sp = CHARGE.speed * power, rx = Math.cos(a.yaw), rz = -Math.sin(a.yaw);
+    if (!a.has('charge') || a.throwT > 0 || a.mantle || a.use) return false; this.#spend(a, 'charge'); a.stats.tossed++; a.throwT = 0.5; a.reloadT = 0; const p = a.pitch + 0.14, c = Math.cos(p), sp = CHARGE.speed * power, rx = Math.cos(a.yaw), rz = -Math.sin(a.yaw);
     this.throws.push({ x: a.x + rx * 0.2, y: eyeOf(a) - 0.05, z: a.z + rz * 0.2, vx: -Math.sin(a.yaw) * c * sp + a.vx * 0.5, vy: Math.sin(p) * sp + 1.6, vz: -Math.cos(a.yaw) * c * sp + a.vz * 0.5, t: CHARGE.fuse, a, spin: 0 }); this.emit('toss', { a }); return true;
   }
   build(a) {
-    if (a.items.wall <= 0 || a.mantle || a.state !== 'live' || this.t - (a.builtT || -9) < 0.45) return false; const fx = -Math.sin(a.yaw), fz = -Math.cos(a.yaw);
+    if (!a.has('wall') || a.mantle || a.state !== 'live' || this.t - (a.builtT || -9) < 0.45) return false; const fx = -Math.sin(a.yaw), fz = -Math.cos(a.yaw);
     for (const d of [2.1, 1.65, 1.3]) { const x = a.x + fx * d, z = a.z + fz * d, y = this.floorAt(x, z, a.y + 1.4); if (Math.abs(y - a.y) > 1.3) continue; let ok = true; for (const o of this.actors) if (o !== a && o.alive && o.state === 'live' && hyp(o.x - x, o.z - z) < 0.75) ok = false; for (const s of this.solids) if (s.kind === 'wall' && hyp(s.x - x, s.z - z) < 1 && Math.abs(angDiff(s.yaw, a.yaw)) < 0.6) ok = false; if (!ok) continue;
-      a.items.wall--; a.builtT = this.t; const s = { kind: 'wall', x, y: y - 0.12, z, yaw: a.yaw, hw: WALL.w / 2, hd: WALL.d / 2, h: WALL.h, up: 0.05, t: 0, hp: WALL.hp, id: this.lootId++, hitT: 9 }; this.solids.push(s); this.nav.block(x, z, 1.15, true); this.emit('wall', { a, s }); return true; }
+      this.#spend(a, 'wall'); a.builtT = this.t; const s = { kind: 'wall', x, y: y - 0.12, z, yaw: a.yaw, hw: WALL.w / 2, hd: WALL.d / 2, h: WALL.h, up: 0.05, t: 0, hp: WALL.hp, id: this.lootId++, hitT: 9 }; this.solids.push(s); this.nav.block(x, z, 1.15, true); this.emit('wall', { a, s }); return true; }
     this.emit('nope', { a, why: 'room' }); return false;
   }
   #crack(s, d) { s.hp -= d; s.hitT = 0; if (s.hp <= 0 && !s.dead) { s.dead = true; this.solids.splice(this.solids.indexOf(s), 1); this.nav.block(s.x, s.z, 1.15, false); for (const o of this.solids) if (o.kind !== 'chest' && hyp(o.x - s.x, o.z - s.z) < 3.4) this.nav.block(o.x, o.z, o.kind === 'bell' ? 1.75 : 1.15, true); this.emit('wallbreak', { s }); } }
@@ -321,8 +328,8 @@ export class Game {
   down(v, by, info = {}) {
     if (!v.alive) return; const b = v.blame || this.#blame(v, by, info), rest = v.mates.filter((m) => m.alive); v.alive = false; v.hp = 0; v.state = 'reel'; v.reelT = 0; v.endT = this.clock; v.use = null; v.helper = null; this.alive--;
     if (b) { const s = b.by.stats; s.kills++; s.killsBy[b.how] = (s.killsBy[b.how] || 0) + 1; for (const k of ['far', 'slid', 'leapt', 'early']) if (b[k]) s[k]++; }
-    const list = []; for (const g of v.guns) if (g) list.push({ kind: 'gun', gun: g.id, tier: g.tier, mag: g.mag }); for (const k of AMMO_IDS) if (v.ammo[k] > 0) list.push({ kind: 'ammo', ammo: k, n: Math.min(v.ammo[k], AMMO[k].tin * 2) }); if (!v.you && !v.ammo.light && !v.ammo.heavy) list.push({ kind: 'ammo', ammo: 'light', n: 30 }); for (const k of ['wrap', 'patch', 'charge', 'wall']) if (v.items[k] > 0) list.push({ kind: k, n: Math.min(v.items[k], 3) });
-    v.guns = [null, null, null]; v.cur = 0; if (this.left > 2 || rest.some(up) || v.you) this.scatter(list, v.x, v.y, v.z); this.emit('down', { v, by: b ? b.by : null, how: b ? b.via : info.how, head: b?.head, dist: b ? b.dist : 0 });
+    const list = v.guns.map((g) => this.#loose(g)); for (const k of AMMO_IDS) if (v.ammo[k] > 0) list.push({ kind: 'ammo', ammo: k, n: Math.min(v.ammo[k], AMMO[k].tin * 2) }); if (!v.you && !v.ammo.light && !v.ammo.heavy) list.push({ kind: 'ammo', ammo: 'light', n: 30 }); for (const k of ITEM_IDS) if (v.has(k)) list.push({ kind: k, n: Math.min(v.has(k), 3) });
+    v.bag.fill(null); v.cur = 0; if (this.left > 2 || rest.some(up) || v.you) this.scatter(list, v.x, v.y, v.z); this.emit('down', { v, by: b ? b.by : null, how: b ? b.via : info.how, head: b?.head, dist: b ? b.dist : 0 });
     // With nobody left on their feet the whole crew goes, and that decides the place of everyone in it.
     if (rest.some(up)) return; for (const m of rest) this.down(m, null, { how: 'crew' }); if (!v.still) return; const place = this.left--; for (const m of [v, ...v.mates]) { m.still = false; m.place = place; } if (this.crews) this.emit('out', { v, crew: v.crew, place }); if (this.left <= 1) this.#finish();
   }
@@ -332,23 +339,40 @@ export class Game {
   soft(a) { return lerp(this.skill.open, 1, sat((this.t - a.landedAt - 45) / 30)); }
 
   // ---- picking things up -------------------------------------------------------------
+  #spend(a, kind) { const i = a.bag.findIndex((s) => s?.kind === kind); if (i > 0 && --a.bag[i].n <= 0) a.bag[i] = null; }
+  #loose(s) { return s.kind === 'gun' ? { kind: 'gun', gun: s.id, tier: s.tier, mag: s.mag } : { kind: s.kind, n: s.n }; }   // something from a bag, as it lies on the sand
+  // Where a gun or a kind of item would go in the bag, or -1 when there is no place left.
+  #place(a, kind) { const h = BAG.home[kind]; if (!h) return a.bag.indexOf(null, 1); if (!a.bag[h]) return h; const i = a.bag.indexOf(null, 4); return i > 0 ? i : a.bag.indexOf(null, 1); }
+  // Would you pick this up just by walking over it?
   room(a, l) {
-    if (l.kind === 'gun') return a.guns.includes(null) && !a.guns.some((g) => g && g.id === l.gun && g.tier >= l.tier); if (l.kind === 'ammo') return a.ammo[l.ammo] < AMMO[l.ammo].max; return a.items[l.kind] < ITEMS[l.kind].max;
+    if (l.kind === 'ammo') return a.ammo[l.ammo] < AMMO[l.ammo].max; const free = a.bag.indexOf(null, 1) > 0; if (l.kind === 'gun') { const G = a.guns; return free && G.length < BAG.guns && !G.some((g) => g.id === l.gun && g.tier >= l.tier); }
+    const n = a.has(l.kind); return n ? n < ITEMS[l.kind].max : free;
   }
-  take(a, l, swap = false) {
-    const i = this.loot.indexOf(l); if (i < 0) return false;
-    if (l.kind === 'gun') { let k = a.guns.indexOf(null); const same = a.guns.findIndex((g) => g && g.id === l.gun && g.tier < l.tier); if (swap && same >= 0) k = same; else if (k < 0) { if (!swap) return false; k = a.cur ? a.cur - 1 : 0; } const old = a.guns[k]; a.guns[k] = { id: l.gun, tier: l.tier, mag: l.mag ?? GUNS[l.gun].mag, finish: (a.you && this.finish[l.gun]) || '' }; if (old) this.drop({ kind: 'gun', gun: old.id, tier: old.tier, mag: old.mag }, l.x, l.y, l.z, { x: a.x, y: a.y + 1, z: a.z }); if (!a.ammo[GUNS[l.gun].ammo]) a.ammo[GUNS[l.gun].ammo] += Math.round(AMMO[GUNS[l.gun].ammo].tin * 0.5); if (!a.cur || (swap && a.cur === k + 1)) { a.cur = k + 1; a.reloadT = 0; a.equipT = 0.32; this.emit('equip', { a }); } }
-    else if (l.kind === 'ammo') { const n = Math.min(l.n, AMMO[l.ammo].max - a.ammo[l.ammo]); if (n <= 0) return false; a.ammo[l.ammo] += n; } else { const n = Math.min(l.n, ITEMS[l.kind].max - a.items[l.kind]); if (n <= 0) return false; a.items[l.kind] += n; l.n -= n; if (l.n > 0) { this.emit('take', { a, l: { ...l, n } }); return true; } }
+  // The place that would have to be cleared to take this: a worse gun of the same kind, or, with the bag full, what you are holding, or else your worst gun. 0 if there is no need.
+  trade(a, l) {
+    if (l.kind === 'gun') { const i = a.bag.findIndex((s) => s?.kind === 'gun' && s.id === l.gun && s.tier < l.tier); if (i > 0) return i; } if (a.bag.indexOf(null, 1) > 0) return 0; if (a.cur) return a.cur;
+    let w = 0; a.bag.forEach((s, i) => { if (s?.kind === 'gun' && (!w || s.tier < a.bag[w].tier)) w = i; }); return w;
+  }
+  // swap: you asked for it, so something may have to come out of the bag. out: the place to clear, if it is already decided.
+  take(a, l, swap = false, out = 0) {
+    const at = { x: a.x, y: a.y + 1, z: a.z }; if (!this.loot.includes(l)) return false;
+    if (l.kind === 'ammo') { const n = Math.min(l.n, AMMO[l.ammo].max - a.ammo[l.ammo]); if (n <= 0) return false; a.ammo[l.ammo] += n; }
+    else if (l.kind !== 'gun' && a.has(l.kind)) { const s = a.bag.find((q) => q?.kind === l.kind), n = Math.min(l.n, ITEMS[l.kind].max - s.n); if (n <= 0) return false; s.n += n; l.n -= n; if (l.n > 0) { this.emit('take', { a, l: { ...l, n } }); return true; } }
+    else {
+      out ||= swap ? this.trade(a, l) : 0; const k = out || this.#place(a, l.kind), old = a.bag[k]; if (k <= 0) return false; const G = GUNS[l.gun];
+      a.bag[k] = G ? { kind: 'gun', id: l.gun, tier: l.tier, mag: l.mag ?? G.mag, finish: (a.you && this.finish[l.gun]) || '' } : { kind: l.kind, n: l.n }; if (old) this.drop(this.#loose(old), l.x, l.y, l.z, at); if (G && !a.ammo[G.ammo]) a.ammo[G.ammo] += Math.round(AMMO[G.ammo].tin * 0.5);
+      if (G ? !a.cur || a.cur === k : a.cur === k) { a.cur = G ? k : Math.max(0, a.bag.findIndex((s) => s?.kind === 'gun')); a.reloadT = 0; a.equipT = 0.32; this.emit('equip', { a }); }
+    }
     this.loot.splice(this.loot.indexOf(l), 1); this.emit('take', { a, l }); return true;
   }
   open(a, c) {
-    if (c.open) return; c.open = true; c.t = 0; a.stats.chests++; const g = this.#rollGun(1), am = GUNS[g.id].ammo, list = [{ kind: 'gun', gun: g.id, tier: g.tier, mag: GUNS[g.id].mag }, { kind: 'ammo', ammo: am, n: AMMO[am].tin }, this.#pack(this.r.weighted([['wrap', 35], ['patch', 40], ['charge', 25]])), this.#pack(this.r.weighted([['wall', 60], ['ammo', 40]]))]; this.scatter(list, c.x, c.y, c.z, c.yaw, 1.3); this.emit('chest', { a, c });
+    if (c.open) return; c.open = true; c.t = 0; a.stats.chests++; const g = this.#rollGun(1), am = GUNS[g.id].ammo, list = [{ kind: 'gun', gun: g.id, tier: g.tier, mag: GUNS[g.id].mag }, { kind: 'ammo', ammo: am, n: AMMO[am].tin }, this.#pack(this.r.weighted([['small', 28], ['big', 18], ['wrap', 20], ['med', 14], ['charge', 20]])), this.#pack(this.r.weighted([['wall', 60], ['ammo', 40]]))]; this.scatter(list, c.x, c.y, c.z, c.yaw, 1.3); this.emit('chest', { a, c });
   }
-  // What the player could act on right now: in reach, and in view or underfoot.
+  // What the player could act on right now: in reach, and in view or underfoot. Items are only asked about when the bag is too full to take them by itself.
   offer(a) {
     if (a.state !== 'live') return null; let best = null, bd = 9; const fx = -Math.sin(a.yaw), fz = -Math.cos(a.yaw), test = (o, type, r, first = 0) => { const dx = o.x - a.x, dz = o.z - a.z, d = hyp(dx, dz); if (d > r || Math.abs(o.y - a.y) > 1.7) return; const c = (dx * fx + dz * fz) / (d || 1); if (c < 0.45 && d > 0.8) return; const s = d - c * 1.4 - first; if (s < bd) { bd = s; best = { type, o }; } };
     for (const m of a.mates) if (m.state === 'felled' && !m.helper) test(m, 'mate', CREW.reach, 4);
-    for (const c of this.chests) if (!c.open) test(c, 'chest', 2.3); for (const l of this.loot) if (l.kind === 'gun' && this.t - l.born > 0.35) test(l, 'gun', 1.9); return best;
+    for (const c of this.chests) if (!c.open) test(c, 'chest', 2.3); const full = a.bag.indexOf(null, 1) < 0; for (const l of this.loot) if ((l.kind === 'gun' || (full && l.kind !== 'ammo' && !a.has(l.kind))) && this.t - l.born > 0.35) test(l, 'loot', 1.9); return best;
   }
 
   // ---- the clock ---------------------------------------------------------------------

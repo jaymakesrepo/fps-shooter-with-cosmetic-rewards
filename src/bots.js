@@ -1,7 +1,7 @@
 // How the other divers think: loot up, stay out of the water, pick fights they can win,
 // break off when hurt. They play by the same rules and use the same controls as you.
 // In a crew they also keep together, join each other's fights and help up whoever is down.
-import { AMMO, CREW, GUNS, MATE, TIDE, TIERS } from './data.js';
+import { AMMO, BAG, CREW, GUNS, HEALS, ITEMS, MATE, TIDE, TIERS } from './data.js';
 import { angDiff, clamp, damp, hyp, lerp, sat, TAU } from './util.js';
 
 const D = 180 / Math.PI, onFeet = (a) => a.alive && a.state !== 'felled', gapTo = (a, b) => hyp(a.x - b.x, a.z - b.z);
@@ -73,27 +73,27 @@ reach(o) { const g = this.g, k = clamp((g.clock - 25) / 230 + g.ahead * 0.16, 0,
   }
 
   #plan() {
-    const { a, g } = this, t = this.target, armed = a.guns.some((q) => q && (q.mag > 0 || a.ammo[GUNS[q.id].ammo] > 0)), hp = a.hp + a.suit, d = t ? hyp(t.x - a.x, t.z - a.z) : 999, since = g.t - this.seen; this.armed = armed; if (armed) this.#choose(d);
+    const { a, g } = this, t = this.target, armed = a.guns.some((q) => q.mag > 0 || a.ammo[GUNS[q.id].ammo] > 0), hp = a.hp + a.suit, d = t ? hyp(t.x - a.x, t.z - a.z) : 999, since = g.t - this.seen; this.armed = armed; if (armed) this.#choose(d);
     const sea = g.tide, P = TIDE[sea.phase], toR = hyp(a.x - sea.to.x, a.z - sea.to.z) - sea.to.r + 3, now = hyp(a.x - sea.x, a.z - sea.z) - sea.r + 2.5; const late = P && toR > 0 && (sea.mode === 'close' ? toR > (sea.left / P.close) * 40 || toR > sea.left * 3.4 : sea.left < toR / 5.2 + 5); const must = now > 0 || late;
     if (must && !(this.vis && d < 9 && armed && now < 0)) { if (this.goal?.type !== 'sea' || this.goal.phase !== sea.phase) this.#seaGoal(); this.mode = 'move'; return; }
     if (this.goal?.type === 'sea' && !must) this.goal = null;
     if (a.mates.length) { // help comes before most things, but not before a rival at arm's length
       const m = a.use?.mate || this.#patient(), foe = this.vis && t?.state === 'live' ? d : 999; if (a.use?.mate) { if (foe < 3 && a.use.t < 0.6) { a.use = null; a.useT = 0; } else { this.mode = 'hold'; return; } }
-      if (m && (foe > (m.you ? 6 : 18) || !armed) && !a.use) { if (gapTo(a, m) < CREW.reach && a.items.wall > 0 && g.t - this.wallT > 8) this.#shield(); if (g.help(a, m)) { this.goal = null; this.mode = 'hold'; return; } if (this.goal?.ref !== m || gapTo(this.goal, m) > 1.5) this.#setGoal({ type: 'help', x: m.x, y: m.y, z: m.z, ref: m }); this.mode = 'move'; return; }
+      if (m && (foe > (m.you ? 6 : 18) || !armed) && !a.use) { if (gapTo(a, m) < CREW.reach && a.has('wall') && g.t - this.wallT > 8) this.#shield(); if (g.help(a, m)) { this.goal = null; this.mode = 'hold'; return; } if (this.goal?.ref !== m || gapTo(this.goal, m) > 1.5) this.#setGoal({ type: 'help', x: m.x, y: m.y, z: m.z, ref: m }); this.mode = 'move'; return; }
       if (this.goal?.type === 'help' && this.goal.ref !== m) this.goal = null;
       const o = g.order; if (o?.who && this.k === MATE && g.t - o.t < 12 && o !== this.done && armed) { this.done = o; if (o.who.alive && o.who.state === 'live') { this.warn(o.who); this.engage(o.who, 0.8); return; } }
     }
     if (t && armed && (this.vis || since < 5)) {
-      const hurt = hp < 62 && t.hp + t.suit > hp * 0.8, meds = a.items.wrap + a.items.patch > 0;
-      if (hurt && !this.fleeing && this.r() < 0.55 * this.nerve) { this.fleeing = g.t; if (a.items.wall > 0 && this.vis && g.t - this.wallT > 4) { this.wallT = g.t; this.wantWall = true; } }
+      const hurt = hp < 62 && t.hp + t.suit > hp * 0.8, meds = HEALS.some((k) => a.has(k));
+      if (hurt && !this.fleeing && this.r() < 0.55 * this.nerve) { this.fleeing = g.t; if (a.has('wall') && this.vis && g.t - this.wallT > 4) { this.wallT = g.t; this.wantWall = true; } }
       if (this.fleeing && g.t - this.fleeing < 6 && !this.vis && since > 0.7 && meds) { if (!a.use) g.heal(a); this.mode = 'hold'; this.goal = null; return; }
       if (this.fleeing && g.t - this.fleeing < 5 && this.vis && d > 6) { if (this.goal?.type !== 'cover') this.#cover(t); if (this.goal) { this.mode = 'move'; return; } }
       if (this.fleeing && g.t - this.fleeing > 9) this.fleeing = 0; this.mode = 'fight';
-      if (this.vis && a.items.charge > 0 && d > 9 && d < 24 && this.r() < 0.05 * this.k.burst && !a.mates.some((m) => m.alive && gapTo(m, t) < 8)) this.wantToss = true; return;
+      if (this.vis && a.has('charge') && d > 9 && d < 24 && this.r() < 0.05 * this.k.burst && !a.mates.some((m) => m.alive && gapTo(m, t) < 8)) this.wantToss = true; return;
     }
     if (t && !armed && this.vis && d < 24) { if (this.goal?.type !== 'cover' && this.goal?.type !== 'loot') this.#cover(t); if (d < 3) { this.mode = 'fight'; return; } }
     this.mode = 'move'; this.fleeing = 0;
-    if (!this.vis && g.t - a.lastT > 2.5 && !a.use) { if ((a.hp < 72 && a.items.wrap) || (a.suit < 45 && a.items.patch)) { if (g.heal(a)) { this.goal = null; return; } } } if (a.use) return;
+    if (!this.vis && g.t - a.lastT > 2.5 && !a.use) { if (HEALS.some((k) => a.has(k) && (ITEMS[k].heal ? a.hp < 72 : a.suit < 45))) { if (g.heal(a)) { this.goal = null; return; } } } if (a.use) return;
     if (this.goal && this.goal.type !== 'sea') { const q = this.goal; if (q.ref && (q.type === 'loot' ? !g.loot.includes(q.ref) : q.ref.open)) this.goal = null; else if (g.t - q.t > (q.type === 'roam' ? 16 : 22)) this.goal = null; else if (q.type === 'roam' && !armed) this.goal = null; }
     if (a.mates.length) { const c = this.anchor, q = this.goal; if (c && q && ((q.type === 'beside' && hyp(q.ax - c.x, q.az - c.z) > 4) || (q.type === 'loot' && armed && gapTo(a, c) > LEASH * 1.7) || (q.type === 'roam'))) this.goal = null; }
     if (!this.goal) this.#pickGoal(armed);
@@ -103,10 +103,10 @@ reach(o) { const g = this.g, k = clamp((g.clock - 25) / 230 + g.ahead * 0.16, 0,
   #seaGoal() { const s = this.g.tide.to, q = this.r() * TAU, k = Math.sqrt(this.r()) * Math.max(0.5, s.r - 3) * 0.75, near = this.r() < 0.65; let x = s.x + Math.cos(q) * k, z = s.z + Math.sin(q) * k; if (near && s.r > 14) { const dx = this.a.x - s.x, dz = this.a.z - s.z, d = hyp(dx, dz) || 1, m = s.r * this.r.range(0.45, 0.82), w = this.r.range(-0.5, 0.5) * (this.a.mates.length ? 0.35 : 1), c = Math.cos(w), n = Math.sin(w); x = s.x + ((dx * c - dz * n) / d) * m; z = s.z + ((dx * n + dz * c) / d) * m; } this.#setGoal({ type: 'sea', x, y: this.g.T.height(x, z), z, phase: this.g.tide.phase }); }
   #pickGoal(armed) {
     const c = this.anchor, gap = c ? gapTo(this.a, c) : 0, boss = c && c.you && onFeet(c) ? c : null; if (c && armed && gap > LEASH) return this.#beside(c);
-    const { a, g } = this, n = a.guns.filter(Boolean).length, worst = Math.min(...a.guns.map((q) => (q ? q.tier : -1))), to = g.tide.to, far = armed ? lerp(46, 20, sat(g.clock / 160)) : 95; let best = null, bv = 0;
+    const { a, g } = this, n = a.guns.length, worst = n < BAG.guns ? -1 : Math.min(...a.guns.map((q) => q.tier)), to = g.tide.to, far = armed ? lerp(46, 20, sat(g.clock / 160)) : 95; let best = null, bv = 0;
     const value = (o, base, type) => { const d = hyp(o.x - a.x, o.z - a.z) + Math.abs(o.y - a.y) * 2; if (d > far) return; if (hyp(o.x - to.x, o.z - to.z) > to.r + (g.tide.mode === 'close' ? -4 : g.tide.left * 2.6)) return; if (hyp(o.x - g.tide.x, o.z - g.tide.z) > g.tide.r - 3) return; if (this.bad?.has(o)) return; if (c && hyp(o.x - c.x, o.z - c.z) > (armed ? LEASH + 5 : 60)) return; if (boss && gapTo(o, boss) < 4.5 && gapTo(o, boss) < d && (armed || g.t - a.landedAt < 14)) return; let v = base - d * 1.05 - (o.claim > g.t ? 30 : 0) + this.r() * 5; if (v > bv) { bv = v; best = { o, type }; } };
     for (const c of g.chests) if (!c.open) value(c, armed ? 48 : 78, 'chest');
-    for (const l of g.loot) { if (g.t - l.born < 0.6) continue; let v = 0; if (l.kind === 'gun') v = n < 2 ? (n ? 44 : 100) : n < 3 ? 26 : l.tier > worst ? 22 : 0; else if (l.kind === 'ammo') { const low = a.guns.some((q) => q && GUNS[q.id].ammo === l.ammo && a.ammo[l.ammo] < AMMO[l.ammo].tin); v = low ? 34 : 0; } else if (g.room(a, l)) v = l.kind === 'wrap' ? 22 : l.kind === 'patch' ? (a.suit < 60 ? 30 : 20) : 14; if (v) value(l, v, 'loot'); }
+    for (const l of g.loot) { if (g.t - l.born < 0.6) continue; let v = 0; if (l.kind === 'gun') v = n < 2 ? (n ? 44 : 100) : n < 3 ? 26 : l.tier > worst ? 22 : 0; else if (l.kind === 'ammo') { const low = a.guns.some((q) => GUNS[q.id].ammo === l.ammo && a.ammo[l.ammo] < AMMO[l.ammo].tin); v = low ? 34 : 0; } else if (g.room(a, l)) v = ITEMS[l.kind].heal ? 22 : ITEMS[l.kind].suit ? (a.suit < 60 ? 30 : 20) : 14; if (v) value(l, v, 'loot'); }
     if (best) { best.o.claim = g.t + 9; return this.#setGoal({ type: best.type, x: best.o.x, y: best.o.y, z: best.o.z, ref: best.o }); }
     if (c) { if (gap > 9 || (gap > 2 && hyp(c.vx || 0, c.vz || 0) > 2)) this.#beside(c); return; }
     // Nothing worth fetching: go looking for company.
@@ -120,7 +120,7 @@ reach(o) { const g = this.g, k = clamp((g.clock - 25) / 230 + g.ahead * 0.16, 0,
   }
   // Pick the right gun for the distance.
   #choose(d) {
-    const { a, g } = this; let k = -1, bs = -1e9; a.guns.forEach((q, i) => { if (!q) return; const G = GUNS[q.id], has = q.mag > 0 || a.ammo[G.ammo] > 0; if (!has) return; const [lo, hi] = G.range, dd = d > 200 ? 20 : d; let s = (dd < lo ? -(lo - dd) * 1.6 : dd > hi ? -(dd - hi) * 1.1 : 6) + TIERS[q.tier].mul * 16 + G.price * 2; if (q.mag === 0) s -= this.vis && d < 25 ? 22 : 4; if (a.cur === i + 1) s += 7; if (s > bs) { bs = s; k = i; } }); if (k >= 0 && a.cur !== k + 1 && !(a.reloadT > 0 && !this.vis)) g.select(a, k + 1);
+    const { a, g } = this; let k = 0, bs = -1e9; a.bag.forEach((q, i) => { if (q?.kind !== 'gun') return; const G = GUNS[q.id], has = q.mag > 0 || a.ammo[G.ammo] > 0; if (!has) return; const [lo, hi] = G.range, dd = d > 200 ? 20 : d; let s = (dd < lo ? -(lo - dd) * 1.6 : dd > hi ? -(dd - hi) * 1.1 : 6) + TIERS[q.tier].mul * 16 + G.price * 2; if (q.mag === 0) s -= this.vis && d < 25 ? 22 : 4; if (a.cur === i) s += 7; if (s > bs) { bs = s; k = i; } }); if (k && a.cur !== k && !(a.reloadT > 0 && !this.vis)) g.select(a, k);
   }
 
   // ---- moving -------------------------------------------------------------------------
@@ -150,7 +150,7 @@ reach(o) { const g = this.g, k = clamp((g.clock - 25) / 230 + g.ahead * 0.16, 0,
     const { a, g, goal } = this; if (!goal) return; if (!this.path) { if (!this.#route()) { this.fails++; if (goal.type === 'help') { this.no = goal.ref; this.noT = g.t + 4; } else if (goal.ref) (this.bad ||= new Set()).add(goal.ref); this.goal = null; if (this.fails > 2) { this.fails = 0; this.#steer(g.tide.to.x, g.tide.to.z, true, dt); } return; } this.fails = 0; }
     const n = g.nav; let end = this.pi >= this.path.length, x = goal.x, z = goal.z, y = goal.y; if (!end) { const i = this.path[this.pi]; x = n.x[i]; z = n.z[i]; y = n.y[i]; if (n.blocked[i] && this.pi < this.path.length - 1) { this.path = null; return; } }
     const d = hyp(x - a.x, z - a.z); if (!end && d < 0.85 && Math.abs(y - a.y) < 1.5) { const at = this.path[this.pi++], to = this.path[this.pi]; if (to !== undefined && n.steep(at, to)) this.#scramble(to); return; }
-    const left = hyp(goal.x - a.x, goal.z - a.z), wide = goal.type === 'chest' ? 1.7 : goal.type === 'help' ? 1.5 : goal.type === 'loot' ? 0.75 : goal.type === 'sea' || goal.type === 'roam' ? 1.6 : 0.8; if (left < wide && Math.abs(goal.y - a.y) < 1.8) { if (goal.type === 'chest') g.open(a, goal.ref); else if (goal.type === 'help') g.help(a, goal.ref); else if (goal.type === 'loot' && goal.ref) { if (goal.ref.kind === 'gun') { const q = goal.ref, w = a.guns.indexOf(null); if (w < 0) { let m = 0; a.guns.forEach((e, k) => { if (e.tier < a.guns[m].tier) m = k; }); if (a.guns[m].tier < q.tier) { a.cur = m + 1; g.take(a, q, true); } else (this.bad ||= new Set()).add(q); } else g.take(a, q, true); } else { g.take(a, goal.ref); (this.bad ||= new Set()).add(goal.ref); } } this.goal = null; this.path = null; return; }
+    const left = hyp(goal.x - a.x, goal.z - a.z), wide = goal.type === 'chest' ? 1.7 : goal.type === 'help' ? 1.5 : goal.type === 'loot' ? 0.75 : goal.type === 'sea' || goal.type === 'roam' ? 1.6 : 0.8; if (left < wide && Math.abs(goal.y - a.y) < 1.8) { if (goal.type === 'chest') g.open(a, goal.ref); else if (goal.type === 'help') g.help(a, goal.ref); else if (goal.type === 'loot' && goal.ref) { if (goal.ref.kind === 'gun') { const q = goal.ref; if (a.guns.length < BAG.guns) g.take(a, q, true); else { const w = a.guns.find((e) => e.id === q.gun && e.tier < q.tier) || a.guns.reduce((x, y) => (y.tier < x.tier ? y : x)); if (w.tier < q.tier) { a.cur = a.bag.indexOf(w); g.take(a, q, true, a.cur); } else (this.bad ||= new Set()).add(q); } } else { g.take(a, goal.ref); (this.bad ||= new Set()).add(goal.ref); } } this.goal = null; this.path = null; return; }
     this.#steer(x, z, a.running || left > 6, dt, face); if ((this.hop -= dt) < 0) { this.hop = this.r.range(3, 9); if (left > 14 && this.r() < 0.4) a.in.jump = true; }
   }
   #unstick(dt) {
