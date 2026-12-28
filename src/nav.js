@@ -2,6 +2,7 @@
 // upstairs rooms are included exactly when a diver could really get there on foot.
 import { hyp } from './util.js';
 import { R, segTri } from './bvh.js';
+import { SNAGS } from './snags.js';
 
 const CELL = 1.5, W = 200, OFF = (W * CELL) / 2;
 const DIR = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
@@ -16,6 +17,7 @@ export class Nav {
     this.blocked = new Uint8Array(CAP);
     this.cells = new Map();                    // cell key -> node ids stacked by height
     this.n = 0;
+    this.climb = new Set();                    // links where a diver has to scramble over something
     this.hit = { t: 0, nx: 0, ny: 0, nz: 0, surf: 0 };
     this.g = new Float32Array(CAP); this.f = new Float32Array(CAP); this.from = new Int32Array(CAP); this.seen = new Uint32Array(CAP); this.done = new Uint32Array(CAP); this.stamp = 0;
     this.heap = new Int32Array(CAP * 2);
@@ -83,8 +85,13 @@ export class Nav {
       }
       this.cost[id] = bad * 0.55;
     }
+    if (!this.raw) { this.#snags(SNAGS.shut, (l) => { this.link[l] = -1; }); this.#snags(SNAGS.climb, (l) => this.climb.add(l)); }
     yield 1;
   }
+  // Each snag is a cell and a direction, counted on from the one before, then the height in half metres.
+  #snags(list, f) { let k = 0; for (const s of list.split(' ')) { const [a, h] = s.split(','); k += parseInt(a, 36); const m = this.cells.get(k >> 3)?.find((i) => Math.abs(this.y[i] - h / 2) < 0.5); if (m !== undefined && this.link[m * 8 + (k & 7)] >= 0) f(m * 8 + (k & 7)); } }
+  // Does getting from node a to its neighbour b mean a scramble?
+  steep(a, b) { for (let d = 0; d < 8; d++) if (this.link[a * 8 + d] === b) return this.climb.has(a * 8 + d); return false; }
 
   // Closest node to a point, searching outward.
   nearest(x, y, z, reach = 5) {
@@ -158,7 +165,7 @@ export class Nav {
       const ax = Math.abs(dx), az = Math.abs(dz);
       if (ax > az * 2) d = sx > 0 ? 0 : 1; else if (az > ax * 2) d = sz > 0 ? 2 : 3; else d = sx > 0 ? (sz > 0 ? 4 : 5) : sz > 0 ? 6 : 7;
       const m = link[c * 8 + d];
-      if (m < 0 || this.blocked[m] || Math.abs(y[m] - y[c]) > 1 || this.cost[m] > 1.2) return false;
+      if (m < 0 || this.blocked[m] || Math.abs(y[m] - y[c]) > 1 || this.cost[m] > 1.2 || this.climb.has(c * 8 + d)) return false;
       c = m;
     }
     return false;

@@ -45,6 +45,12 @@ export const TIDE = [
 ];
 
 export const PLAYERS = 20;
+
+// Diving with a crew: five crews of four, each under its own signal flag. The first is yours, in your colours.
+// help: seconds to get somebody back on their feet, and up: the health they get up with. air: how many seconds they
+// last on the ground without help, less each time. reach: how close you have to be to help.
+// guard: how much of the damage your crewmates take while you are the one on the ground, so that they can get to you.
+export const CREW = { size: 4, names: ['Alfa', 'Bravo', 'Charlie', 'Delta', 'Echo'], suits: [19, 0, 5, 2, 3], help: 4, up: 40, guard: 0.45, air: [45, 30, 18], reach: 2.5 };
 export const NAMES = ['Barnaby', 'Old Kettle', 'Pickle', 'Mrs. Tansy', 'Dogfish', 'Wick', 'Moss', 'Juno Reef', 'Tollan', 'Bosun Bea', 'Captain Nim', 'Eel', 'Salt', 'Cobble', 'Marlow', 'Sprocket', 'Ferris', 'Oona', 'Quill', 'Hob'];
 
 // Suit and helmet colours for the other divers (linear light).
@@ -74,11 +80,14 @@ export const SKINS = [
   { id: 'kraken', name: 'Kraken', need: 12, what: 'Gold bands, lit suckers and a crown of spines.' },
 ];
 
-// Measured over 40 or more matches each with a stand-in player: an ordinary one wins about 9 in 10 calm dives, 4 in 10 choppy
-// ones and 1 in 10 in a gale; a beginner about 6 in 10, 1 or 2 in 10, and none. 'open' and 'first' are the gentler first minute.
+// Measured over 48 solo matches each with a stand-in player: an ordinary one wins about 9 in 10 calm dives, 4 or 5 in 10 choppy
+// ones and 1 or 2 in 10 in a gale; a beginner about 8 in 10 calm ones and 2 in 10 choppy ones. 'open' and 'first' are the gentler
+// first minute.
 export const SKILL = {
-  calm: { name: 'Calm', err: 1.9, react: 1.15, toYou: 0.42, onYou: 1, burst: 0.75, sight: 0.75, open: 0.5, first: 1 },
-  choppy: { name: 'Choppy', err: 1.5, react: 0.85, toYou: 0.55, onYou: 2, burst: 1, sight: 0.95, open: 0.5, first: 1 },
-  gale: { name: 'Gale', err: 1.1, react: 0.6, toYou: 0.7, onYou: 3, burst: 1.2, sight: 1.1, open: 0.85, first: 2 },
+  calm: { name: 'Calm', err: 2.2, react: 1.3, toYou: 0.36, onYou: 1, burst: 0.75, sight: 0.75, open: 0.5, first: 1, mercy: 9 },
+  choppy: { name: 'Choppy', err: 1.5, react: 0.85, toYou: 0.55, onYou: 2, burst: 1, sight: 0.95, open: 0.5, first: 1, mercy: 1.15 },
+  gale: { name: 'Gale', err: 1.1, react: 0.6, toYou: 0.7, onYou: 3, burst: 1.2, sight: 1.1, open: 0.85, first: 2, mercy: 0.95 },
 };
-export const RINGS = { seconds: [0, 60, 120, 180, 230, 270, 300], alive: [20, 16, 12, 7, 4, 2, 1] };
+// How your own crewmates fight, whatever the rivals are set to. mercy, here and above: how bold a diver must be to finish off somebody who is down.
+export const MATE = { err: 1.5, react: 0.85, burst: 1, sight: 1, onYou: 9, first: 9, mercy: 1 };
+export const RINGS = { seconds: [0, 60, 120, 180, 230, 270, 300], alive: [20, 16, 12, 7, 4, 2, 1], crews: [20, 19, 17, 13, 9, 5.5, 2.5] };

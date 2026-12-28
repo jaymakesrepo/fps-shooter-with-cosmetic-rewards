@@ -1,14 +1,17 @@
 // The rules of a match: moving, shooting, looting, the closing sea, and who is left.
 // Nothing here draws or makes noise. It reports what happened through `events`.
 import { R, segTri } from './bvh.js';
-import { AMMO, AMMO_IDS, CHARGE, GUNS, GUN_IDS, ITEMS, KNIFE, NAMES, PLAYERS, RINGS, SKILL, TIDE, TIERS, WALL } from './data.js';
+import { AMMO, AMMO_IDS, CHARGE, CREW, GUNS, GUN_IDS, ITEMS, KNIFE, NAMES, PLAYERS, RINGS, SKILL, TIDE, TIERS, WALL } from './data.js';
 import { Brain } from './bots.js';
 import { R0 } from './terrain.js';
 import { angDiff, clamp, damp, hyp, lerp, rng, sat, TAU } from './util.js';
 
-export const STAND = 1.75, DUCK = 1.15, RAD = 0.35;
+export const STAND = 1.75, DUCK = 1.15, RAD = 0.35, ROOM = 0.9;
 const GRAV = 18, STEP = 0.52, WALK = 5, RUN = 7.6, CREEP = 2.6, AIM = 3.3, JUMP = 6.4;
 export const eyeOf = (a) => a.y + a.h - 0.13;
+// With a crew, a diver who is beaten goes down first ('felled') and can be helped up. Up: on their feet, or still in the bell.
+export const up = (a) => a.alive && a.state !== 'felled';
+const there = (a) => a.alive && (a.state === 'live' || a.state === 'felled');
 const HIT = { t: 0, nx: 0, ny: 0, nz: 0, surf: 0 }, N3 = { x: 0, y: 0, z: 0 };
 
 export class Actor {
@@ -16,7 +19,8 @@ export class Actor {
     Object.assign(this, { id, name, suitId, you: false, alive: true, state: 'bell', x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, h: STAND, ground: true, surf: 0, crouch: false, slideT: 0, slideCool: 0, hp: 100, suit: 50 });
     Object.assign(this, { guns: [null, null, null], cur: 0, ammo: Object.fromEntries(AMMO_IDS.map((k) => [k, 0])), items: { wrap: 1, patch: 0, charge: 0, wall: 1 }, cool: 0, reloadT: 0, equipT: 0, bloom: 0, ads: 0, shotT: 9, aimT: 0, slashT: 0, hitAt: -1, use: null, useT: 0, throwT: 0, mantle: null, coyote: 0, jumpBuf: 0, walked: 0, flinch: 0, reelT: 0, cheer: 0 });
     this.in = { mx: 0, mz: 0, jump: false, hold: false, crouch: false, sprint: false, fire: false, press: false, ads: false, reload: false };
-    this.stats = { kills: 0, damage: 0, shots: 0, hits: 0, heads: 0, chests: 0, tossed: 0, healed: 0, far: 0, slid: 0, leapt: 0, early: 0, by: {}, killsBy: {} };
+    this.crew = id; this.mates = []; this.still = true; this.air = 0; this.falls = 0; this.fellT = -99; this.blame = null; this.helper = null; this.aid = 0; this.aidT = -99;   // still: this crew is in the match. aid: how far a helper got, so that the next one can carry on
+    this.stats = { kills: 0, helped: 0, damage: 0, shots: 0, hits: 0, heads: 0, chests: 0, tossed: 0, healed: 0, far: 0, slid: 0, leapt: 0, early: 0, by: {}, killsBy: {} };
     this.place = 0; this.lastBy = null; this.lastT = -99; this.loud = -99; this.kick = 0; this.kickX = 0; this.outside = 0; this.landedAt = -1;
   }
   get slot() { return this.cur ? this.guns[this.cur - 1] : null; }
@@ -26,14 +30,15 @@ export class Actor {
 }
 
 export class Game {
-  constructor({ T, W, nav, seed = (Math.random() * 1e9) | 0, skill = 'choppy', you = true, finish = {}, landed = false }) {
+  constructor({ T, W, nav, seed = (Math.random() * 1e9) | 0, skill = 'choppy', you = true, finish = {}, landed = false, crews = false }) {
     Object.assign(this, { T, W, nav, b: W.bvh, r: rng(seed), skill: SKILL[skill] || SKILL.choppy, t: 0, clock: 0, over: false, overT: 0, ahead: 0, eager: 0, events: [], loot: [], chests: [], solids: [], throws: [], lootId: 1, finish, damageScale: 1 });
     nav.unblockAll(); this.#landable();
     const names = this.r.shuffle([...NAMES]), n = PLAYERS; this.actors = []; this.you = null;
     if (you) { const a = new Actor(0, 'You', 19); a.you = true; this.you = a; this.actors.push(a); }
     const suits = this.r.shuffle([...Array(19).keys()]);
     while (this.actors.length < n) { const i = this.actors.length, a = new Actor(i, names[i % names.length], suits[i % 19]); a.brain = new Brain(this, a); this.actors.push(a); }
-    this.alive = n;
+    this.alive = n; this.crews = crews ? n / CREW.size : 0; this.left = this.crews || n; this.order = null;   // left: crews still in it, or divers when everybody is alone
+    if (crews) for (const a of this.actors) { a.crew = Math.floor(a.id / CREW.size); a.suitId = CREW.suits[a.crew]; } for (const a of this.actors) a.mates = this.actors.filter((o) => o !== a && o.crew === a.crew);
     const c = this.r() * TAU, d = this.r() * 6; this.tide = { x: 0, z: 0, r: R0, phase: 0, mode: 'hold', left: TIDE[0].hold, from: { x: 0, z: 0, r: R0 }, to: this.#nextRing(Math.cos(c) * d, Math.sin(c) * d, R0, TIDE[0].r) };
     this.#stock(); this.#release(landed);
   }
@@ -46,9 +51,9 @@ export class Game {
     nav.land = new Uint8Array(nav.n);
     for (let i = 0; i < nav.n; i++) { const x = nav.x[i], y = nav.y[i], z = nav.z[i]; if (hyp(x, z) > 134 || nav.cost[i] > 0.6) continue; if (b.any(x - 1.35, y + 0.35, z - 1.35, x + 1.35, y + 3, z + 1.35)) continue; if (b.ray(x, y + 1, z, 0, 1, 0, 60, HIT) || this.T.slope(x, z) > 0.55) continue; nav.land[i] = 1; }
   }
-  landing(x, z, reach = 14) {
+  landing(x, z, reach = 14, avoid = null) {
     const { nav } = this; let best = -1, bd = 1e9;
-    for (let i = 0; i < nav.n; i++) if (nav.land[i] && !nav.blocked[i]) { const dx = nav.x[i] - x, dz = nav.z[i] - z, d = dx * dx + dz * dz; if (d < bd) { bd = d; best = i; } }
+    for (let i = 0; i < nav.n; i++) if (nav.land[i] && !nav.blocked[i]) { const dx = nav.x[i] - x, dz = nav.z[i] - z, d = dx * dx + dz * dz; if (d < bd && !avoid?.some((j) => hyp(nav.x[j] - nav.x[i], nav.z[j] - nav.z[i]) < 5)) { bd = d; best = i; } }
     return best >= 0 && (bd < reach * reach || reach > 90) ? best : best;
   }
   #nextRing(x, z, r, nr) {
@@ -72,13 +77,16 @@ export class Game {
   }
 
   #release(landed) {
-    const { r, nav, W } = this, used = [], hot = [...W.chests, ...W.spots];
+    const { r, nav, W } = this, used = [], hot = [...W.chests, ...W.spots], home = [];
     for (const a of this.actors) {
-      let node = -1;
-      for (let k = 0; k < 40; k++) { const h = r.pick(hot), q = r() * TAU, d = r.range(2, 13); node = this.landing(h.x + Math.cos(q) * d, h.z + Math.sin(q) * d); if (used.every((u) => hyp(nav.x[u] - nav.x[node], nav.z[u] - nav.z[node]) > 15)) break; }
-      used.push(node); const lx = nav.x[node], lz = nav.z[node], q = r() * TAU, d = r.range(10, 60);
-      a.bell = { x: lx + Math.cos(q) * d, z: lz + Math.sin(q) * d, y: r.range(205, 262), sx: 0, sz: 0, yaw: r() * TAU, tx: 0, tz: 0, falling: true, node, t: 0 }; a.bell.sx = a.bell.x; a.bell.sz = a.bell.z; a.bell.sy = a.bell.y;
-      if (a.you) Object.assign(a.bell, { x: Math.cos(q) * 34, z: Math.sin(q) * 34, y: 232, node: -1 }); a.x = a.bell.x; a.y = a.bell.y; a.z = a.bell.z; a.yaw = a.you ? Math.atan2(a.bell.x, a.bell.z) : a.bell.yaw;
+      let node = -1, H = null;
+      if (this.crews) { // a crew comes down together, well away from the others
+        if (!(H = home[a.crew])) for (let k = 0; k < 60; k++) { const h = r.pick(hot), n = this.landing(h.x, h.z); H = home[a.crew] = { x: nav.x[n], z: nav.z[n], q: r() * TAU, d: r.range(15, 55), y: r.range(208, 255) }; if (home.every((o) => o === H || hyp(o.x - H.x, o.z - H.z) > 60 - k * 0.6)) break; }
+        for (let k = 0; k < 30; k++) { const q = r() * TAU, d = r.range(4, 9 + k * 0.5); node = this.landing(H.x + Math.cos(q) * d, H.z + Math.sin(q) * d); if (used.every((u) => hyp(nav.x[u] - nav.x[node], nav.z[u] - nav.z[node]) > 5.5)) break; }
+      } else for (let k = 0; k < 40; k++) { const h = r.pick(hot), q = r() * TAU, d = r.range(2, 13); node = this.landing(h.x + Math.cos(q) * d, h.z + Math.sin(q) * d); if (used.every((u) => hyp(nav.x[u] - nav.x[node], nav.z[u] - nav.z[node]) > 15)) break; }
+      used.push(node); const lx = nav.x[node], lz = nav.z[node], q = H ? H.q : r() * TAU, d = H ? H.d : r.range(10, 60);
+      a.bell = { x: lx + Math.cos(q) * d, z: lz + Math.sin(q) * d, y: H ? H.y + r.range(-5, 5) : r.range(205, 262), sx: 0, sz: 0, yaw: r() * TAU, tx: 0, tz: 0, falling: true, node, t: 0 }; a.bell.sx = a.bell.x; a.bell.sz = a.bell.z; a.bell.sy = a.bell.y;
+      if (a.you) Object.assign(a.bell, { x: Math.cos(q) * 34, z: Math.sin(q) * 34, y: 232, node: -1 }); else if (this.you?.mates.includes(a)) { const w = q + (a.id * TAU) / 3, b = this.you.bell, off = [Math.cos(w) * 9.5, r.range(-1.5, 2), Math.sin(w) * 9.5]; Object.assign(a.bell, { off, x: b.x + off[0], y: b.y + off[1], z: b.z + off[2] }); } a.x = a.bell.x; a.y = a.bell.y; a.z = a.bell.z; a.yaw = a.you ? Math.atan2(a.bell.x, a.bell.z) : a.bell.yaw;
       if (landed) { a.bell.x = lx; a.bell.z = lz; this.#touch(a); }
     }
     if (landed) { this.t = 40; this.clock = 30; this.tide.left -= 30; for (const a of this.actors) { const g = this.#rollGun(1); a.guns[0] = { id: g.id, tier: g.tier, mag: GUNS[g.id].mag, finish: '' }; a.cur = 1; a.ammo[GUNS[g.id].ammo] = 60; } }
@@ -88,6 +96,9 @@ export class Game {
     if (a.you) {
       const i = a.in, sp = i.sprint || i.hold ? 34 : 24, k = 21; b.vx = damp(b.vx || 0, i.mx * k, 2.6, dt); b.vz = damp(b.vz || 0, i.mz * k, 2.6, dt); b.x += b.vx * dt; b.z += b.vz * dt; b.vy = damp(b.vy || 24, sp, 3, dt); b.y -= b.vy * dt; const d = hyp(b.x, b.z); if (d > 132) { b.x *= 132 / d; b.z *= 132 / d; } b.yaw += dt * 0.35;
       b.node = this.landing(b.x, b.z); const g = this.nav.y[b.node], near = sat((62 - (b.y - g)) / 55); b.x = damp(b.x, this.nav.x[b.node], near * 6, dt); b.z = damp(b.z, this.nav.z[b.node], near * 6, dt); b.tx = damp(b.tx, b.vz * 0.012 * (1 - near), 3, dt); b.tz = damp(b.tz, -b.vx * 0.012 * (1 - near), 3, dt);
+    } else if (b.off) { // your crew keeps station on your bell all the way down
+      const { nav } = this, y = this.you.bell, [ox, oy, oz] = b.off; if ((b.k = (b.k || 0) - dt) < 0 || nav.blocked[b.node]) { b.k = 0.2; if (y.falling || nav.blocked[b.node]) b.node = this.landing(nav.x[y.node] + ox * 0.9, nav.z[y.node] + oz * 0.9, 14, [this.you, ...this.you.mates].filter((m) => m !== a && m.bell.node >= 0).map((m) => m.bell.node)); }
+      b.y = y.falling ? y.y + oy : b.y - 24 * dt; const near = sat((62 - (b.y - nav.y[b.node])) / 55), k = 5 + near * 9; b.x = damp(b.x, lerp(y.x + ox, nav.x[b.node], near), k, dt); b.z = damp(b.z, lerp(y.z + oz, nav.z[b.node], near), k, dt); b.tx = damp(b.tx, y.tx, 3, dt); b.tz = damp(b.tz, y.tz, 3, dt); b.yaw += dt * 0.3;
     } else { const g = this.nav.y[b.node]; b.y -= 24 * dt; const q = sat((b.sy - b.y) / (b.sy - g)), e = 1 - (1 - q) ** 2; b.x = lerp(b.sx, this.nav.x[b.node], e); b.z = lerp(b.sz, this.nav.z[b.node], e); b.tx = (1 - q) * 0.12 * Math.sin(b.t * 2 + a.id); b.tz = (1 - q) * 0.12 * Math.cos(b.t * 1.7 + a.id); }
     a.x = b.x; a.y = b.y; a.z = b.z; if (b.y <= this.nav.y[b.node] + 0.02) this.#touch(a);
   }
@@ -128,7 +139,7 @@ export class Game {
     if (q >= 0) { best = q; this.T.normal(ox + dx * q, oz + dz * q, N3); o = { what: 'sand', t: q, nx: N3.x, ny: N3.y, nz: N3.z, surf: this.T.isPool(ox + dx * q, oz + dz * q) ? 6 : this.T.sample(ox + dx * q, oz + dz * q, 2) > 150 ? 1 : 0 }; }
     if (this.b.ray(ox, oy, oz, dx, dy, dz, best, HIT)) { best = HIT.t; o = { what: 'world', t: best, nx: HIT.nx, ny: HIT.ny, nz: HIT.nz, surf: HIT.surf }; }
     for (const s of this.solids) { const ex = s.x - ox, ez = s.z - oz, al = ex * dx + ez * dz; if (al < -3 || al > best + 3) continue; const t = this.solidRay(s, ox, oy, oz, dx, dy, dz, best); if (t >= 0) { best = t; o = { what: 'solid', t, nx: HIT.nx, ny: HIT.ny, nz: HIT.nz, surf: s.kind === 'bell' ? 2 : 3, solid: s }; } }
-    if (actors) for (const a of this.actors) { if (!a.alive || a === skip || a.state !== 'live') continue; const h = this.#hitActor(a, ox, oy, oz, dx, dy, dz, best); if (h) { best = h.t; o = h; } }
+    if (actors) for (const a of this.actors) { if (!there(a) || a.crew === skip?.crew) continue; const h = this.#hitActor(a, ox, oy, oz, dx, dy, dz, best); if (h) { best = h.t; o = h; } }
     return o;
   }
   #hitActor(a, ox, oy, oz, dx, dy, dz, max) {
@@ -181,6 +192,12 @@ export class Game {
       this.#push(a); this.#ground(a);
     }
   }
+  // Divers make room for each other, so that no two stand in one spot. Whoever is on the ground gives way least, then you: nobody shoves your view about.
+  #jostle(dt) {
+    const L = this.actors, stands = (a) => there(a) && !a.mantle, firm = (a) => (a.state === 'felled' ? 2 : a.you ? 1 : 0);
+    for (let i = 0; i < L.length; i++) { const a = L[i]; if (!stands(a)) continue; for (let j = i + 1; j < L.length; j++) { const o = L[j], dx = o.x - a.x, dz = o.z - a.z; if (Math.abs(dx) > ROOM || Math.abs(dz) > ROOM || Math.abs(o.y - a.y) > 1.5 || !stands(o)) continue; const d = hyp(dx, dz); if (d >= ROOM) continue;
+      const k = Math.min(ROOM - d, 4 * dt), nx = d > 0.02 ? dx / d : Math.cos(a.id), nz = d > 0.02 ? dz / d : Math.sin(a.id), f = firm(a) - firm(o), w = f > 0 ? 0.1 : f < 0 ? 0.9 : 0.5; a.x -= nx * k * w; a.z -= nz * k * w; o.x += nx * k * (1 - w); o.z += nz * k * (1 - w); this.#push(a); this.#push(o); } }
+  }
   // Pull yourself up onto something between knee and just above head height.
   mantle(a, fx, fz) {
     for (const d of [0.62, 0.85, 1.05]) {
@@ -190,14 +207,14 @@ export class Game {
   }
 
   #walk(a, dt) {
-    const i = a.in; a.slideCool -= dt;
-    if (a.mantle) { const m = a.mantle; m.t += dt / m.dur; const q = sat(m.t), u = sat(q * 1.5), f = sat((q - 0.35) / 0.65); a.x = lerp(m.x0, m.x, f); a.z = lerp(m.z0, m.z, f); a.y = lerp(m.y0, m.y, u * (2 - u)); if (q >= 1) { a.mantle = null; a.ground = true; a.vx = m.fx * 3.4; a.vz = m.fz * 3.4; if (!this.fits(a.x, a.y, a.z, STAND)) { a.crouch = true; a.h = DUCK; } } return; }
+    const i = a.in, fell = a.state === 'felled'; a.slideCool -= dt; if (fell) { i.crouch = a.crouchKey = true; i.sprint = i.jump = i.hold = false; }
+    if (a.mantle) { const m = a.mantle; m.t += dt / m.dur; const q = sat(m.t), one = sat(q * 1.5), two = sat((q - 0.35) / 0.65), dn = m.y < m.y0 - 0.3, u = dn ? two : one, f = dn ? one : two; a.x = lerp(m.x0, m.x, f); a.z = lerp(m.z0, m.z, f); a.y = Math.max(lerp(m.y0, m.y, u * (2 - u)), this.T.height(a.x, a.z)); if (q >= 1) { a.mantle = null; a.ground = true; a.vx = m.fx * 3.4; a.vz = m.fz * 3.4; if (!this.fits(a.x, a.y, a.z, STAND)) { a.crouch = true; a.h = DUCK; } } return; }
     const sp = hyp(a.vx, a.vz), want = hyp(i.mx, i.mz), g = a.slot ? GUNS[a.slot.id] : null;
     a.running = i.sprint && want > 0.4 && !i.ads && !a.use && !i.crouch && !(i.fire && g) && (a.ground || a.running);
     if (i.crouch && !a.crouchKey && a.ground && sp > 6.1 && a.slideCool <= 0) { a.slideT = 0.85; a.slideCool = 1.1; const k = Math.max(10.4, sp * 1.1) / sp; a.vx *= k; a.vz *= k; this.emit('slide', { a }); } a.crouchKey = i.crouch;
     if (a.slideT > 0) { a.slidAt = this.t; a.slideT -= dt; if (!i.crouch || sp < 3.2) a.slideT = 0; }
-    a.crouch = i.crouch || a.slideT > 0; const tall = a.crouch ? DUCK : STAND; if (tall > a.h && !this.fits(a.x, a.y, a.z, STAND)) a.crouch = true; else a.h = damp(a.h, tall, 14, dt);
-    let top = a.crouch ? CREEP : a.running ? RUN : WALK; if (i.ads && g) top = Math.min(top, AIM); if (a.use) top = Math.min(top, 3.1); top *= g ? g.move : 1.04; if (a.outside > 0) top *= 0.8;
+    a.crouch = i.crouch || a.slideT > 0; const tall = fell ? 1 : a.crouch ? DUCK : STAND; if (tall > a.h && !this.fits(a.x, a.y, a.z, STAND)) a.crouch = true; else a.h = damp(a.h, tall, 14, dt);
+    let top = a.crouch ? CREEP : a.running ? RUN : WALK; if (i.ads && g) top = Math.min(top, AIM); if (a.use) top = Math.min(top, 3.1); if (fell) top = 1.1; top *= g ? g.move : 1.04; if (a.outside > 0) top *= 0.8;
     const wx = i.mx * top, wz = i.mz * top;
     if (a.slideT > 0) { this.T.normal(a.x, a.z, N3); const s = a.surf <= 1 ? 9 : 0; a.vx += N3.x * s * dt; a.vz += N3.z * s * dt; const f = Math.exp(-0.95 * dt); a.vx *= f; a.vz *= f; a.vx += wx * 0.35 * dt; a.vz += wz * 0.35 * dt; }
     else if (a.ground) { const k = want > 0.05 ? 13 : 11; a.vx = damp(a.vx, wx, k, dt); a.vz = damp(a.vz, wz, k, dt); }
@@ -220,7 +237,7 @@ export class Game {
     const i = a.in, s = a.slot, g = s && GUNS[s.id]; a.cool -= dt; a.equipT -= dt; a.shotT += dt; a.aimT -= dt; a.slashT -= dt; a.throwT -= dt; a.flinch = Math.max(0, a.flinch - dt * 5); a.bloom = Math.max(0, a.bloom - dt * (g ? 5 : 0));
     const can = !a.mantle && !a.use && a.equipT <= 0, aim = i.ads && g && can && !a.reloadT && !a.running; a.ads = clamp(a.ads + (aim ? dt : -dt) / (g ? g.adsT : 0.15), 0, 1); if (aim) a.aimT = 0.6;
     if (a.hitAt >= 0 && (a.hitAt -= dt) < 0) this.#stab(a);
-    if (a.use) { a.use.t += dt / a.use.dur; a.useT = 1; if (i.press || a.slideT > 0) { a.use = null; a.useT = 0; this.emit('unuse', { a }); } else if (a.use.t >= 1) { const u = a.use.id; a.use = null; a.useT = 0; a.items[u]--; a.stats.healed++; if (u === 'wrap') a.hp = Math.min(100, a.hp + ITEMS.wrap.heal); else a.suit = Math.min(100, a.suit + ITEMS.patch.suit); this.emit('used', { a, id: u }); } i.press = false; return; }
+    if (a.use) { a.use.t += dt / a.use.dur; a.useT = 1; const m = a.use.mate; if (m) { m.aid = a.use.t; m.aidT = this.t; } if (i.press || a.slideT > 0 || (m && (m.state !== 'felled' || hyp(m.x - a.x, m.z - a.z) > CREW.reach + 0.6))) { a.use = null; a.useT = 0; this.emit('unuse', { a }); } else if (a.use.t >= 1 && m) { a.use = null; a.useT = 0; a.stats.helped++; this.#raise(m); this.emit('helped', { a, v: m }); } else if (a.use.t >= 1) { const u = a.use.id; a.use = null; a.useT = 0; a.items[u]--; a.stats.healed++; if (u === 'wrap') a.hp = Math.min(100, a.hp + ITEMS.wrap.heal); else a.suit = Math.min(100, a.suit + ITEMS.patch.suit); this.emit('used', { a, id: u }); } i.press = false; return; }
     if (!g) { if ((i.press || i.fire) && can && a.cool <= 0) this.slash(a); i.press = false; return; }
     const T = TIERS[s.tier];
     if (a.reloadT > 0) {
@@ -249,14 +266,22 @@ export class Game {
   slash(a) { if (a.slashT > 0.05) return; a.cool = 1 / KNIFE.rate; a.slashT = 0.42; a.hitAt = 0.11; a.reloadT = 0; this.emit('slash', { a }); }
   #stab(a) {
     let best = null, bd = 9; const y = eyeOf(a), fx = -Math.sin(a.yaw), fz = -Math.cos(a.yaw);
-    for (const o of this.actors) { if (o === a || !o.alive || o.state !== 'live') continue; const dx = o.x - a.x, dz = o.z - a.z, d = hyp(dx, dz); if (d > KNIFE.reach + 0.3 || Math.abs(o.y - a.y) > 1.7 || (dx * fx + dz * fz) / (d || 1) < 0.6 || d > bd) continue; if (this.sight(a.x, y, a.z, o.x, o.y + o.h * 0.65, o.z)) { bd = d; best = o; } }
+    for (const o of this.actors) { if (o.crew === a.crew || !there(o)) continue; const dx = o.x - a.x, dz = o.z - a.z, d = hyp(dx, dz); if (d > KNIFE.reach + 0.3 || Math.abs(o.y - a.y) > 1.7 || (dx * fx + dz * fz) / (d || 1) < 0.6 || d > bd) continue; if (this.sight(a.x, y, a.z, o.x, o.y + o.h * 0.65, o.z)) { bd = d; best = o; } }
     if (best) { const back = -Math.sin(best.yaw) * fx - Math.cos(best.yaw) * fz > 0.5; a.stats.hits++; this.hurt(best, KNIFE.dmg * (back ? KNIFE.back : 1), a, { head: back, how: 'knife', x: best.x, y: best.y + 1.2, z: best.z }); this.emit('stab', { a, v: best }); best.vx += fx * 3; best.vz += fz * 3; return; }
     const dx = fx * Math.cos(a.pitch), dy = Math.sin(a.pitch), dz = fz * Math.cos(a.pitch), h = this.trace(a.x, y, a.z, dx, dy, dz, KNIFE.reach, a, false); if (h) { this.emit('stab', { a, h, x: a.x + dx * h.t, y: y + dy * h.t, z: a.z + dz * h.t }); if (h.solid?.kind === 'wall') this.#crack(h.solid, 40, a); }
   }
   heal(a, id = null) {
-    if (a.use || a.mantle) return false; const w = a.items.wrap > 0 && a.hp < 99.5, p = a.items.patch > 0 && a.suit < 99.5; let u = id; if (!u) u = w && p ? (a.hp < 60 || 100 - a.hp > 100 - a.suit ? 'wrap' : 'patch') : w ? 'wrap' : p ? 'patch' : null; if (!u || (u === 'wrap' ? !w : !p)) { this.emit('nope', { a, why: a.items.wrap + a.items.patch ? 'full' : 'none' }); return false; }
+    if (a.use || a.mantle || a.state !== 'live') return false; const w = a.items.wrap > 0 && a.hp < 99.5, p = a.items.patch > 0 && a.suit < 99.5; let u = id; if (!u) u = w && p ? (a.hp < 60 || 100 - a.hp > 100 - a.suit ? 'wrap' : 'patch') : w ? 'wrap' : p ? 'patch' : null; if (!u || (u === 'wrap' ? !w : !p)) { this.emit('nope', { a, why: a.items.wrap + a.items.patch ? 'full' : 'none' }); return false; }
     a.use = { id: u, t: 0, dur: ITEMS[u].time }; a.useT = 1; a.reloadT = 0; a.ads = 0; this.emit('use', { a, id: u }); return true;
   }
+  // Kneel by a crewmate who is down and get them back on their feet.
+  help(a, m) {
+    if (a.state !== 'live' || a.use || a.mantle || m.state !== 'felled' || m.helper || m.crew !== a.crew || hyp(m.x - a.x, m.z - a.z) > CREW.reach || Math.abs(m.y - a.y) > 1.7) return false;
+    a.use = { id: 'help', t: this.t - m.aidT < 8 ? m.aid : 0, dur: CREW.help, mate: m }; m.helper = a; a.useT = 1; a.reloadT = 0; a.ads = 0; this.emit('use', { a, id: 'help', v: m }); return true;
+  }
+  #raise(m) { m.state = 'live'; m.hp = CREW.up; m.suit = 0; m.helper = m.blame = null; m.aid = 0; m.equipT = 0.4; m.in.crouch = m.crouchKey = false; if (m.brain) m.brain.goal = m.brain.path = m.brain.target = null; }
+  // Point your crew at a place, or at a rival.
+  mark(a, x, y, z, who = null) { this.order = { x, y, z, who, t: this.t }; this.emit('mark', { a, x, y, z, who }); }
   toss(a, power = 1) {
     if (a.items.charge <= 0 || a.throwT > 0 || a.mantle || a.use) return false; a.items.charge--; a.stats.tossed++; a.throwT = 0.5; a.reloadT = 0; const p = a.pitch + 0.14, c = Math.cos(p), sp = CHARGE.speed * power, rx = Math.cos(a.yaw), rz = -Math.sin(a.yaw);
     this.throws.push({ x: a.x + rx * 0.2, y: eyeOf(a) - 0.05, z: a.z + rz * 0.2, vx: -Math.sin(a.yaw) * c * sp + a.vx * 0.5, vy: Math.sin(p) * sp + 1.6, vz: -Math.cos(a.yaw) * c * sp + a.vz * 0.5, t: CHARGE.fuse, a, spin: 0 }); this.emit('toss', { a }); return true;
@@ -270,22 +295,38 @@ export class Game {
   #crack(s, d) { s.hp -= d; s.hitT = 0; if (s.hp <= 0 && !s.dead) { s.dead = true; this.solids.splice(this.solids.indexOf(s), 1); this.nav.block(s.x, s.z, 1.15, false); for (const o of this.solids) if (o.kind !== 'chest' && hyp(o.x - s.x, o.z - s.z) < 3.4) this.nav.block(o.x, o.z, o.kind === 'bell' ? 1.75 : 1.15, true); this.emit('wallbreak', { s }); } }
   #boom(p) {
     this.emit('boom', { x: p.x, y: p.y, z: p.z }); for (const s of [...this.solids]) if (s.kind === 'wall') { const d = hyp(s.x - p.x, s.z - p.z); if (d < CHARGE.r) this.#crack(s, 260 * (1 - d / CHARGE.r)); }
-    for (const o of this.actors) { if (!o.alive || o.state !== 'live') continue; const dx = o.x - p.x, dy = o.y + 0.9 - p.y, dz = o.z - p.z, d = Math.sqrt(dx * dx + dy * dy + dz * dz); if (d > CHARGE.r || !this.sight(p.x, p.y + 0.25, p.z, o.x, o.y + 1.1, o.z)) continue; const k = 1 - (d / CHARGE.r) ** 1.4; o.vx += (dx / (d || 1)) * 9 * k; o.vz += (dz / (d || 1)) * 9 * k; if (k > 0.25) { o.vy = Math.max(o.vy, 5.5 * k); o.ground = false; } this.hurt(o, CHARGE.dmg * (0.25 + 0.75 * k) * (o === p.a ? 0.5 : 1), p.a, { how: 'charge', x: o.x, y: o.y + 1.1, z: o.z }); }
+    for (const o of this.actors) { if (!there(o) || (o !== p.a && o.crew === p.a.crew)) continue; const dx = o.x - p.x, dy = o.y + 0.9 - p.y, dz = o.z - p.z, d = Math.sqrt(dx * dx + dy * dy + dz * dz); if (d > CHARGE.r || !this.sight(p.x, p.y + 0.25, p.z, o.x, o.y + 1.1, o.z)) continue; const k = 1 - (d / CHARGE.r) ** 1.4; o.vx += (dx / (d || 1)) * 9 * k; o.vz += (dz / (d || 1)) * 9 * k; if (k > 0.25) { o.vy = Math.max(o.vy, 5.5 * k); o.ground = false; } this.hurt(o, CHARGE.dmg * (0.25 + 0.75 * k) * (o === p.a ? 0.5 : 1), p.a, { how: 'charge', x: o.x, y: o.y + 1.1, z: o.z }); }
   }
 
   hurt(v, d, by, info = {}) {
-    if (!v.alive || this.over) return; if (by && by !== v) { if (v.you && !by.you) d *= this.skill.toYou * this.soft(v); else if (!v.you && !by.you) d *= this.damageScale; } d = Math.max(1, Math.round(d)); const s = info.how === 'sea' ? 0 : Math.min(v.suit, d), broke = s > 0 && v.suit - s <= 0 && v.suit > 0; v.suit -= s; const h = Math.min(v.hp, d - s); v.hp -= h;
-    if (by && by !== v) { by.stats.damage += s + h; by.stats.by[info.how] = (by.stats.by[info.how] || 0) + s + h; if (info.head && info.how !== 'knife') by.stats.heads++; v.lastBy = by; v.lastT = this.t; v.lastHow = info.how; } v.flinch = 1; v.hurtT = this.t; if (v.use && by) { v.use = null; v.useT = 0; }
-    if (v.brain && by) v.brain.struck(by); this.emit('hurt', { v, d, by, suit: s, broke, ...info }); if (v.hp <= 0.5) this.down(v, by && by !== v ? by : this.t - v.lastT < 8 ? v.lastBy : null, info);
+    if (!v.alive || this.over || (by && by !== v && by.crew === v.crew)) return; if (by && by !== v) { if (v.you && !by.you) d *= this.skill.toYou * this.soft(v); else if (!v.you && !by.you) d *= this.damageScale * (v.mates.some((m) => m.you && m.state === 'felled') ? CREW.guard : 1); } d = Math.max(1, Math.round(d));
+    if (v.state === 'felled') { // on the ground: every hit costs air, after a moment's grace
+      if (by && this.t - v.fellT < 0.8) return; const h = Math.min(v.air, d); v.air -= d; v.flinch = 1; if (by && by !== v) { by.stats.damage += h; v.lastBy = by; v.lastT = this.t; v.lastHow = info.how; } this.emit('hurt', { v, d, by, suit: 0, broke: false, ...info }); if (v.air <= 0) this.down(v, by && by !== v ? by : null, info); return;
+    }
+    const s = info.how === 'sea' ? 0 : Math.min(v.suit, d), broke = s > 0 && v.suit - s <= 0 && v.suit > 0; v.suit -= s; const h = Math.min(v.hp, d - s); v.hp -= h;
+    if (by && by !== v) { by.stats.damage += s + h; by.stats.by[info.how] = (by.stats.by[info.how] || 0) + s + h; if (info.head && info.how !== 'knife') by.stats.heads++; v.lastBy = by; v.lastT = this.t; v.lastHow = info.how; } v.flinch = 1; v.hurtT = this.t; if (v.use && by && !v.use.mate) { v.use = null; v.useT = 0; }
+    if (v.brain && by && by !== v) v.brain.struck(by); if (by && by !== v) { for (const m of by.mates) m.brain?.warn(v); if (v.you) for (const m of v.mates) m.brain?.warn(by); } this.emit('hurt', { v, d, by, suit: s, broke, ...info });
+    if (v.hp <= 0.5) { const k = by && by !== v ? by : this.t - v.lastT < 8 ? v.lastBy : null; if (v.mates.some(up)) this.#fell(v, k, info); else this.down(v, k, info); }
+  }
+  // Down, but not out while somebody in the crew can still come and help.
+  #fell(v, by, info) {
+    const m = v.mantle; if (m) { v.x = m.x; v.y = m.y; v.z = m.z; } Object.assign(v, { state: 'felled', hp: 0, suit: 0, air: 100, fellT: this.t, falls: v.falls + 1, use: null, useT: 0, reloadT: 0, ads: 0, slideT: 0, mantle: null, helper: null, crouchKey: true, blame: this.#blame(v, by, info) });
+    v.in.fire = v.in.press = v.in.ads = false; this.emit('fell', { v, by, how: info.how, head: info.head });
+  }
+  // Who beat them and how, kept from the moment they go down until they are reeled in.
+  #blame(v, by, info) {
+    if (!by) return null; const own = info.how !== 'sea', dist = hyp(by.x - v.x, by.z - v.z);
+    return { by, how: own ? info.how : v.lastHow, via: info.how, head: info.head, dist, far: own && dist > 30, slid: own && this.t - (by.slidAt ?? -9) < 1, leapt: own && !by.ground && !by.mantle, early: own && !this.moved };
   }
   down(v, by, info = {}) {
-    if (!v.alive) return; v.alive = false; v.hp = 0; v.state = 'reel'; v.reelT = 0; v.place = this.alive--; v.endT = this.clock; v.use = null; const dist = by ? hyp(by.x - v.x, by.z - v.z) : 0;
-    if (by) { const s = by.stats, w = info.how === 'sea' ? v.lastHow : info.how; s.kills++; s.killsBy[w] = (s.killsBy[w] || 0) + 1; if (info.how !== 'sea') { if (dist > 30) s.far++; if (this.t - (by.slidAt ?? -9) < 1) s.slid++; if (!by.ground && !by.mantle) s.leapt++; if (!this.moved) s.early++; } }
+    if (!v.alive) return; const b = v.blame || this.#blame(v, by, info), rest = v.mates.filter((m) => m.alive); v.alive = false; v.hp = 0; v.state = 'reel'; v.reelT = 0; v.endT = this.clock; v.use = null; v.helper = null; this.alive--;
+    if (b) { const s = b.by.stats; s.kills++; s.killsBy[b.how] = (s.killsBy[b.how] || 0) + 1; for (const k of ['far', 'slid', 'leapt', 'early']) if (b[k]) s[k]++; }
     const list = []; for (const g of v.guns) if (g) list.push({ kind: 'gun', gun: g.id, tier: g.tier, mag: g.mag }); for (const k of AMMO_IDS) if (v.ammo[k] > 0) list.push({ kind: 'ammo', ammo: k, n: Math.min(v.ammo[k], AMMO[k].tin * 2) }); if (!v.you && !v.ammo.light && !v.ammo.heavy) list.push({ kind: 'ammo', ammo: 'light', n: 30 }); for (const k of ['wrap', 'patch', 'charge', 'wall']) if (v.items[k] > 0) list.push({ kind: k, n: Math.min(v.items[k], 3) });
-    v.guns = [null, null, null]; v.cur = 0; if (this.alive > 1 || v.you) this.scatter(list, v.x, v.y, v.z); this.emit('down', { v, by, how: info.how, head: info.head, dist });
-    if (this.alive <= 1) this.#finish();
+    v.guns = [null, null, null]; v.cur = 0; if (this.left > 2 || rest.some(up) || v.you) this.scatter(list, v.x, v.y, v.z); this.emit('down', { v, by: b ? b.by : null, how: b ? b.via : info.how, head: b?.head, dist: b ? b.dist : 0 });
+    // With nobody left on their feet the whole crew goes, and that decides the place of everyone in it.
+    if (rest.some(up)) return; for (const m of rest) this.down(m, null, { how: 'crew' }); if (!v.still) return; const place = this.left--; for (const m of [v, ...v.mates]) { m.still = false; m.place = place; } if (this.crews) this.emit('out', { v, crew: v.crew, place }); if (this.left <= 1) this.#finish();
   }
-  #finish() { if (this.over) return; this.over = true; const w = this.actors.find((a) => a.alive); if (w) { w.place = 1; w.endT = this.clock; } this.winner = w || null; this.emit('over', { w }); }
+  #finish() { if (this.over) return; this.over = true; const w = this.actors.find((a) => a.still); if (w) for (const m of [w, ...w.mates]) { m.place = 1; if (m.alive) m.endT = this.clock; if (m.state === 'felled') this.#raise(m); } this.winner = w || null; this.emit('over', { w }); }
 
   // Rivals go easier on you while you find your feet and a gun.
   soft(a) { return lerp(this.skill.open, 1, sat((this.t - a.landedAt - 45) / 30)); }
@@ -305,7 +346,8 @@ export class Game {
   }
   // What the player could act on right now: in reach, and in view or underfoot.
   offer(a) {
-    let best = null, bd = 9; const fx = -Math.sin(a.yaw), fz = -Math.cos(a.yaw), test = (o, type, r) => { const dx = o.x - a.x, dz = o.z - a.z, d = hyp(dx, dz); if (d > r || Math.abs(o.y - a.y) > 1.7) return; const c = (dx * fx + dz * fz) / (d || 1); if (c < 0.45 && d > 0.8) return; const s = d - c * 1.4; if (s < bd) { bd = s; best = { type, o }; } };
+    if (a.state !== 'live') return null; let best = null, bd = 9; const fx = -Math.sin(a.yaw), fz = -Math.cos(a.yaw), test = (o, type, r, first = 0) => { const dx = o.x - a.x, dz = o.z - a.z, d = hyp(dx, dz); if (d > r || Math.abs(o.y - a.y) > 1.7) return; const c = (dx * fx + dz * fz) / (d || 1); if (c < 0.45 && d > 0.8) return; const s = d - c * 1.4 - first; if (s < bd) { bd = s; best = { type, o }; } };
+    for (const m of a.mates) if (m.state === 'felled' && !m.helper) test(m, 'mate', CREW.reach, 4);
     for (const c of this.chests) if (!c.open) test(c, 'chest', 2.3); for (const l of this.loot) if (l.kind === 'gun' && this.t - l.born > 0.35) test(l, 'gun', 1.9); return best;
   }
 
@@ -319,15 +361,20 @@ export class Game {
     this.t += dt; const you = this.you, all = this.actors;
     if (!you || you.state !== 'bell') { this.clock += dt; this.#sea(dt); }
     // Steer the pace of the wider battle toward a good arc.
-    const C = RINGS; let want = C.alive[C.alive.length - 1]; for (let i = 1; i < C.seconds.length; i++) if (this.clock < C.seconds[i]) { want = lerp(C.alive[i - 1], C.alive[i], (this.clock - C.seconds[i - 1]) / (C.seconds[i] - C.seconds[i - 1])); break; } this.ahead = this.alive - want; this.damageScale = clamp(1 + this.ahead * 0.24, 0.16, 1.8); this.eager = clamp(this.ahead * 0.2 + this.clock / 200, 0, 1.6);
+    const C = RINGS, L = this.crews ? C.crews : C.alive; let want = L[L.length - 1]; for (let i = 1; i < C.seconds.length; i++) if (this.clock < C.seconds[i]) { want = lerp(L[i - 1], L[i], (this.clock - C.seconds[i - 1]) / (C.seconds[i] - C.seconds[i - 1])); break; } this.ahead = (this.crews ? all.reduce((n, a) => n + (up(a) ? 1 : 0), 0) : this.alive) - want; this.damageScale = clamp(1 + this.ahead * 0.24, 0.16, 1.8); this.eager = clamp(this.ahead * 0.2 + this.clock / 200, 0, 1.6);
     const P = TIDE[Math.min(this.tide.phase, TIDE.length - 1)];
     for (const a of all) {
       if (a.state === 'bell') { this.#fall(a, dt); continue; } if (a.state === 'reel') { a.reelT += dt; const k = a.reelT; a.vx *= 0.96; a.vz *= 0.96; a.y += (k < 0.35 ? 0.4 : Math.min(26, 1.5 + (k - 0.35) ** 2 * 13)) * dt; if (k > 5.5) a.state = 'gone'; continue; } if (a.state === 'gone') continue;
-      if (a.brain && !this.over) a.brain.think(dt); if (this.over && !a.you) { a.in.mx = a.in.mz = 0; a.in.fire = a.in.press = false; a.cheer = a.alive ? 1 : 0; }
-      this.#walk(a, dt); this.#hands(a, dt);
+      if (a.state === 'felled') { // the air runs out unless somebody is helping
+        if (a.brain) a.in.mx = a.in.mz = 0; a.flinch = Math.max(0, a.flinch - dt * 5); if (a.helper && a.helper.use?.mate !== a) a.helper = null; if (!a.helper && !this.over && (a.air -= (dt * 100) / CREW.air[Math.min(a.falls, 3) - 1]) <= 0) { this.down(a, null, { how: 'air' }); continue; } this.#walk(a, dt);
+      } else {
+        if (a.brain && !this.over) a.brain.think(dt); if (this.over && !a.you) { a.in.mx = a.in.mz = 0; a.in.fire = a.in.press = false; a.cheer = a.alive ? 1 : 0; }
+        this.#walk(a, dt); this.#hands(a, dt);
+      }
       const wet = hyp(a.x - this.tide.x, a.z - this.tide.z) > this.tide.r; if (wet) { a.outside += dt; if ((a.seaT = (a.seaT || 0) + dt) > 0.5) { a.seaT -= 0.5; this.hurt(a, P.dps * 0.5, null, { how: 'sea' }); } } else a.outside = 0;
-      if (a.alive && (a.you || ((a.grab = (a.grab || 0) - dt) < 0 && (a.grab = 0.15)))) for (let k = this.loot.length - 1; k >= 0; k--) { const l = this.loot[k]; if (!l || Math.abs(l.x - a.x) > 1.35 || Math.abs(l.z - a.z) > 1.35 || Math.abs(l.y - a.y) > 1.5 || this.t - l.born < 0.45) continue; if (this.room(a, l)) this.take(a, l); }
+      if (a.state === 'live' && (a.you || ((a.grab = (a.grab || 0) - dt) < 0 && (a.grab = 0.15)))) for (let k = this.loot.length - 1; k >= 0; k--) { const l = this.loot[k]; if (!l || Math.abs(l.x - a.x) > 1.35 || Math.abs(l.z - a.z) > 1.35 || Math.abs(l.y - a.y) > 1.5 || this.t - l.born < 0.45) continue; if (this.room(a, l)) this.take(a, l); }
     }
+    this.#jostle(dt);
     for (const s of this.solids) { if (s.kind === 'wall') { s.t += dt; s.hitT += dt; s.up = Math.min(1, s.t / WALL.rise); } else if (s.kind === 'chest' && s.open) s.t += dt; }
     for (let i = this.throws.length - 1; i >= 0; i--) {
       const p = this.throws[i]; p.t -= dt; p.spin += dt * 9; let left = dt; for (let k = 0; k < 3 && left > 1e-4; k++) { const sp = Math.sqrt(p.vx * p.vx + p.vy * p.vy + p.vz * p.vz); if (sp < 0.2) break; const h = this.trace(p.x, p.y, p.z, p.vx / sp, p.vy / sp, p.vz / sp, sp * left + 0.12, null, false); if (h) { const go = Math.max(0, h.t - 0.12); p.x += (p.vx / sp) * go; p.y += (p.vy / sp) * go; p.z += (p.vz / sp) * go; const vn = p.vx * h.nx + p.vy * h.ny + p.vz * h.nz; p.vx = (p.vx - 1.45 * vn * h.nx) * 0.72; p.vy = (p.vy - 1.45 * vn * h.ny) * 0.72; p.vz = (p.vz - 1.45 * vn * h.nz) * 0.72; left -= go / sp + 0.002; if (sp > 2.5) this.emit('clink', { x: p.x, y: p.y, z: p.z }); } else { p.x += p.vx * left; p.y += p.vy * left; p.z += p.vz * left; left = 0; } } p.vy -= GRAV * dt;

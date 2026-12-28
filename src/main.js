@@ -9,7 +9,7 @@ const opening = new Promise((ok) => {
   for (const k of ['pointerdown', 'keydown']) addEventListener(k, () => { document.body.classList.add('skip'); ok(); }, { once: true });
 });
 
-const files = ['util', 'bvh', 'kit', 'data', 'materials', 'terrain', 'growth', 'builders', 'world', 'sea', 'nav', 'post', 'octo', 'guns', 'stage', 'view', 'divers', 'things', 'fx', 'audio', 'bots', 'game', 'daily', 'save', 'input', 'hud', 'menu', 'rewards', 'board', 'app'];
+const files = ['util', 'bvh', 'kit', 'data', 'materials', 'terrain', 'growth', 'builders', 'world', 'sea', 'snags', 'nav', 'post', 'octo', 'guns', 'stage', 'view', 'divers', 'things', 'fx', 'audio', 'bots', 'game', 'daily', 'save', 'input', 'hud', 'menu', 'rewards', 'board', 'app'];
 let done = 0;
 try {
   await Promise.all(['three', ...files.map((f) => `./${f}.js`)].map((f) => import(f).then(() => progress((++done / (files.length + 1)) * 0.3))));

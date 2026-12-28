@@ -29,7 +29,8 @@ const SHIFT = 0;
 export const untilNext = (d = new Date()) => Math.max(1, Math.ceil((new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1) - d) / 6e4));
 
 // How a diver is getting on with it. done: earned. off: no longer possible in this dive.
+// Being reeled in is not the end of it while your crew is still in the match.
 export function progress(goal, a) {
-  const s = a.stats; if (goal.win) { const off = goal.off(s) || (!a.alive && a.place !== 1); return { n: 0, need: 1, off, done: !off && a.place === 1 }; }
-  const n = Math.min(goal.n, goal.of(s)); return { n, need: goal.n, done: n >= goal.n, off: n < goal.n && (!a.alive || (goal.id === 'hot' && a.late === true)) };
+  const s = a.stats, out = !a.alive && !a.still; if (goal.win) { const off = goal.off(s) || (out && a.place !== 1); return { n: 0, need: 1, off, done: !off && a.place === 1 }; }
+  const n = Math.min(goal.n, goal.of(s)); return { n, need: goal.n, done: n >= goal.n, off: n < goal.n && (out || (goal.id === 'hot' && a.late === true)) };
 }

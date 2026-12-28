@@ -1,14 +1,19 @@
 // Settings, the list of controls, and the small bits of page furniture around the game.
-import { SKILL } from './data.js';
+import { CREW, SKILL } from './data.js';
 import { drawFlag } from './growth.js';
 
 export const $ = (id) => document.getElementById(id);
 const make = (tag, parent, props = {}) => { const e = Object.assign(document.createElement(tag), props); parent.append(e); return e; };
 
 const KEYS = {
-  Keyboard: [['Move', 'W A S D'], ['Look and fire', 'Mouse', 'Left click'], ['Aim', 'Right click'], ['Jump, climb', 'Space'], ['Sprint', 'Shift'], ['Crouch, slide while sprinting', 'C'], ['Take or open', 'E'], ['Reload', 'R'], ['Patch up', 'F'], ['Throw a depth charge', 'G'], ['Put up a breakwater', 'Q'], ['Knife', 'V'], ['Weapons', '1', '2', '3', '4'], ['Chart', 'M'], ['Admire your weapon', 'T'], ['Pause', 'Esc']],
-  Touch: [['Move', 'Left thumb'], ['Sprint', 'Push it to the edge'], ['Look', 'Right thumb'], ['Fire', 'Hold the sight'], ['Aim', 'Tap the ring'], ['Jump, climb', 'Up arrows'], ['Crouch, slide', 'Down arrow'], ['Take or open', 'Tap the name'], ['Patch up, throw, build', 'Tap the item'], ['Swap weapon', 'Tap its picture'], ['Chart', 'Tap the small chart']],
-  Gamepad: [['Move, look', 'Sticks'], ['Fire', 'RT'], ['Aim', 'LT'], ['Jump, climb', 'A'], ['Crouch, slide', 'B'], ['Reload, take, open', 'X'], ['Next weapon', 'Y'], ['Sprint', 'L3'], ['Knife', 'R3'], ['Depth charge', 'LB'], ['Breakwater', 'RB'], ['Patch up', 'D-pad up'], ['Chart', 'View'], ['Pause', 'Menu']],
+  Keyboard: [['Move', 'W A S D'], ['Look and fire', 'Mouse', 'Left click'], ['Aim', 'Right click'], ['Jump, climb', 'Space'], ['Sprint', 'Shift'], ['Crouch, slide while sprinting', 'C'], ['Take, open, help up', 'E'], ['Point your crew', 'Z', 'Wheel click'], ['Reload', 'R'], ['Patch up', 'F'], ['Throw a depth charge', 'G'], ['Put up a breakwater', 'Q'], ['Knife', 'V'], ['Weapons', '1', '2', '3', '4'], ['Chart', 'M'], ['Admire your weapon', 'T'], ['Pause', 'Esc']],
+  Touch: [['Move', 'Left thumb'], ['Sprint', 'Push it to the edge'], ['Look', 'Right thumb'], ['Fire', 'Hold the sight'], ['Aim', 'Tap the ring'], ['Jump, climb', 'Up arrows'], ['Crouch, slide', 'Down arrow'], ['Take, open, help up', 'Tap the name'], ['Point your crew', 'Tap the pin'], ['Patch up, throw, build', 'Tap the item'], ['Swap weapon', 'Tap its picture'], ['Chart', 'Tap the small chart']],
+  Gamepad: [['Move, look', 'Sticks'], ['Fire', 'RT'], ['Aim', 'LT'], ['Jump, climb', 'A'], ['Crouch, slide', 'B'], ['Reload, take, help up', 'X'], ['Point your crew', 'D-pad left'], ['Next weapon', 'Y'], ['Sprint', 'L3'], ['Knife', 'R3'], ['Depth charge', 'LB'], ['Breakwater', 'RB'], ['Patch up', 'D-pad up'], ['Chart', 'View'], ['Pause', 'Menu']],
+};
+
+const LEAD = {
+  solo: 'Twenty divers land on a seabed the tide has left dry. The sea is coming back in a ring. Be the last one dry.',
+  crew: 'Five crews of four land on a seabed the tide has left dry. Everyone but you is a bot. Be the last crew dry.',
 };
 
 export function seg(box, name, list, value, onpick) {
@@ -17,6 +22,7 @@ export function seg(box, name, list, value, onpick) {
 
 export function buildMenus(set, changed) {
   const v = set.v, put = (k, x) => { set.set(k, x); changed(k, x); };
+  const lead = () => { document.querySelector('.lead').textContent = LEAD[v.mode]; }; lead(); seg($('mode'), 'mode', [['solo', 'Solo'], ['crew', `Crew of ${CREW.size}`]], v.mode, (x) => { put('mode', x); lead(); });
   seg($('skill'), 'skill', Object.entries(SKILL).map(([k, s]) => [k, s.name]), v.skill, (x) => put('skill', x));
   const O = $('opts'), range = (k, label, a, b, step, show) => { const l = make('label', O, { className: 'opt' }); make('span', l, { textContent: label }); const o = make('output', l, { textContent: show(v[k]) }), i = make('input', l, { type: 'range', id: `o-${k}`, min: a, max: b, step, value: v[k] }); i.addEventListener('input', () => { put(k, +i.value); o.textContent = show(+i.value); }); }, tick = (k, label) => { const l = make('label', O, { className: 'opt tick' }); make('span', l, { textContent: label }); const i = make('input', l, { type: 'checkbox', id: `o-${k}`, checked: v[k] }); i.addEventListener('change', () => put(k, i.checked)); };
   const pc = (x) => `${Math.round(x * 100)}%`; range('sens', 'Look speed', 0.2, 3, 0.05, (x) => x.toFixed(2)); range('fov', 'Field of view', 80, 120, 1, (x) => `${x}°`); range('vol', 'Sound', 0, 1, 0.05, pc); range('music', 'Music', 0, 1, 0.05, pc);

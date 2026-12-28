@@ -95,13 +95,13 @@ export class Divers {
   #wire(p, r = 0.02) { M2.makeScale(r / 0.02, 120, r / 0.02).setPosition(p); M2.toArray(this.cable.instanceMatrix.array, this.cable.count++ * 16); }
 
   #pose(d, s, dt, t) {
-    let q = this.st.get(d.id); if (!q || q.d !== d) this.st.set(d.id, (q = { d, ph: Math.random() * 6, legs: d.yaw, hip: 0.88, aim: 0, lean: 0, roll: 0, mv: 0, dead: 0 }));
+    let q = this.st.get(d.id); if (!q || q.d !== d) this.st.set(d.id, (q = { d, ph: Math.random() * 6, legs: d.yaw, hip: 0.88, aim: 0, lean: 0, roll: 0, mv: 0, dead: 0, low: 0 }));
     const m = this.mesh, sp = Math.hypot(d.vx, d.vz), reel = d.state === 'reel', slide = d.slideT > 0 ? 1 : 0, air = d.ground || reel ? 0 : 1, crouch = sat((1.75 - d.h) / 0.6);
-    q.mv = damp(q.mv, d.ground ? sat(sp / 3) : 0, 10, dt); q.aim = damp(q.aim, d.aimT > 0 && d.gun ? 1 : 0, 9, dt); q.slide = damp(q.slide || 0, slide, 10, dt); q.air = damp(q.air || 0, air, 9, dt); q.flinch = Math.max(0, (d.flinch || 0));
+    q.mv = damp(q.mv, d.ground ? sat(sp / 3) : 0, 10, dt); q.aim = damp(q.aim, d.aimT > 0 && d.gun ? 1 : 0, 9, dt); q.slide = damp(q.slide || 0, slide, 10, dt); q.air = damp(q.air || 0, air, 9, dt); q.low = damp(q.low, d.state === 'felled' ? 1 : 0, 8, dt); q.flinch = Math.max(0, (d.flinch || 0));
     // Legs follow the way they walk; the body follows the way they look.
     const go = sp > 0.6 ? Math.atan2(-d.vx, -d.vz) : d.yaw; let rel = angDiff(d.yaw, go), back = 1; if (Math.abs(rel) > 1.75) { rel = angDiff(0, rel + Math.PI); back = -1; } rel = clamp(rel, -1.1, 1.1); q.legs = dampAng(q.legs, d.yaw + (sp > 0.6 ? rel * 0.85 : clamp(angDiff(d.yaw, q.legs), -0.6, 0.6)), 10, dt);
-    const L = 1.25 + sp * 0.17; q.ph += ((sp * dt) / L) * TAU * back; const hipH = lerp(lerp(0.89, 0.56, crouch), 0.36, q.slide) - (reel ? 0 : Math.abs(Math.sin(q.ph)) * 0.035 * q.mv); q.hip = damp(q.hip, hipH, 16, dt);
-    q.lean = damp(q.lean, reel ? 0 : lerp(clamp(sp * 0.032 * back, -0.12, 0.26) + crouch * 0.26, -0.5, q.slide), 9, dt);
+    const L = 1.25 + sp * 0.17; q.ph += ((sp * dt) / L) * TAU * back; const hipH = lerp(lerp(lerp(0.89, 0.56, crouch), 0.36, q.slide), 0.45, q.low) - (reel ? 0 : Math.abs(Math.sin(q.ph)) * 0.035 * q.mv); q.hip = damp(q.hip, hipH, 16, dt);
+    q.lean = damp(q.lean, reel ? 0 : lerp(clamp(sp * 0.032 * back, -0.12, 0.26) + crouch * 0.26, -0.5, q.slide) * (1 - q.low) + q.low * (1.02 + Math.sin(t * 2.2) * 0.04), 9, dt);
     let rx = 0, rz = 0, by = d.y; if (reel) { const w = d.reelT; rx = Math.sin(w * 2.6) * 0.22 * Math.min(1, w); rz = Math.cos(w * 2.1) * 0.2 * Math.min(1, w); }
     // Body frame at the hips.
     MB.compose(P.set(d.x, by + q.hip, d.z), QQ.setFromEuler(E.set(rx, q.legs, rz, 'YXZ')), ONE); this.#put(m.hips, MB, s);
@@ -122,6 +122,7 @@ export class Divers {
       if (q.mv < 0.3) fz += sd * 0.07 * (1 - q.mv * 3);
       if (q.air > 0.02) { fz = lerp(fz, i ? 0.16 : -0.22, q.air); fy = lerp(fy, i ? 0.24 : 0.36, q.air); tilt = lerp(tilt, -0.45, q.air); }
       if (q.slide > 0.02) { fz = lerp(fz, i ? -0.28 : -0.78, q.slide); fy = lerp(fy, i ? 0.13 : 0.16, q.slide); tilt = lerp(tilt, i ? 0 : 0.5, q.slide); }
+      if (q.low > 0.02) { fz = lerp(fz, 0.44 + c * 0.1 * q.mv, q.low); fy = lerp(fy, 0.1, q.low); tilt = lerp(tilt, -1.1, q.low); }
       const foot = v(), fwd = v().set(-sy, 0, -cy);
       if (reel) { const w = Math.sin(d.reelT * 5.5 + i * 2.4); foot.set(sd * 0.13, -0.76 + w * 0.05, 0.1 - w * 0.22).applyMatrix4(MB); tilt = -0.7; } else { foot.set(d.x + cy * fx + sy * fz, 0, d.z - sy * fx + cy * fz); const g = d.floorAt ? d.floorAt(foot.x, foot.z) : d.y; foot.y = d.ground ? clamp(g, d.y - 0.35, d.y + 0.4) + fy : d.y + fy; }
       const knee = bend(hip, foot, TH, SH, fwd).clone(); seg(hip, knee, fwd, M); this.#put(m.thigh, M, s); seg(knee, foot, fwd, M); this.#put(m.shin, M, s);
@@ -142,6 +143,7 @@ export class Divers {
       const sd = i ? -1 : 1, sw = Math.sin(q.ph + (i ? 0 : Math.PI));
       if (reel) hands[i].set(sd * (0.38 + 0.08 * Math.sin(d.reelT * 6 + i)), 0.28 + 0.2 * Math.sin(d.reelT * 7 + i * 2), -0.12); else if (d.cheer > 0) hands[i].set(sd * 0.3, 0.86 + Math.sin(t * 9 + i) * 0.05, -0.12); else if (d.useT > 0) hands[i].set(sd * 0.07, 0.24 + Math.sin(t * 8 + i * 3) * 0.03, -0.32); else if (knife && !i) { const w = sat(1 - d.slashT / 0.35); hands[i].set(lerp(0.42, -0.2, w), 0.36, -0.46 + Math.abs(w - 0.5) * 0.3); } else hands[i].set(sd * (0.29 + 0.03 * q.mv), 0.0 + Math.abs(sw) * 0.09 * q.mv, -0.06 - sw * (0.1 + Math.min(sp, 8) * 0.032) * q.mv);
       hands[i].applyMatrix4(MC);
+      if (q.low > 0.02) { const cy = Math.cos(q.legs), sy = Math.sin(q.legs), fx = sd * 0.2, fz = -0.55 - sw * 0.14 * q.mv; a3.set(d.x + cy * fx + sy * fz, 0, d.z - sy * fx + cy * fz); a3.y = clamp(d.floorAt ? d.floorAt(a3.x, a3.z) : d.y, d.y - 0.3, d.y + 0.35) + 0.07; hands[i].lerp(a3, q.low); }
     }
     for (let i = 0; i < 2; i++) {
       const sd = i ? -1 : 1, sh = v().set(sd * 0.245, 0.385, 0.01).applyMatrix4(MC), pole = v().copy(out).multiplyScalar(sd * (armed ? 0.55 : 0.35)).addScaledVector(fwdC, -0.55); pole.y -= reel || d.cheer > 0 ? 0.1 : 0.75;

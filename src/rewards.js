@@ -50,7 +50,7 @@ export function rewards({ locker, stage, sound, thumbs, faces, pics, enter, swap
     const w = locker.waiting[0], s = w ? '' : standing(); $('z-more').hidden = !w; $('z-again').hidden = $('z-locker').hidden = !!w; if (w) $('z-more').textContent = { prize: 'Open your chest', bonus: 'Open your bonus', skin: 'See your new skin' }[w.kind]; $('z-note').textContent = s; $('z-note').hidden = !s; $('z-next').classList.add('on'); $(w ? 'z-more' : 'z-again').focus({ preventScroll: true });
   }
   function choose(list) {
-    head('Last one dry', list.length > 1 ? 'Choose one to keep' : 'The last win prize is yours to take'); stage.show(list.map(item), { chest: true }); const box = $('picks');
+    head($('won').firstElementChild.textContent, list.length > 1 ? 'Choose one to keep' : 'The last win prize is yours to take'); stage.show(list.map(item), { chest: true }); const box = $('picks');
     R.pick = list.map((p, i) => {
       const take = () => { if (R.chosen >= 0) return; R.chosen = i; R.at = p; locker.award(p); sound.play('chest', { gain: 0.6 }); sound.play('kill', { gain: 0.6 }); for (const b of R.pick) b.hit.hidden = b.btn.hidden = true; head(PRIZE[p].name, `Yours now. ${p === 'rainbow' ? 'It replaces the shucker on every dive.' : does(p)}`); onward(); };
       const hit = make('button', box, { className: 'hit', tabIndex: -1, ariaHidden: 'true' }), btn = make('button', box, { className: 'main', textContent: p === 'rainbow' ? 'Take the rainbow knife' : `Take the gold ${GUNS[p].name}` }); for (const b of [hit, btn]) { b.addEventListener('click', () => { click(); take(); }); b.addEventListener('pointerenter', () => (R.focus = i)); b.addEventListener('pointerleave', () => (R.focus = -1)); } return { hit, btn };

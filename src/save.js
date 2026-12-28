@@ -49,7 +49,8 @@ export class Locker {
     const rank = [...GUN_IDS].sort((a, b) => (killsBy[b] || 0) - (killsBy[a] || 0) || (by[b] || 0) - (by[a] || 0)), left = rank.filter((g) => !this.has(g));
     return this.has('rainbow') ? left.slice(0, 2) : ['rainbow', ...left].slice(0, 2);
   }
-  record({ won, place, reeled }) { const d = this.d; d.dives++; d.reeled += reeled; if (won) d.wins++; d.best = d.best ? Math.min(d.best, place) : place; this.save(); }
+  // place: where you finished, or 0 when that says nothing about you alone, as in a dive a crew did not win.
+  record({ won, place, reeled }) { const d = this.d; d.dives++; d.reeled += reeled; if (won) d.wins++; if (place) d.best = d.best ? Math.min(d.best, place) : place; this.save(); }
   hold(list) { this.d.pending = list; this.save(); }
 
   // ---- the daily challenge: a bonus prize for each day, then pearls once you have them all ----
@@ -84,8 +85,8 @@ export class Locker {
 }
 
 const touch = () => { try { return matchMedia('(hover: none) and (pointer: coarse)').matches; } catch { return false; } };
-export const DEFAULTS = { sens: 1, fov: 104, vol: 0.8, music: 0.5, invert: false, quality: 'auto', skill: 'choppy', autofire: true, sway: true, sprint: false };
+export const DEFAULTS = { sens: 1, fov: 104, vol: 0.8, music: 0.5, invert: false, quality: 'auto', mode: 'solo', skill: 'choppy', autofire: true, sway: true, sprint: false };
 export class Settings {
-  constructor() { this.touch = touch(); const s = read(SETTINGS) || {}; this.v = { ...DEFAULTS }; for (const k in DEFAULTS) if (typeof s[k] === typeof DEFAULTS[k]) this.v[k] = s[k]; let still = false; try { still = matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { /* no preference known */ } if (still && !('sway' in s)) this.v.sway = false; }
+  constructor() { this.touch = touch(); const s = read(SETTINGS) || {}; this.v = { ...DEFAULTS }; for (const k in DEFAULTS) if (typeof s[k] === typeof DEFAULTS[k]) this.v[k] = s[k]; let still = false; try { still = matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { /* no preference known */ } if (still && !('sway' in s)) this.v.sway = false; if (this.v.mode !== 'crew') this.v.mode = 'solo'; }
   set(k, v) { this.v[k] = v; write(SETTINGS, this.v); }
 }

@@ -2,8 +2,8 @@
 import { clamp, hyp, sat } from './util.js';
 
 const HOLD = { KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', ShiftLeft: 'sprint', ShiftRight: 'sprint', KeyC: 'crouch', KeyX: 'crouch', Space: 'jump' };
-const TAP = { Space: 'jump', KeyR: 'reload', KeyE: 'act', KeyF: 'heal', KeyG: 'charge', KeyQ: 'wall', KeyV: 'knife', KeyT: 'inspect', KeyM: 'map', Tab: 'map', Digit1: 's1', Digit2: 's2', Digit3: 's3', Digit4: 's0', KeyP: 'pause', Escape: 'pause' };
-const PAD = ['jump', null, 'padx', 'next', 'charge', 'wall', null, null, 'map', 'pause', null, 'knife', 'heal', 'inspect', 'prev', 'next'];
+const TAP = { Space: 'jump', KeyR: 'reload', KeyE: 'act', KeyF: 'heal', KeyG: 'charge', KeyQ: 'wall', KeyV: 'knife', KeyT: 'inspect', KeyM: 'map', Tab: 'map', KeyZ: 'point', Digit1: 's1', Digit2: 's2', Digit3: 's3', Digit4: 's0', KeyP: 'pause', Escape: 'pause' };
+const PAD = ['jump', null, 'padx', 'next', 'charge', 'wall', null, null, 'map', 'pause', null, 'knife', 'heal', 'inspect', 'padl', 'next'];
 
 export class Input {
   constructor(root, hud) {
@@ -19,7 +19,7 @@ export class Input {
     on(root, 'contextmenu', (e) => e.preventDefault());
     on(document, 'pointerlockchange', () => { const l = document.pointerLockElement === root; if (this.locked && !l && this.live) this.onpause(); this.locked = l; if (l) this.free = false; });
     on(document, 'pointerlockerror', () => { this.free = true; });
-    on(root, 'mousedown', (e) => { if (!this.live) return; e.preventDefault(); this.#mode('mouse'); this.m[e.button] = true; if (e.button === 0) this.press = true; if (!this.locked) this.lock(); });
+    on(root, 'mousedown', (e) => { if (!this.live) return; e.preventDefault(); this.#mode('mouse'); this.m[e.button] = true; if (e.button === 0) this.press = true; if (e.button === 1) this.taps.push('point'); if (!this.locked) this.lock(); });
     on(window, 'mouseup', (e) => { this.m[e.button] = false; });
     on(window, 'mousemove', (e) => {
       if (!this.live || this.kind === 'touch') return; if (this.locked || this.free) { const k = 0.0021; if (Math.abs(e.movementX) < 400 && Math.abs(e.movementY) < 400) { this.lx += e.movementX * k; this.ly += e.movementY * k; } }
