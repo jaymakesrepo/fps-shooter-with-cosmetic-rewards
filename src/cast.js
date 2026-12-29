@@ -272,6 +272,6 @@ export const CAST = { ...GUESTS,
   },
 };
 
-// Build somebody, with a rest wherever make() yields: a step is a few hundredths of a second at most. fine: 1 for close up, less for further away.
-export function* steps(id, fine = 1) { const c = CAST[id], K = new Fit(fine), W = place(K, c.P); for (const _ of c.make(W)) { K.rest(); yield; K.again(); } return { geometry: K.body(), P: c.P, R: W.R, chains: W.chains, close: W.close }; }
+// Build somebody, with a rest wherever make() yields: a step is a few hundredths of a second at most. fine: 1 for close up, less for further away. cut: a little less again, for somebody with a lot of fur.
+export function* steps(id, fine = 1) { const c = CAST[id], K = new Fit(fine * (c.cut || 1)), W = place(K, c.P); for (const _ of c.make(W)) { K.rest(); yield; K.again(); } return { geometry: K.body(), P: c.P, R: W.R, chains: W.chains, close: W.close }; }
 export function person(id, fine) { const s = steps(id, fine); for (;;) { const r = s.next(); if (r.done) return r.value; } }
