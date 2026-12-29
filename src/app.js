@@ -17,6 +17,7 @@ import { drawChart, Hud, nth } from './hud.js';
 import { Input } from './input.js';
 import { Kit } from './kit.js';
 import { makeTextures, material, sandMaterial, SUN, U } from './materials.js';
+import { look, sight, squares, still, tend } from './sight.js';
 import { seasonView } from './levels.js';
 import { $, buildMenus, make } from './menu.js';
 import { Nav } from './nav.js';
@@ -54,12 +55,13 @@ export async function start(show01, fail, opening) {
 
   // ---- build the bay ------------------------------------------------------------------
   const step = async (f, words) => { show01(f, words); await rest(); };
-  await step(0.32, 'Painting the seabed'); makeTextures(); const T = new Terrain();
+  await step(0.32, 'Painting the seabed'); makeTextures(); const T = new Terrain(); sight.low = T.h.reduce((a, b) => Math.min(a, b));
   await step(0.4, 'Sinking the ships'); const W = new World(T);
   await step(0.52); const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(72, 1.6, 0.035, 1600); scene.add(cam); const tx = T.textures(); U.uMap.value = tx.map; U.uHgt.value = tx.height;
-  for (const m of T.meshes(sandMaterial())) scene.add(m); for (const [, d] of W.K.parts) { if (!d.p.length) continue; const m = new THREE.Mesh(Kit.toGeometry(d), material('static')); m.castShadow = m.receiveShadow = true; scene.add(m); }
+  for (const m of T.meshes(sandMaterial())) scene.add(still(m));
+  { const all = [...W.K.parts].filter(([, d]) => d.p.length), wide = ([k]) => /^(mid|rocks)/.test(k); for (const g of [...all.filter((e) => !wide(e)).map(([, d]) => Kit.toGeometry(d)), ...squares(Kit.toGeometry(Kit.join(all.filter(wide).map(([, d]) => d))), 50)]) { const m = still(new THREE.Mesh(g, material('static'))); m.receiveShadow = true; scene.add(m); } }
   await step(0.58, 'Growing kelp'); kelp(scene, W.kelp); const plants = [...tufts(scene, W.tufts), ...growths(scene, W)], air = [motes(scene)]; flags(scene, W.flags); try { await Promise.race([document.fonts.load('800 80px "Big Shoulders Stencil"'), new Promise((q) => setTimeout(q, 1500))]); } catch { /* use the fallback face */ } lettering(scene, W.labels, '"Big Shoulders Stencil",Impact,sans-serif');
-  await step(0.62, 'Holding back the water'); const sea = new Sea(scene, r); sea.lamp(W.lamp); const sun = new SunLight(LIGHT.sun, LIGHT.power); sun.position.copy(SUN); sun.castShadow = true; sun.shadow.camera.far = 150; sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.05; sun.shadow.radius = 1.5; scene.add(sun);
+  await step(0.62, 'Holding back the water'); const sea = new Sea(scene, r); sea.lamp(W.lamp); const sun = new SunLight(LIGHT.sun, LIGHT.power); sun.position.copy(SUN); sun.castShadow = true; sun.shadow.camera.far = 150; sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.05; sun.shadow.radius = 1.5; scene.add(sun); sight.sun = sun;
   const post = new Post(r), view = new View(cam), divers = new Divers(scene), things = new Things(scene), fx = new FX(scene), hud = new Hud(cam), stage = new Stage(r, sea.env), sound = new Sound(), input = new Input(canvas, $('hud')); scene.add(view.trail);
   await step(0.68, 'Teaching the rivals the way round'); const nav = new Nav(T, W); let nb = 0; for (const _ of nav.build(-20, -10)) if (++nb % 30 === 0) await step(Math.min(0.76, 0.68 + nb * 0.0002));
   await step(0.77, 'Tuning the squeezebox'); for (let q = 0, t = performance.now(); q < 1;) { q = sound.prepare(); if (performance.now() - t > 45) { await step(0.77 + q * 0.1); t = performance.now(); } }
@@ -311,7 +313,7 @@ export async function start(show01, fail, opening) {
     if (over && you) { post.render(scene, cam, t); return; }        // paused: hold the picture
     const o = input.poll(dt); if (you && (mode === 'play' || mode === 'drop') && !over) { control(dt, o); if (over) return; }
     const slow = slowmo(); t += dt; world(dt * slow); if (mode === 'drop' && S.wake && you.bell.falling) fx.wake(S.wake, you.bell, dt); camera(dt); if (you && mode === 'play') hands(dt); else view.root.visible = false; view.trail.visible = view.trail.visible && mode === 'play';
-    const c = cam.position, wet = hyp(c.x - g.tide.x, c.z - g.tide.z) > g.tide.r && c.y < 34; sea.update(t, dt, g.tide, c); divers.update(dt * slow, t, g.actors, mode === 'play' ? you : null, cam); things.update(g, c, offer?.type === 'loot' ? offer.o : null); fx.update(dt * slow);
+    const c = cam.position, wet = hyp(c.x - g.tide.x, c.z - g.tide.z) > g.tide.r && c.y < 34; sea.update(t, dt, g.tide, c); look(cam); tend(); divers.update(dt * slow, t, g.actors, mode === 'play' ? you : null, true); things.update(g, c, offer?.type === 'loot' ? offer.o : null); fx.update(dt * slow);
     S.hurt = Math.max(0, S.hurt - dt * 2.2); f.hurt = S.hurt * S.hurt; f.low = damp(f.low, mode === 'play' && you.hp < 35 ? 1 - you.hp / 50 : 0, 5, dt); f.wet = damp(f.wet, wet ? 1 : 0, 8, dt); f.gold = damp(f.gold, mode === 'won' ? 0.12 : 0, 2, dt); if (wet !== S.wasWet && mode === 'play') { S.wasWet = wet; sound.play('water0', { gain: 0.9 }); jolt(0.2); }
     if (you) { hud.update(dt, { a: mode === 'out' ? watch : you, card: mode === 'out' && S.card === 'end', yaw: mode === 'out' ? S.wy || 0 : you.yaw, drop: mode === 'drop', alt: S.alt || 0, spread: spread(), foe: S.foe, scoped: S.scoped && mode === 'play', big: S.big && (mode === 'play' || mode === 'drop'), offer: mode === 'play' && !you.use ? offer : null }); hud.names(mode === 'drop'); }
     Object.assign(sound.l, { x: c.x, y: c.y, z: c.z, yaw: mode === 'out' ? S.wy || 0 : you ? you.yaw : 0 }); hear(dt, { wall: Math.max(0, g.tide.r - hyp(c.x - g.tide.x, c.z - g.tide.z)), inside: wet, fall: mode === 'drop', high: sat(c.y / 60), hush: mode === 'won' });
@@ -323,7 +325,7 @@ export async function start(show01, fail, opening) {
   // ---- ready ------------------------------------------------------------------------------------------------------------------
   await step(0.95, 'Opening the hatch'); pic.fit(); title(); document.body.dataset.at = 'load'; while (thumbs.tick() || view.sew(locker.d.skin)) await step(0.95); stage.freeThumbs(); camera(0); sea.update(0, 0.016, g.tide, cam.position); divers.update(0.016, 0, g.actors, null); things.update(g, cam.position, null); fx.update(0.016); divers.wear('reef', 0.06).show(true); r.setRenderTarget(post.main); try { await Promise.race([r.compileAsync(scene, cam), new Promise((q) => setTimeout(q, 6000))]); } catch { /* it will compile as it goes */ } r.setRenderTarget(null); divers.drop('reef');
   await step(1); await opening; $('intro').remove(); fadeTo = 0; fade = 1; document.body.classList.add('ready', 'first'); setTimeout(() => document.body.classList.remove('first'), 2600); show(); last = performance.now(); requestAnimationFrame(frame); pic.sorry(); account.find(window.claude);
-  if (location.hostname === 'localhost') window.app = { THREE, S, sea, divers, set, locker, account, pic, pace: pic.pace, post, scene, cam, view, sound, input, hud, fx, stage, nav, T, W, r, sun, title, dive, gifts, board, wins, check, resume, pause, fit: pic.fit, opts, note, KNIFE, get g() { return g; }, get you() { return you; }, get mode() { return mode; }, get t() { return t; }, SHOTS, step: (n, dt) => { for (let i = 0; i < n; i++) world(dt); }, draw: () => post.render(scene, cam, t) };
+  if (location.hostname === 'localhost') window.app = { THREE, S, sight, things, sea, divers, set, locker, account, pic, pace: pic.pace, post, scene, cam, view, sound, input, hud, fx, stage, nav, T, W, r, sun, title, dive, gifts, board, wins, check, resume, pause, fit: pic.fit, opts, note, KNIFE, get g() { return g; }, get you() { return you; }, get mode() { return mode; }, get t() { return t; }, SHOTS, step: (n, dt) => { for (let i = 0; i < n; i++) world(dt); }, draw: () => post.render(scene, cam, t) };
 }
 
 // Where the bell will come down: a ring on the ground and a thin column of light.

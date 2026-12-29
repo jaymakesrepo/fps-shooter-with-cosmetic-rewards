@@ -1,6 +1,7 @@
 // Kelp, sea grass, signal flags and painted lettering: everything soft or flat.
 import * as THREE from 'three';
 import { wet } from './materials.js';
+import { field } from './sight.js';
 import { ON_WEED } from './weather.js';
 
 const SWAY = (k) => `{ vec3 ip=instanceMatrix[3].xyz; float h=position.y*instanceMatrix[1].y; float w=sin(uTime*.9+ip.x*.21+h*.32)+.5*sin(uTime*1.7+ip.z*.33+h*.5); transformed.x+=w*${k}*position.y*position.y; transformed.z+=cos(uTime*.8+ip.z*.19+h*.3)*${k}*.8*position.y*position.y; }`;
@@ -24,8 +25,7 @@ export function kelp(scene, list) {
   const im = new THREE.InstancedMesh(g, m, list.length); im.castShadow = im.receiveShadow = true;
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), P = new THREE.Vector3(), S = new THREE.Vector3(), C = new THREE.Color();
   list.forEach((k, i) => { M.compose(P.set(k.x, k.y, k.z), Q.setFromAxisAngle(Y, k.yaw), S.set(k.s, k.h, k.s)); im.setMatrixAt(i, M); im.setColorAt(i, C.setRGB(0.8 + k.k * 0.5, 0.85 + k.k * 0.35, 0.7 + k.k * 0.5)); });
-  im.computeBoundingSphere(); im.boundingSphere.radius += 6; scene.add(im);
-  return im;
+  scene.add(im); return field(im, 2);
 }
 
 export function tufts(scene, list) {

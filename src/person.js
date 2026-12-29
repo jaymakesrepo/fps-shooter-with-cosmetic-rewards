@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { person, steps } from './cast.js';
 import { material } from './materials.js';
 import { BONE, LEAD } from './people.js';
+import { spare } from './sight.js';
 import { clamp } from './util.js';
 
 const V = () => new THREE.Vector3(), A = new THREE.Matrix4(), B = new THREE.Matrix4(), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Q2 = new THREE.Quaternion(), S = V(), T = V(), D = V(), E = V(), O = V(), ONE = new THREE.Vector3(1, 1, 1);
@@ -26,7 +27,7 @@ export class Person {
     this.chains = s.chains.map((c) => ({ ...c, pts: c.pts.map((p) => new THREE.Vector3(...p)), way: c.out && new THREE.Vector3(...c.out), f: V(), d: c.pts.map(V), p: c.pts.map(V), q: c.pts.map(V), len: c.pts.map((p, i) => (i ? Math.hypot(p[0] - c.pts[i - 1][0], p[1] - c.pts[i - 1][1], p[2] - c.pts[i - 1][2]) : 0)) }));
     // Cloth is strings side by side, each holding its neighbour's hand: [one, the next, how far apart they hang at each step down].
     this.cloth = this.chains.flatMap((c) => (c.next === undefined ? [] : [[c, this.chains[c.next], c.pts.map((p, i) => p.distanceTo(this.chains[c.next].pts[i]))]]));
-    const m = (this.mesh = new THREE.SkinnedMesh(s.geometry, material('person'))); m.bindMode = 'detached'; m.skeleton = { bones: [], boneTexture: tex[0], update() {}, dispose() { for (const x of tex) x.dispose(); } }; m.boundingSphere = new THREE.Sphere(V(), 1.7); m.castShadow = m.receiveShadow = true; m.visible = false; parent.add(m); this.parent = parent; this.used = false;
+    const m = (this.mesh = new THREE.SkinnedMesh(s.geometry, material('person'))); m.bindMode = 'detached'; m.skeleton = { bones: [], boneTexture: tex[0], update() {}, dispose() { for (const x of tex) x.dispose(); } }; m.boundingSphere = new THREE.Sphere(V(), 1.7); m.castShadow = m.receiveShadow = true; m.visible = false; parent.add(spare(m)); this.parent = parent; this.used = false;
   }
   free() { this.parent.remove(this.mesh); this.mesh.skeleton.dispose(); }
   set(bone, m) { this.w[bone].copy(m); }

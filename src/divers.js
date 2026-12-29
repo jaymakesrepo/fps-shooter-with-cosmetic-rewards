@@ -3,7 +3,8 @@ import * as THREE from 'three';
 import { personOf, SUIT, suitOf, SUITS, TIERS, YOU } from './data.js';
 import { coat, gunGeometry, keyOf, prop } from './guns.js';
 import { ball, cyl, Kit, lathe, LOOK, pill, rbox, ring, tube, xf } from './kit.js';
-import { material, SUN } from './materials.js';
+import { material } from './materials.js';
+import { crowd, GONE, Layout, round } from './sight.js';
 import { MOVES } from './moves.js';
 import { KIND, Octo } from './octo.js';
 import * as PEOPLE from './people.js';
@@ -56,7 +57,7 @@ const UA = 0.29, FA = 0.27, TH = 0.42, SH = 0.40, LEGS = [TH, SH], THEIRS = [PEO
 const AS = { hips: ['hips'], torso: ['chest'], helmet: ['head'], uarm: ['uarm0', 'uarm1'], farm: ['farm0', 'farm1'], glove: ['hand0', 'hand1'], thigh: ['thigh0', 'thigh1'], shin: ['shin0', 'shin1'], boot: ['foot0', 'foot1'] }; for (const k in AS) AS[k] = AS[k].map((b) => PEOPLE.BONE[b]);
 const FIST = [-0.012, -0.086, 0];   // the middle of a person's closed hand, from the wrist
 
-const FRUSTUM = new THREE.Frustum(), REACH = 1.9, SHADE = 14;   // how far somebody reaches from their middle, and how far off their shadow may fall
+const REACH = 1.9, BELL = 4.2;   // how far somebody reaches from their middle, and a bell from its foot
 const v = () => new THREE.Vector3(), a1 = v(), a2 = v(), a3 = v(), X = v(), Y = v(), Z = v(), M = new THREE.Matrix4(), M2 = new THREE.Matrix4(), MB = new THREE.Matrix4(), MC = new THREE.Matrix4(), MG = new THREE.Matrix4(), E = new THREE.Euler(), QQ = new THREE.Quaternion(), P = v(), ONE = new THREE.Vector3(1, 1, 1), BIG = new THREE.Vector3(1.18, 1.18, 1.18), joint = v();
 // Matrix with its -Y axis running from a to b and -Z leaning toward `front`.
 function seg(a, b, front, out) {
@@ -77,16 +78,16 @@ const shapes = {}, share = (g) => { const o = new THREE.BufferGeometry(); for (c
 // max: the most divers at once. fine: how closely people are cut, 1 for close up.
 export class Divers {
   constructor(scene, max = MAX, fine = 0.55) {
-    this.max = max; this.fine = fine; this.people = new Map(); this.who = null; this.scene = scene; this.mesh = {}; this.more = new Map(); this.guns = new Map(); this.st = new Map(); this.head = v();
+    this.max = max; this.fine = fine; this.all = []; this.lay = new Layout(); this.k = 0; this.people = new Map(); this.who = null; this.scene = scene; this.mesh = {}; this.more = new Map(); this.guns = new Map(); this.st = new Map(); this.head = v();
     const lin = (h) => [((h >> 16) & 255) / 255, ((h >> 8) & 255) / 255, (h & 255) / 255]; this.octo = new Map(); this.plain = SUITS.length + 1; const glove = (h) => lin(h).map((c) => c * c * 1.7); this.hands = { ...Object.fromEntries(Object.entries(KIND).map(([id, k]) => [id, glove(k.hand)])), ...Object.fromEntries(Object.entries(SUIT).map(([id, s]) => [id, glove(s[1])])) }; this.wears = [...Object.keys(KIND), ...Object.keys(SUIT)]; this.suits = [...SUITS, YOU, ...Object.values(KIND).map((k) => k.suit), ...Object.values(SUIT).map(([cloth, , flag]) => [flag, cloth])].map(([a, b]) => { const p = lin(a), q = lin(b); return [p.map((c) => c * c * 1.1), q.map((c) => c * c * 0.9)]; });
     for (const k in PARTS) { if (!shapes[k]) { const K = new Kit(); PARTS[k](K); shapes[k] = K.geometry(); } this.mesh[k] = this.#inst(share(shapes[k]), N_PER[k] * max); }
     this.bells = this.#inst(share(prop('bell')), max); this.cable = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.02, 0.02, 1, 6).translate(0, 0.5, 0), new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.6 }), max * 2); this.cable.frustumCulled = false; scene.add(this.cable);
   }
   #inst(g, n) {
     g.setAttribute('iTintA', new THREE.InstancedBufferAttribute(new Float32Array(n * 3).fill(1), 3)); g.setAttribute('iTintB', new THREE.InstancedBufferAttribute(new Float32Array(n * 3).fill(1), 3));
-    const m = new THREE.InstancedMesh(g, material('diver'), n); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.count = 0; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.scene.add(m); return m;
+    const m = crowd(new THREE.InstancedMesh(g, material('diver'), n)); m.castShadow = m.receiveShadow = true; m.count = 0; this.scene.add(m); this.all.push(m); return m;
   }
-  #put(m, mat, s, tint) { const i = m.count++; mat.toArray(m.instanceMatrix.array, i * 16); const c = this.suits[s], A = m.geometry.attributes.iTintA.array, B = m.geometry.attributes.iTintB.array, a = tint || c[0], b = c[1]; for (let k = 0; k < 3; k++) { A[i * 3 + k] = a[k]; B[i * 3 + k] = b[k]; } }
+  #put(m, mat, s, tint) { const c = this.suits[s]; this.lay.add(m, mat, this.k, tint || c[0], c[1]); }
   #gun(id, finish) { const k = keyOf(id, finish); if (!this.guns.has(k)) this.guns.set(k, this.#inst(share(gunGeometry(id, finish).geometry), this.max)); return this.guns.get(k); }
   // A part or a bell in one of the finishes. Hardly anyone has one, so each is made when first needed, for one diver.
   #fine(part, finish) { const k = `${part}*${finish}`; if (!this.more.has(k)) this.more.set(k, this.#inst(share(part === 'bell' ? prop(k) : dressed(part, finish)), 1)); return this.more.get(k); }
@@ -101,22 +102,18 @@ export class Divers {
 
   // Everybody's bones, sent before a picture is begun. Sent while it is being drawn, each would make an iPad put the picture away and take it out again.
   send(r) { for (const l of this.people.values()) for (const p of l) if (p.mesh.visible) r.initTexture(p.mesh.skeleton.boneTexture); }
-  // Is any of them in the picture, or any of their shadow?
-  #seen(d) { for (const { normal: n, constant: c } of FRUSTUM.planes) { const at = n.x * d.x + n.y * (d.y + 1) + n.z * d.z + c; if (Math.max(at, at - n.dot(SUN) * SHADE) < -REACH) return false; } return true; }
 
-  // list: actors to draw. skip: the one whose eyes we are looking through. cam: where from, to leave out whoever cannot be seen.
-  update(dt, t, list, skip, cam = null) {
-    if (cam) { cam.updateMatrixWorld(); FRUSTUM.setFromProjectionMatrix(M.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); }
-    for (const k in this.mesh) this.mesh[k].count = 0; for (const m of this.guns.values()) m.count = 0; for (const m of this.more.values()) m.count = 0; this.bells.count = 0; this.cable.count = 0; for (const o of this.octo.values()) o.used = false; for (const l of this.people.values()) l.n = 0;
+  // list: actors to draw. skip: the one whose eyes we are looking through. bay: they are out in the bay, so leave out whoever cannot be seen.
+  update(dt, t, list, skip, bay = false) {
+    this.cable.count = 0; for (const o of this.octo.values()) o.used = false; for (const l of this.people.values()) l.n = 0;
     for (const d of list) {
       const w = suitOf(d.skin), who = personOf(d.skin), s = d.skin && !who ? this.plain + this.wears.indexOf(w || d.skin) : d.suitId % this.plain;
-      if (d.bell) { const b = d.bell; M.compose(P.set(b.x, b.y, b.z), QQ.setFromEuler(E.set(b.tx || 0, b.yaw || 0, b.tz || 0)), ONE); this.#put(d.dome ? this.#fine('bell', d.dome) : this.bells, M, s); if (b.falling) this.#wire(P.set(b.x, b.y + 2.8, b.z), 0.05); }
-      if (d === skip || d.state === 'bell' || d.state === 'gone' || (cam && !this.#seen(d))) continue;
+      if (d.bell) { const b = d.bell; this.k = bay ? round(b.x, b.y, b.z, BELL) : 0; M.compose(P.set(b.x, b.y, b.z), QQ.setFromEuler(E.set(b.tx || 0, b.yaw || 0, b.tz || 0)), ONE); this.#put(d.dome ? this.#fine('bell', d.dome) : this.bells, M, s); if (b.falling) this.#wire(P.set(b.x, b.y + 2.8, b.z), 0.05); }
+      if (d === skip || d.state === 'bell' || d.state === 'gone') continue; this.k = bay ? round(d.x, d.y + 1, d.z, REACH) : 0; if (this.k === GONE) { if (d.state !== 'reel') continue; this.k = 1; }   // the line somebody is reeled in on goes a long way up
       this.who = who ? this.person(d.skin, this.people.get(d.skin)?.n || 0) : null; if (who) this.people.get(d.skin).n++; this.#pose(d, s, w, dt, t); if (who) this.who.finish(dt, d.cheer > 0 ? 0.4 : 0);
     }
     for (const l of this.people.values()) l.forEach((p, i) => { if (!(p.mesh.visible = i < l.n)) p.at = null; });
-    const flush = (m) => { m.instanceMatrix.needsUpdate = true; m.geometry.attributes.iTintA.needsUpdate = m.geometry.attributes.iTintB.needsUpdate = true; m.visible = m.count > 0; };
-    for (const k in this.mesh) flush(this.mesh[k]); for (const m of this.guns.values()) flush(m); for (const m of this.more.values()) flush(m); flush(this.bells); for (const o of this.octo.values()) if (o.on !== o.used) o.show(o.used); this.cable.instanceMatrix.needsUpdate = true; this.cable.visible = this.cable.count > 0;
+    this.lay.settle(this.all); for (const o of this.octo.values()) if (o.on !== o.used) o.show(o.used); this.cable.instanceMatrix.needsUpdate = true; this.cable.visible = this.cable.count > 0;
   }
   #wire(p, r = 0.02) { M2.makeScale(r / 0.02, 120, r / 0.02).setPosition(p); M2.toArray(this.cable.instanceMatrix.array, this.cable.count++ * 16); }
 

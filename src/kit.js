@@ -95,6 +95,8 @@ export class Kit {
     return this;
   }
 
+  // Several parts made into one.
+  static join(L) { const o = { p: [], n: [], c: [], m: [], u: [], i: [] }; for (const d of L) { const k = o.p.length / 3; for (const q of ['p', 'n', 'c', 'm', 'u']) for (const x of d[q]) o[q].push(x); for (const x of d.i) o.i.push(x + k); } return o; }
   static toGeometry(d) {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(d.p, 3));

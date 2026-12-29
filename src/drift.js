@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { ball, cyl, Kit, lathe, LOOK, ring, tube, xf } from './kit.js';
 import { material, SEA_GLSL, U } from './materials.js';
+import { field } from './sight.js';
 import { rng, TAU } from './util.js';
 import { NOW } from './weather.js';
 
@@ -55,9 +56,9 @@ const GROW = {
 };
 // They come up in twos and threes on open ground, clear of walls, pools, vents and anywhere something is put down.
 export function growths(scene, W) {
-  const r = rng(77), K = new Kit(); GROW[NOW.id](K, r); const g = K.geometry(), m = material('prop'), by = [[], [], [], []], at = [], { T } = W, near = (L, x, z, d) => L.some((c) => Math.hypot(c.x - x, c.z - z) < d), taken = [...W.chests, ...W.spots, ...W.vents];
+  const r = rng(77), K = new Kit(); GROW[NOW.id](K, r); const g = K.geometry(), m = material('prop'), all = [], at = [], { T } = W, near = (L, x, z, d) => L.some((c) => Math.hypot(c.x - x, c.z - z) < d), taken = [...W.chests, ...W.spots, ...W.vents];
   const open = (x, z) => T.sample(x, z, 1) > 222 && !T.isPool(x, z) && Math.abs(T.height(x + 0.7, z) - T.height(x - 0.7, z)) + Math.abs(T.height(x, z + 0.7) - T.height(x, z - 0.7)) < 0.75 && !near(taken, x, z, 2);
-  for (let i = 0; i < 1500 && at.length < 170; i++) { const a = r() * TAU, d = Math.sqrt(r()) * 146, cx = Math.cos(a) * d, cz = Math.sin(a) * d; if (!open(cx, cz) || near(at, cx, cz, 6)) continue; at.push({ x: cx, z: cz }); for (let j = 0, n = r.int(1, 3); j < n; j++) { const b = r() * TAU, q = j ? r.range(0.7, 1.5) : 0, x = cx + Math.cos(b) * q, z = cz + Math.sin(b) * q; if (j && !open(x, z)) continue; by[(x > 0 ? 1 : 0) + (z > 0 ? 2 : 0)].push({ x, z, y: T.height(x, z), yaw: r() * TAU, s: j ? r.range(0.45, 0.8) : r.range(0.8, 1.35) }); } }
+  for (let i = 0; i < 1500 && at.length < 170; i++) { const a = r() * TAU, d = Math.sqrt(r()) * 146, cx = Math.cos(a) * d, cz = Math.sin(a) * d; if (!open(cx, cz) || near(at, cx, cz, 6)) continue; at.push({ x: cx, z: cz }); for (let j = 0, n = r.int(1, 3); j < n; j++) { const b = r() * TAU, q = j ? r.range(0.7, 1.5) : 0, x = cx + Math.cos(b) * q, z = cz + Math.sin(b) * q; if (j && !open(x, z)) continue; all.push({ x, z, y: T.height(x, z), yaw: r() * TAU, s: j ? r.range(0.45, 0.8) : r.range(0.8, 1.35) }); } }
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), P = new THREE.Vector3(), S = new THREE.Vector3();
-  return by.filter((l) => l.length).map((l) => { const im = new THREE.InstancedMesh(g, m, l.length); im.castShadow = im.receiveShadow = true; l.forEach((k, i) => { M.compose(P.set(k.x, k.y, k.z), Q.setFromAxisAngle(Y, k.yaw), S.setScalar(k.s)); im.setMatrixAt(i, M); }); im.computeBoundingSphere(); scene.add(im); return im; });
+  const im = new THREE.InstancedMesh(g, m, all.length); im.castShadow = im.receiveShadow = true; all.forEach((k, i) => { M.compose(P.set(k.x, k.y, k.z), Q.setFromAxisAngle(Y, k.yaw), S.setScalar(k.s)); im.setMatrixAt(i, M); }); scene.add(im); return [field(im)];
 }
