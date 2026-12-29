@@ -42,7 +42,7 @@ export class Hud {
     // The bag, all ten places: guns and the knife in one group, the rest in another, which small screens put somewhere else.
     const hand = el('div', $('slots'), 'hand'), pack = el('div', $('slots'), 'pack'); this.slots = BAG.order.map((n, i) => { const e = el('button', i < 4 ? hand : pack); e.dataset.act = `s${n}`; e.tabIndex = -1; const c = el('canvas', e); c.width = 150; c.height = 100; return { e, n, x: c.getContext('2d'), b: el('b', e), k: el('kbd', e), num: (i + 1) % 10, key: '?' }; });
   }
-  resize(w, h) { this.w = w; this.h = h; for (const m of this.marks) m.w = 0; }
+  resize(w, h) { this.w = w; this.h = h; for (const m of this.marks) m.w = m.h = 0; }
   // Label things with the buttons you are actually holding.
   hold(kind) { this.pad = kind === 'pad'; this.act = this.pad ? 'X' : 'E'; for (const s of this.slots) s.key = '?'; }
   setup({ chart, thumbs }) { this.chart = chart; this.thumbs = thumbs; }
@@ -101,9 +101,11 @@ export class Hud {
     const { w, h } = this, p = this.v.set(x, y, z).project(this.cam); let u = p.x, v = p.y; const back = p.z > 1; if (back) { u = -u; v = -v; } if (!held) return back || Math.abs(u) > 1 || Math.abs(v) > 1 ? null : [(u * 0.5 + 0.5) * w, (0.5 - v * 0.5) * h];
     if (back) { const k = 2 / Math.max(Math.abs(u), Math.abs(v), 1e-3); u *= k; v *= k; } return this.#free((u * 0.5 + 0.5) * w, (0.5 - v * 0.5) * h);
   }
-  // The nearest place to that which is on the screen and not on top of a button, the chart, the list or an announcement.
+  // What is on the screen already: buttons, the chart, the list, an announcement.
+  #taken() { return (this.boxes ??= [...document.querySelectorAll('#life,#slots div,#crew,#corner,#goal span,#left,#top,#say.on,#toast.on,#use.on,#prompt.on,#pad .stick,#pad button')].filter((e) => !e.classList.contains('act') || e.classList.contains('on2')).map((e) => e.getBoundingClientRect()).filter((b) => b.width && b.height)); }
+  // The nearest place to that which is on the screen and not on top of any of it.
   #free(x, y) {
-    const { w, h } = this, R = 58, L = (this.boxes ??= [...document.querySelectorAll('#life,#slots div,#crew,#corner,#goal span,#left,#top,#say.on,#toast.on,#use.on,#prompt.on,#pad .stick,#pad button')].filter((e) => !e.classList.contains('act') || e.classList.contains('on2')).map((e) => e.getBoundingClientRect()).filter((b) => b.width && b.height));
+    const { w, h } = this, R = 58, L = this.#taken();
     x = clamp(x, R, w - R); y = clamp(y, h * 0.24, h * 0.76); const free = (x, y) => x >= R && x <= w - R && y >= h * 0.12 && y <= h * 0.86 && !L.some((b) => x + R > b.left && x - R < b.right && y > b.top && y - 40 < b.bottom); if (free(x, y)) return [x, y];
     let best = [x, y], bd = 1e9; const X = [x], Y = [y]; for (const b of L) { X.push(b.left - R - 3, b.right + R + 3); Y.push(b.top - 5, b.bottom + 43); } for (const p of X) for (const q of Y) { const d = hyp(p - x, q - y); if (d < bd && free(p, q)) { bd = d; best = [p, q]; } } return best;
   }
@@ -152,5 +154,8 @@ export class Hud {
     if (this.frame % 20 === 0 && !o.card) { let p = null; for (const q of PLACES) if (hyp(a.x - q.x, a.z - q.z) < q.r) p = q; if (p && p !== this.place && !(this.sayT > 0)) this.shout(p.name, '', 2.2); if (p) this.place = p; }
   }
   // Landmark names while dropping.
-  names(on) { const put = []; for (const m of this.marks) { if (!on) { css(m.e, 'opacity', '0'); continue; } const p = this.v.set(m.p.x, (m.p.y || 0) + 9, m.p.z).project(this.cam), x = (p.x * 0.5 + 0.5) * this.w, y = (0.5 - p.y * 0.5) * this.h, hw = (m.w ||= m.e.offsetWidth) / 2, ok = p.z < 1 && x > hw && x < this.w - hw && Math.abs(p.y) < 1 && !put.some((q) => Math.abs(q.x - x) < q.hw + hw + 6 && Math.abs(q.y - y) < 22); css(m.e, 'opacity', ok ? '1' : '0'); if (ok) { put.push({ x, y, hw }); m.e.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-50%)`; } } }
+  names(on) {
+    const put = []; if (on && this.frame % 12 === 0) this.boxes = null; const L = on ? this.#taken() : [];
+    for (const m of this.marks) { if (!on) { css(m.e, 'opacity', '0'); continue; } const p = this.v.set(m.p.x, (m.p.y || 0) + 9, m.p.z).project(this.cam), x = (p.x * 0.5 + 0.5) * this.w, y = (0.5 - p.y * 0.5) * this.h, hw = (m.w ||= m.e.offsetWidth) / 2, hh = (m.h ||= m.e.offsetHeight) / 2 + 3, ok = p.z < 1 && x > hw && x < this.w - hw && Math.abs(p.y) < 1 && !put.some((q) => Math.abs(q.x - x) < q.hw + hw + 6 && Math.abs(q.y - y) < 22) && !L.some((b) => x + hw + 6 > b.left && x - hw - 6 < b.right && y + hh > b.top && y - hh < b.bottom); css(m.e, 'opacity', ok ? '1' : '0'); if (ok) { put.push({ x, y, hw }); m.e.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-50%)`; } }
+  }
 }
