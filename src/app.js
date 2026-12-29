@@ -303,6 +303,8 @@ export async function start(show01, fail, opening) {
     if (you && (mode === 'play' || mode === 'drop' || mode === 'out')) check(); if (you && mode === 'play') { offer = g.offer(you); const y = eyeOf(you), c = Math.cos(you.pitch), h = you.slot ? g.trace(you.x, y, you.z, -Math.sin(you.yaw) * c, Math.sin(you.pitch), -Math.cos(you.yaw) * c, GUNS[you.slot.id].scope ? 200 : GUNS[you.slot.id].far * 1.1, you) : null; S.foe = h?.what === 'actor'; } else { offer = null; S.foe = false; }
     if (you?.slideT > 0 && mode === 'play' && Math.random() < dt * 40) fx.dust(you.x, you.y, you.z, you.surf, 0.6);
   }
+  // Everything that can be seen from here takes its place in the picture.
+  function place(dt) { S.wide = cam.aspect; look(cam); tend(); divers.update(dt, t, g.actors, mode === 'play' ? you : null, true); things.update(g, cam.position, offer?.type === 'loot' ? offer.o : null); }
   function frame(now) {
     requestAnimationFrame(frame); if (!pic.due(now)) return; const raw = (now - last) / 1000; last = now; if (raw <= 0) return; let dt = Math.min(raw, 0.05); pic.measure(raw);
     // Fades between places.
@@ -310,10 +312,10 @@ export async function start(show01, fail, opening) {
     const f = post.fx; f.fade = Math.max(easeInOut(fade), S.blink ? S.blink : 0); r.info.reset();
     if (!input.live) nudge(raw); if (mode !== 'drop' && mode !== 'play' && mode !== 'won' && !thumbs.tick()) view.sew(locker.d.skin); if (mode === 'prize' || mode === 'locker') { t += dt; gifts.update(t, dt); hear(dt, { wall: 60, inside: false, hush: true }); stage.render(post, t); return; }
     if (mode === 'title' && (S.tick += raw) > 15) { S.tick = 0; gifts.today(); season.strip(); }   // the challenge, and now and then the season, turns over at midnight
-    if (over && you) { post.render(scene, cam, t); return; }        // paused: hold the picture
+    if (over && you) { if (S.wide !== cam.aspect) { place(0); divers.send(r); } post.render(scene, cam, t); return; }   // paused: hold the picture, but turning the device shows more of it
     const o = input.poll(dt); if (you && (mode === 'play' || mode === 'drop') && !over) { control(dt, o); if (over) return; }
     const slow = slowmo(); t += dt; world(dt * slow); if (mode === 'drop' && S.wake && you.bell.falling) fx.wake(S.wake, you.bell, dt); camera(dt); if (you && mode === 'play') hands(dt); else view.root.visible = false; view.trail.visible = view.trail.visible && mode === 'play';
-    const c = cam.position, wet = hyp(c.x - g.tide.x, c.z - g.tide.z) > g.tide.r && c.y < 34; sea.update(t, dt, g.tide, c); look(cam); tend(); divers.update(dt * slow, t, g.actors, mode === 'play' ? you : null, true); things.update(g, c, offer?.type === 'loot' ? offer.o : null); fx.update(dt * slow);
+    const c = cam.position, wet = hyp(c.x - g.tide.x, c.z - g.tide.z) > g.tide.r && c.y < 34; sea.update(t, dt, g.tide, c); place(dt * slow); fx.update(dt * slow);
     S.hurt = Math.max(0, S.hurt - dt * 2.2); f.hurt = S.hurt * S.hurt; f.low = damp(f.low, mode === 'play' && you.hp < 35 ? 1 - you.hp / 50 : 0, 5, dt); f.wet = damp(f.wet, wet ? 1 : 0, 8, dt); f.gold = damp(f.gold, mode === 'won' ? 0.12 : 0, 2, dt); if (wet !== S.wasWet && mode === 'play') { S.wasWet = wet; sound.play('water0', { gain: 0.9 }); jolt(0.2); }
     if (you) { hud.update(dt, { a: mode === 'out' ? watch : you, card: mode === 'out' && S.card === 'end', yaw: mode === 'out' ? S.wy || 0 : you.yaw, drop: mode === 'drop', alt: S.alt || 0, spread: spread(), foe: S.foe, scoped: S.scoped && mode === 'play', big: S.big && (mode === 'play' || mode === 'drop'), offer: mode === 'play' && !you.use ? offer : null }); hud.names(mode === 'drop'); }
     Object.assign(sound.l, { x: c.x, y: c.y, z: c.z, yaw: mode === 'out' ? S.wy || 0 : you ? you.yaw : 0 }); hear(dt, { wall: Math.max(0, g.tide.r - hyp(c.x - g.tide.x, c.z - g.tide.z)), inside: wet, fall: mode === 'drop', high: sat(c.y / 60), hush: mode === 'won' });
