@@ -20,9 +20,11 @@ import { makeTextures, material, sandMaterial, SUN, U } from './materials.js';
 import { seasonView } from './levels.js';
 import { $, buildMenus, make } from './menu.js';
 import { Nav } from './nav.js';
+import { options } from './options.js';
+import { picture } from './picture.js';
 import { Post } from './post.js';
 import { faceOf, keyFor, rewards, tell } from './rewards.js';
-import { Locker, Settings } from './save.js';
+import { Locker, PARTS, Settings } from './save.js';
 import { Sea } from './sea.js';
 import { Stage } from './stage.js';
 import { Terrain } from './terrain.js';
@@ -32,7 +34,7 @@ import { View } from './view.js';
 import { LIGHT } from './weather.js';
 import { World } from './world.js';
 
-const V3 = THREE.Vector3, QUALITY = { low: { px: 1, msaa: 0, ao: false, bloom: false, shadow: 1024 }, medium: { px: 1.25, msaa: 2, ao: false, bloom: true, shadow: 1536 }, high: { px: 1.75, msaa: 4, ao: true, bloom: true, shadow: 2048 } };
+const V3 = THREE.Vector3;
 const rest = () => new Promise((r) => { let d = false; const go = () => { if (!d) { d = true; r(); } }; requestAnimationFrame(() => setTimeout(go)); setTimeout(go, 60); });
 const SHEETS = ['settings', 'controls', 'board', 'season', 'account'];   // cards that open over whatever you were doing
 
@@ -55,13 +57,19 @@ export async function start(show01, fail, opening) {
   await step(0.4, 'Sinking the ships'); const W = new World(T);
   await step(0.52); const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(72, 1.6, 0.035, 1600); scene.add(cam); const tx = T.textures(); U.uMap.value = tx.map; U.uHgt.value = tx.height;
   for (const m of T.meshes(sandMaterial())) scene.add(m); for (const [, d] of W.K.parts) { if (!d.p.length) continue; const m = new THREE.Mesh(Kit.toGeometry(d), material('static')); m.castShadow = m.receiveShadow = true; scene.add(m); }
-  await step(0.58, 'Growing kelp'); kelp(scene, W.kelp); tufts(scene, W.tufts); growths(scene, W); motes(scene); flags(scene, W.flags); try { await Promise.race([document.fonts.load('800 80px "Big Shoulders Stencil"'), new Promise((q) => setTimeout(q, 1500))]); } catch { /* use the fallback face */ } lettering(scene, W.labels, '"Big Shoulders Stencil",Impact,sans-serif');
+  await step(0.58, 'Growing kelp'); kelp(scene, W.kelp); const plants = [...tufts(scene, W.tufts), ...growths(scene, W)], air = [motes(scene)]; flags(scene, W.flags); try { await Promise.race([document.fonts.load('800 80px "Big Shoulders Stencil"'), new Promise((q) => setTimeout(q, 1500))]); } catch { /* use the fallback face */ } lettering(scene, W.labels, '"Big Shoulders Stencil",Impact,sans-serif');
   await step(0.62, 'Holding back the water'); const sea = new Sea(scene, r); sea.lamp(W.lamp); const sun = new SunLight(LIGHT.sun, LIGHT.power); sun.position.copy(SUN); sun.castShadow = true; sun.shadow.camera.far = 150; sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.05; sun.shadow.radius = 1.5; scene.add(sun);
   const post = new Post(r), view = new View(cam), divers = new Divers(scene), things = new Things(scene), fx = new FX(scene), hud = new Hud(cam), stage = new Stage(r, sea.env), sound = new Sound(), input = new Input(canvas, $('hud')); scene.add(view.trail);
   await step(0.68, 'Teaching the rivals the way round'); const nav = new Nav(T, W); let nb = 0; for (const _ of nav.build(-20, -10)) if (++nb % 30 === 0) await step(Math.min(0.76, 0.68 + nb * 0.0002));
   await step(0.77, 'Tuning the squeezebox'); for (let q = 0, t = performance.now(); q < 1;) { q = sound.prepare(); if (performance.now() - t > 45) { await step(0.77 + q * 0.1); t = performance.now(); } }
   await step(0.88, 'Polishing the brass'); const chart = drawChart(T, W), thumbs = new Gallery(stage); hud.setup({ chart, thumbs }); for (const id of [...GUN_IDS, 'shucker', ...ITEM_IDS]) { thumbs.get(id); if (thumbs.done.size % 3 === 0) await step(0.88 + thumbs.done.size * 0.002); }
   await step(0.92, 'Dressing the octopuses'); for (const [i, k] of SKINS.entries()) { thumbs.get(faceOf(k.id)); await step(0.92 + i * 0.004); }
+
+  // ---- the picture ----------------------------------------------------------------------
+  const note = (words) => { const e = $('note'); e.textContent = words; e.classList.add('on'); clearTimeout(S.noteT); S.noteT = setTimeout(() => e.classList.remove('on'), 9000); };
+  const pic = picture({ r, canvas, post, sun, cam, set, hud, air, plants, eager: () => mode === 'title', told: (words) => { note(words); opts.paint(); },
+    tell: () => { if (set.v.fps) $('fps').textContent = `${Math.round(pic.pace.fps)} FPS`; if (over === 'settings') opts.tell(); },
+    lost: (mine) => { mode = 'fail'; over = null; show(); sound.pause(true); fail(`This device stopped drawing, most likely because its memory is full. Close the game and open it again. Everything you have won is safe.${mine ? ' Graphics and Quality are back on Automatic.' : ''}`, 'The picture stopped'); } });
 
   // ---- state ------------------------------------------------------------------------------
   let g = null, you = null, mode = 'title', over = null, t = 0, last = performance.now(), fade = 1, fadeTo = 0, offer = null, watch = null;
@@ -79,10 +87,10 @@ export async function start(show01, fail, opening) {
 
   // What you have put on and can meet with in a dive: its pictures and its shapes, all made before the dive starts.
   function pack() { for (const [id, f] of Object.entries(locker.finish)) { thumbs.get(keyOf(id, f)); view.warm(id, f); } for (const k of locker.knives) thumbs.get(k); stage.freeThumbs(); }
-  function title() { mode = 'title'; over = null; watch = null; S.goal = null; g = new Game({ T, W, nav, skill: 'choppy', you: false, landed: true }); you = null; fx.clear(); S.shotT = 0; S.shot = (S.shot + 1) % SHOTS.length; sound.setMusic('menu'); front(); show(); }
+  function title() { pic.time(); mode = 'title'; over = null; watch = null; S.goal = null; g = new Game({ T, W, nav, skill: 'choppy', you: false, landed: true }); you = null; fx.clear(); S.shotT = 0; S.shot = (S.shot + 1) % SHOTS.length; sound.setMusic('menu'); front(); show(); }
   function dive() {
     quit(); board.first = false; speak(); input.clear(); swap(() => {
-      pack(); locker.begin(); g = new Game({ T, W, nav, skill: set.v.skill, you: true, finish: locker.finish, crews: set.v.mode === 'crew' }); you = g.you; Object.assign(you, { skin: locker.d.skin, dome: locker.bell, move: locker.move, moveT: 0 }); S.wake = locker.wake; if (you.skin && !suitOf(you.skin)) divers.wear(you.skin); view.dress(you.skin); fx.clear(); mode = 'drop'; over = null; watch = null; S.knife = locker.knife; hud.reset(g, S.knife); view.set(S.knife); Object.assign(S, { dropPitch: -0.95, land: null, kick: 0, rec: 0, shake: 0, hurt: 0, quick: null, big: false, wonT: 0, outT: 0, foe: false, wasWet: false, conf: 0, use: null, handT: 0, told: false, tip: false, star: null }); S.day = dayOf(); Object.assign(S, { goal: locker.did(S.day) ? null : goalOf(S.day), got: null, missed: false }); hud.goal(null); S.c = new V3(you.x + Math.sin(you.yaw) * 9, you.y + 9, you.z + Math.cos(you.yaw) * 9); sound.setMusic('calm'); show(); hud.shout('Pick your spot', { touch: 'Steer with your left thumb, push far to fall faster', pad: 'Steer with the left stick, press it in to fall faster' }[input.kind] || 'Steer with W A S D, hold Shift to fall faster', 4.5);
+      pic.time(); pack(); locker.begin(); g = new Game({ T, W, nav, skill: set.v.skill, you: true, finish: locker.finish, crews: set.v.mode === 'crew' }); you = g.you; Object.assign(you, { skin: locker.d.skin, dome: locker.bell, move: locker.move, moveT: 0 }); S.wake = locker.wake; if (you.skin && !suitOf(you.skin)) divers.wear(you.skin); view.dress(you.skin); fx.clear(); mode = 'drop'; over = null; watch = null; S.knife = locker.knife; hud.reset(g, S.knife); view.set(S.knife); Object.assign(S, { dropPitch: -0.95, land: null, kick: 0, rec: 0, shake: 0, hurt: 0, quick: null, big: false, wonT: 0, outT: 0, foe: false, wasWet: false, conf: 0, use: null, handT: 0, told: false, tip: false, star: null }); S.day = dayOf(); Object.assign(S, { goal: locker.did(S.day) ? null : goalOf(S.day), got: null, missed: false }); hud.goal(null); S.c = new V3(you.x + Math.sin(you.yaw) * 9, you.y + 9, you.z + Math.cos(you.yaw) * 9); sound.setMusic('calm'); show(); hud.shout('Pick your spot', { touch: 'Steer with your left thumb, push far to fall faster', pad: 'Steer with the left stick, press it in to fall faster' }[input.kind] || 'Steer with W A S D, hold Shift to fall faster', 4.5);
     }); input.lock();
   }
   function pause() { if (over || (mode !== 'play' && mode !== 'drop')) return; over = 'pause'; score(); sound.pause(true); show(); }
@@ -94,11 +102,14 @@ export async function start(show01, fail, opening) {
   // ---- menus --------------------------------------------------------------------------------
   const press = (id, f) => $(id).addEventListener('click', (e) => { click(); f(e); });
   press('dive', dive); press('again', dive); press('z-again', dive); press('z-more', () => swap(gifts.reveal)); press('e-gift', () => swap(gifts.reveal)); press('resume', resume); press('leave', () => { sound.pause(false); over = null; swap(title); show(); }); press('e-title', () => { quit(); swap(title); }); press('watch', () => card('watching')); press('w-done', () => card('end')); press('w-next', () => { const L = waiting() ? pals() : g.actors.filter((a) => a.alive && a.state === 'live'); if (L.length) { watch = L[(L.indexOf(watch) + 1) % L.length]; S.cut = true; } });
-  press('to-board', () => { wins.draw(); board.sync(); board.call(); open('board'); }); press('strip', () => { season.card(); open('season'); }); press('to-settings', () => open('settings')); press('p-settings', () => open('settings')); press('to-controls', () => open('controls')); press('p-controls', () => open('controls')); for (const b of document.querySelectorAll('.card .back')) b.addEventListener('click', () => { click(); back(); });
+  press('to-board', () => { board.look(); wins.draw(); open('board'); }); press('strip', () => { season.card(); open('season'); }); press('to-settings', () => choose()); press('p-settings', () => choose()); press('to-controls', () => open('controls')); press('p-controls', () => open('controls')); for (const b of document.querySelectorAll('.card .back')) b.addEventListener('click', () => { click(); back(); });
   press('to-locker', () => swap(() => gifts.rack())); press('z-locker', () => swap(() => gifts.rack(gifts.R.at))); press('l-back', () => swap(title));
   window.addEventListener('keydown', (e) => { if (e.code !== 'Escape' || e.repeat) return; if (SHEETS.includes(over)) back(); else if (over === 'pause') resume(); else if (mode === 'locker') swap(title); else if (mode === 'out' && S.card === 'watching') card('end'); });
   input.onpause = pause; input.onkind = (k) => { document.body.classList.toggle('touch', k === 'touch'); document.body.classList.toggle('pad', k === 'pad'); hud.hold(k); }; if (set.touch) { input.kind = 'touch'; document.body.classList.add('touch'); }
-  function changed(k) { if (k === 'vol' || k === 'music') { speak(); sound.volume(set.v.vol, set.v.music); if (k === 'vol') sound.play('hit', { gain: 0.5 }); } if (k === 'quality') { pace.level = set.v.quality === 'auto' ? (set.touch ? 'low' : 'medium') : set.v.quality; pace.fix = set.v.quality !== 'auto'; pace.scale = 1; fit(); } }
+  const count = () => { $('fps').hidden = !set.v.fps; $('fps').textContent = pic.pace.fps ? `${Math.round(pic.pace.fps)} FPS` : ''; }; count();
+  function changed(k) { if (k === 'vol' || k === 'music') { speak(); sound.volume(set.v.vol, set.v.music); if (k === 'vol') sound.play('hit', { gain: 0.5 }); } if (k === 'quality' || k === 'lines' || PARTS.includes(k)) pic.change(); if (k === 'limit') pic.limit(); if (k === 'bright') pic.bright(); if (k === 'fps') count(); if (k === 'data') board.data(set.v.data !== 'low'); }
+
+  const opts = options({ set, changed, locker, pic: () => pic }), choose = () => { opts.show(); open('settings'); };
 
   // A gamepad works the menus too: nudge to move about, A to press, B to go back.
   function nudge(dt) {
@@ -109,13 +120,13 @@ export async function start(show01, fail, opening) {
   }
 
   // ---- winning, prizes, today's challenge and the board --------------------------------------
-  const board = new Board(locker), account = new Account({ locker, board }), wins = boardView({ board, locker, account, thumbs, keyFor, faceOf }), enter = (m) => { mode = m; over = null; if (g?.you && g.over) you = null; show(); };
+  const board = new Board(locker); board.data(set.v.data !== 'low'); const account = new Account({ locker, board }), wins = boardView({ board, locker, account, thumbs, keyFor, faceOf }), enter = (m) => { mode = m; over = null; if (g?.you && g.over) you = null; show(); };
   // One line for the score card: where you stand among the others, or, the first time, that they can see you now.
-  const standing = () => { const m = board.mine; return board.first ? 'You are on the wins board now. Everyone who can open this game sees your name, wins, prizes and skin there.' : m && board.rows.length > 1 ? `Wins board: ${nth(m.place)} of ${board.rows.length}.` : ''; };
+  const standing = () => { const m = board.mine; return board.first ? 'You are on the wins board now. Everyone who can open this game sees your name, wins, prizes' + (locker.d.rg ? ', skin and region there.' : ' and skin there.') : m && board.live && board.rows.length > 1 ? `Wins board: ${nth(m.place)} of ${board.rows.length}.` : ''; };
   const keep = () => (account.state === 'off' && !account.left ? 'Kept in this browser. Sign in with Claude on the first screen to have it on every device.' : ''), gifts = rewards({ locker, stage, sound, thumbs, enter, swap, click, standing: () => standing() || keep() });
   // The season: on the title, on its own card, and on the score card. Tapping a prize on the card shows it in the locker.
   const season = seasonView({ locker, thumbs, keyFor, pick: (p) => { click(); over = S.under = null; swap(() => gifts.rack(p)); } }), front = () => { gifts.side(); season.strip(); document.body.classList.toggle('dived', locker.d.dives > 0); };
-  locker.onchange = () => { if (mode === 'locker') gifts.text(); if (mode === 'title') front(); if (over === 'season') season.card(); }; locker.onsaved = () => board.sync(); board.onchange = () => { if (over === 'board') wins.draw(); if (mode === 'out') score(); gifts.again(); };
+  locker.onchange = () => { if (mode === 'locker') gifts.text(); if (mode === 'title') front(); if (over === 'season') season.card(); if (over === 'settings') opts.paint(); }; locker.onsaved = () => board.sync(); board.onchange = () => { if (over === 'board') wins.draw(); if (mode === 'out') score(); gifts.again(); };
   const self = accountView({ account, locker, click }), mine = () => { self.card(); locker.retry(); open('account'); }; account.onchange = () => { self.button(); if (over === 'account') self.card(); if (over === 'board') wins.draw(); }; self.button(); for (const b of [...document.querySelectorAll('.sign'), $('b-in')]) b.addEventListener('click', () => { click(); mine(); });
   // The bonus is yours the moment you have earned it, whatever happens to you afterwards.
   function check() {
@@ -277,18 +288,6 @@ export async function start(show01, fail, opening) {
     if (!watch || (!watch.alive && watch.reelT > 1.4)) { const n = (watch ? watch.lastBy : S.by) || null; watch = waiting() ? pals().find(up) || pals()[0] || watch : n?.alive && !n.you ? n : g.actors.filter((a) => a.alive && a.state === 'live')[0] || watch; S.wy = watch?.yaw || 0; snap = true; } if (S.cut) { S.cut = false; S.wy = watch.yaw; snap = true; } const w = watch; if (!w) return; if (S.who !== w) { S.who = w; $('w-who').textContent = w.name; } S.wy = g.over ? S.wy + dt * 0.3 : dampAng(S.wy, w.yaw, 2.2, dt); B3.set(w.x, w.y + 1.6, w.z); A3.set(w.x + Math.sin(S.wy) * 4.6 + Math.cos(S.wy) * 0.9, w.y + 2.7, w.z + Math.cos(S.wy) * 4.6 - Math.sin(S.wy) * 0.9); clear(B3.clone(), A3); S.wp = snap || !S.wp ? A3.clone() : S.wp.lerp(A3, 1 - Math.exp(-7 * dt)); S.wa = snap || !S.wa ? B3.clone() : S.wa.lerp(B3, 1 - Math.exp(-10 * dt)); cam.position.copy(S.wp); B3.copy(S.wa); B3.x -= Math.sin(S.wy) * 6; B3.z -= Math.cos(S.wy) * 6; cam.quaternion.copy(lookAt(S.wp, B3));
   }
 
-  // ---- size and speed ------------------------------------------------------------------------------------------------
-  const pace = { level: set.v.quality === 'auto' ? (set.touch ? 'low' : 'medium') : set.v.quality, fix: set.v.quality !== 'auto', scale: 1, cap: 1, list: [], hold: 0, tried: false, off: false };
-  function fit() {
-    const q = QUALITY[pace.level], w = Math.max(2, innerWidth), h = Math.max(2, innerHeight), px = Math.min(devicePixelRatio || 1, q.px), k = Math.min(1, 2560 / (w * px)), W2 = Math.round(w * px * k), H2 = Math.round(h * px * k); if (canvas.width !== W2 || canvas.height !== H2) r.setSize(W2, H2, false); post.size(W2 * pace.scale, H2 * pace.scale, q.msaa); post.ao = q.ao; post.bloom = q.bloom; if (sun.shadow.mapSize.x !== q.shadow) { sun.shadow.mapSize.set(q.shadow, q.shadow); sun.shadow.map?.dispose(); sun.shadow.map = null; } cam.aspect = w / h; cam.updateProjectionMatrix(); hud.resize(w, h);
-  }
-  window.addEventListener('resize', fit);
-  function measure(raw) { // keep it smooth: sharpness gives way first, then detail
-    if (pace.off || raw > 0.25 || document.hidden) return; pace.hold -= raw; pace.list.push(raw); if (pace.list.length < 40) return; const m = pace.list.sort((a, b) => a - b)[20] * 1000; pace.list.length = 0; if (pace.hold > 0) return; const L = ['low', 'medium', 'high'], i = L.indexOf(pace.level);
-    if (m > 21.5) { if (pace.scale > 0.62) { pace.cap = Math.max(0.6, pace.scale - 0.05); pace.scale = Math.max(0.6, pace.scale * clamp(Math.sqrt(17 / m), 0.72, 0.92)); pace.hold = 0.8; pace.up = 14; fit(); } else if (!pace.fix && i > 0) { pace.level = L[i - 1]; pace.tried = true; pace.scale = 0.8; pace.cap = 1; pace.hold = 1.5; fit(); } }
-    else if (m < 17.8) { pace.up = (pace.up || 0) - 0.7; if (pace.scale < pace.cap - 0.01 && pace.up <= 0) { pace.scale = Math.min(pace.cap, pace.scale + 0.08); pace.hold = 0.8; fit(); } else if (!pace.fix && !pace.tried && pace.scale > 0.98 && i < 2 && mode === 'title') { pace.level = L[i + 1]; pace.tried = i + 1 === 2; pace.hold = 1.5; fit(); } }
-  }
-
   // ---- every frame ---------------------------------------------------------------------------------------------------------
   const base = { ads: 0, speed: 0, ground: true, sprint: false, crouch: false, slide: false, vy: 0, dx: 0, dy: 0, reload: 0, equip: 1, use: null, throwT: 0, throwId: 'charge', empty: false, hide: false, scoped: false };
   function hands(dt) {
@@ -300,7 +299,7 @@ export async function start(show01, fail, opening) {
     if (you?.slideT > 0 && mode === 'play' && Math.random() < dt * 40) fx.dust(you.x, you.y, you.z, you.surf, 0.6);
   }
   function frame(now) {
-    requestAnimationFrame(frame); const raw = (now - last) / 1000; last = now; if (raw <= 0) return; let dt = Math.min(raw, 0.05); if (raw < 1) measure(raw);
+    requestAnimationFrame(frame); if (!pic.due(now)) return; const raw = (now - last) / 1000; last = now; if (raw <= 0) return; let dt = Math.min(raw, 0.05); pic.measure(raw);
     // Fades between places.
     fade = clamp(fade + Math.sign(fadeTo - fade) * dt * 4.2, Math.min(fade, fadeTo), Math.max(fade, fadeTo)); if (S.next && fade >= 1) { const f = S.next; S.next = null; f(); fadeTo = 0; if (S.next) fadeTo = 1; } if (S.blink) { S.blink = Math.max(0, S.blink - dt * 1.6); }
     const f = post.fx; f.fade = Math.max(easeInOut(fade), S.blink ? S.blink : 0); r.info.reset();
@@ -319,9 +318,9 @@ export async function start(show01, fail, opening) {
   function spread() { const px = innerHeight / 2 / Math.tan((cam.fov * Math.PI) / 360); return you?.slot ? 3 + Math.tan((g.spread(you) * Math.PI) / 180) * px : 6; }
 
   // ---- ready ------------------------------------------------------------------------------------------------------------------
-  await step(0.95, 'Opening the hatch'); fit(); title(); document.body.dataset.at = 'load'; while (thumbs.tick()) await step(0.95); stage.freeThumbs(); camera(0); sea.update(0, 0.016, g.tide, cam.position); divers.update(0.016, 0, g.actors, null); things.update(g, cam.position, null); fx.update(0.016); divers.wear('reef', 0.06).show(true); try { await Promise.race([r.compileAsync(scene, cam), new Promise((q) => setTimeout(q, 6000))]); } catch { /* it will compile as it goes */ } divers.drop('reef');
-  await step(1); await opening; $('intro').remove(); fadeTo = 0; fade = 1; document.body.classList.add('ready', 'first'); setTimeout(() => document.body.classList.remove('first'), 2600); show(); last = performance.now(); requestAnimationFrame(frame); account.find(window.claude);
-  if (location.hostname === 'localhost') window.app = { THREE, S, sea, set, locker, account, pace, post, scene, cam, view, sound, input, hud, fx, stage, nav, T, W, r, sun, title, dive, gifts, board, wins, check, resume, pause, fit, KNIFE, get g() { return g; }, get you() { return you; }, get mode() { return mode; }, get t() { return t; }, SHOTS, step: (n, dt) => { for (let i = 0; i < n; i++) world(dt); }, draw: () => post.render(scene, cam, t) };
+  await step(0.95, 'Opening the hatch'); pic.fit(); title(); document.body.dataset.at = 'load'; while (thumbs.tick()) await step(0.95); stage.freeThumbs(); camera(0); sea.update(0, 0.016, g.tide, cam.position); divers.update(0.016, 0, g.actors, null); things.update(g, cam.position, null); fx.update(0.016); divers.wear('reef', 0.06).show(true); try { await Promise.race([r.compileAsync(scene, cam), new Promise((q) => setTimeout(q, 6000))]); } catch { /* it will compile as it goes */ } divers.drop('reef');
+  await step(1); await opening; $('intro').remove(); fadeTo = 0; fade = 1; document.body.classList.add('ready', 'first'); setTimeout(() => document.body.classList.remove('first'), 2600); show(); last = performance.now(); requestAnimationFrame(frame); pic.sorry(); account.find(window.claude);
+  if (location.hostname === 'localhost') window.app = { THREE, S, sea, set, locker, account, pic, pace: pic.pace, post, scene, cam, view, sound, input, hud, fx, stage, nav, T, W, r, sun, title, dive, gifts, board, wins, check, resume, pause, fit: pic.fit, opts, note, KNIFE, get g() { return g; }, get you() { return you; }, get mode() { return mode; }, get t() { return t; }, SHOTS, step: (n, dt) => { for (let i = 0; i < n; i++) world(dt); }, draw: () => post.render(scene, cam, t) };
 }
 
 // Where the bell will come down: a ring on the ground and a thin column of light.

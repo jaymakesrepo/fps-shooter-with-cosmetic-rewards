@@ -1,4 +1,4 @@
-// Settings, the list of controls, and the small bits of page furniture around the game.
+// The choices on the title, the list of controls, and the small bits of page furniture around the game.
 import { CREW, SKILL } from './data.js';
 import { drawFlag } from './growth.js';
 
@@ -24,10 +24,6 @@ export function buildMenus(set, changed) {
   const v = set.v, put = (k, x) => { set.set(k, x); changed(k, x); };
   const lead = () => { document.querySelector('.lead').textContent = LEAD[v.mode]; }; lead(); seg($('mode'), 'mode', [['solo', 'Solo'], ['crew', `Crew of ${CREW.size}`]], v.mode, (x) => { put('mode', x); lead(); });
   seg($('skill'), 'skill', Object.entries(SKILL).map(([k, s]) => [k, s.name]), v.skill, (x) => put('skill', x));
-  const O = $('opts'), range = (k, label, a, b, step, show) => { const l = make('label', O, { className: 'opt' }); make('span', l, { textContent: label }); const o = make('output', l, { textContent: show(v[k]) }), i = make('input', l, { type: 'range', id: `o-${k}`, min: a, max: b, step, value: v[k] }); i.addEventListener('input', () => { put(k, +i.value); o.textContent = show(+i.value); }); }, tick = (k, label) => { const l = make('label', O, { className: 'opt tick' }); make('span', l, { textContent: label }); const i = make('input', l, { type: 'checkbox', id: `o-${k}`, checked: v[k] }); i.addEventListener('change', () => put(k, i.checked)); };
-  const pc = (x) => `${Math.round(x * 100)}%`; range('sens', 'Look speed', 0.2, 3, 0.05, (x) => x.toFixed(2)); range('fov', 'Field of view', 80, 120, 1, (x) => `${x}°`); range('vol', 'Sound', 0, 1, 0.05, pc); range('music', 'Music', 0, 1, 0.05, pc);
-  const q = make('fieldset', O, { className: 'opt wide' }), qs = make('div', q, { className: 'seg' }); make('legend', qs, { textContent: 'Picture' }); seg(qs, 'quality', [['auto', 'Automatic'], ['low', 'Fast'], ['medium', 'Balanced'], ['high', 'Best']], v.quality, (x) => put('quality', x));
-  tick('invert', 'Invert up and down'); tick('sprint', 'Always sprint'); tick('sway', 'Camera sway and shake'); tick('autofire', 'Fire by itself on touch');
   const pick = (name) => { for (const b of $('how').children) b.setAttribute('aria-pressed', b.textContent === name); $('keys').replaceChildren(...KEYS[name].map(([what, ...ks]) => { const d = document.createElement('div'); make('dt', d, { textContent: what }); const dd = make('dd', d); for (const k of ks.flatMap((s) => (/^[A-Z]( [A-Z])+$/.test(s) ? s.split(' ') : [s]))) make('kbd', dd, { textContent: k }); return d; })); };
   for (const n of Object.keys(KEYS)) make('button', $('how'), { textContent: n, type: 'button', onclick: () => pick(n) }); pick(set.touch ? 'Touch' : 'Keyboard');
   // The name again, spelled out in signal flags.

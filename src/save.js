@@ -2,7 +2,7 @@
 // Everything is written to this browser first. While you are signed in it also goes to a private
 // record on your own Claude account, and the two are merged, so a prize is never lost by either side.
 import { isDay } from './daily.js';
-import { ALL, BONUS, GUN_IDS, PRIZE, SKINS, WON } from './data.js';
+import { ALL, BONUS, GUN_IDS, PRIZE, regionOf, SKINS, WON } from './data.js';
 import { earned, levelOf, pearlsAt, POINTS, seasonAt, stretch, themeOf } from './season.js';
 
 const LOCKER = 'slackwater.locker', OWNER = 'slackwater.owner', SETTINGS = 'slackwater.settings';
@@ -25,7 +25,7 @@ const clean = (d) => {
     days: Array.isArray(d?.days) ? [...new Set(d.days.filter(isDay))].sort().slice(-DAYS) : [], pearls: num(d?.pearls),
     fresh: Array.isArray(d?.fresh) ? [...new Set(d.fresh)].filter((p) => p === 'pearl' || (ALL.includes(p) && !WON.includes(p) && owned.includes(p))).slice(0, 12) : [],
     sn, sp, sw: sn ? Math.min(wins, num(d?.sw)) : 0,      // the season you last dived in, your points in it and your wins in it
-    hide: d?.hide === true, at: num(d?.at),
+    hide: d?.hide === true, rg: regionOf(d?.rg), at: num(d?.at),
   };
 };
 // Union of prizes and finished days, best of records; the newer copy decides what is worn and what is still to be opened.
@@ -117,8 +117,11 @@ export class Locker {
 }
 
 const touch = () => { try { return matchMedia('(hover: none) and (pointer: coarse)').matches; } catch { return false; } };
-export const DEFAULTS = { sens: 1, fov: 104, vol: 0.8, music: 0.5, invert: false, quality: 'auto', mode: 'solo', skill: 'choppy', autofire: true, sway: true, sprint: false };
+// The picture: quality is the choice under Graphics, and own means your own mix of PARTS instead. lines: 0 is Automatic. limit: 0 is Unlimited.
+export const LINES = [0, 720, 1080, 1440, 2160], LIMITS = [30, 60, 90, 120, 144, 240, 0], PARTS = ['shadows', 'edges', 'glow', 'corners', 'air', 'plants'];
+export const DEFAULTS = { sens: 1, fov: 104, vol: 0.8, music: 0.5, invert: false, quality: 'auto', own: false, lines: 0, limit: 0, fps: false, bright: 1, shadows: 1, edges: 0, glow: false, corners: false, air: true, plants: true, data: 'normal', mode: 'solo', skill: 'choppy', autofire: true, sway: true, sprint: false };
+const ONE_OF = { quality: ['auto', 'low', 'medium', 'high'], lines: LINES, limit: LIMITS, shadows: [0, 1, 2, 3], edges: [0, 2, 4], data: ['normal', 'low'], mode: ['solo', 'crew'] };
 export class Settings {
-  constructor() { this.touch = touch(); const s = read(SETTINGS) || {}; this.v = { ...DEFAULTS }; for (const k in DEFAULTS) if (typeof s[k] === typeof DEFAULTS[k]) this.v[k] = s[k]; let still = false; try { still = matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { /* no preference known */ } if (still && !('sway' in s)) this.v.sway = false; if (this.v.mode !== 'crew') this.v.mode = 'solo'; }
+  constructor() { this.touch = touch(); const s = read(SETTINGS) || {}; this.v = { ...DEFAULTS }; for (const k in DEFAULTS) if (typeof s[k] === typeof DEFAULTS[k]) this.v[k] = s[k]; let still = false; try { still = matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { /* no preference known */ } if (still && !('sway' in s)) this.v.sway = false; for (const k in ONE_OF) if (!ONE_OF[k].includes(this.v[k])) this.v[k] = DEFAULTS[k]; this.v.bright = Math.min(1.6, Math.max(0.6, this.v.bright)); }
   set(k, v) { this.v[k] = v; write(SETTINGS, this.v); }
 }

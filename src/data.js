@@ -106,6 +106,8 @@ export const SKILL = {
   choppy: { name: 'Choppy', err: 1.5, react: 0.85, toYou: 0.55, onYou: 2, burst: 1, sight: 0.95, open: 0.5, first: 1, mercy: 1.15 },
   gale: { name: 'Gale', err: 1.1, react: 0.6, toYou: 0.7, onYou: 3, burst: 1.2, sight: 1.1, open: 0.85, first: 2, mercy: 0.95 },
 };
+// Where you play, if you want it on the wins board. Dives have no server, so this changes nothing in them.
+export const REGIONS = { nae: 'NA East', naw: 'NA West', sa: 'South America', eu: 'Europe', me: 'Middle East', af: 'Africa', as: 'Asia', oc: 'Oceania' }, regionOf = (x) => (typeof x === 'string' && Object.hasOwn(REGIONS, x) ? x : '');
 // How your own crewmates fight, whatever the rivals are set to. mercy, here and above: how bold a diver must be to finish off somebody who is down.
 export const MATE = { err: 1.5, react: 0.85, burst: 1, sight: 1, onYou: 9, first: 9, mercy: 1 };
 export const RINGS = { seconds: [0, 60, 120, 180, 230, 270, 300], alive: [20, 16, 12, 7, 4, 2, 1], crews: [20, 19, 17, 13, 9, 5.5, 2.5] };

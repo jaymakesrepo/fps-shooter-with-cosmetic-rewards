@@ -28,6 +28,12 @@ When the game runs as an artifact on claude.ai, the title has a "Sign in with Cl
 
 The game never asks for a password and never sees your email. Until you sign in, and anywhere outside Claude, your progress stays in your browser and the board shows only your own line.
 
+## Settings
+
+**Graphics** can look after itself, or you pick Fast, Balanced, Best or your own mix of shadows, smooth edges, glow and more. Quality sets how fine the picture is, from 720p to 2160p. The FPS limit goes from 30 to Unlimited, which means as many as your screen can show, and the FPS can be on screen while you play. If a choice is too much for the device, it goes back to Automatic by itself.
+
+**Online** has a region to show next to your name on the wins board, and a low data setting that fetches the board only when you open it. Dives run on your own device against bots, so there is no server to pick, no lag, and no video stream with a bitrate.
+
 ## Controls
 
 | Key | Does |
@@ -56,6 +62,7 @@ Touch screens and gamepads work too.
 | `src/daily.js`, `src/board.js`, `src/rewards.js`, `src/save.js` | Daily challenge, wins board, prize screens and saved progress |
 | `src/season.js`, `src/levels.js`, `src/weather.js`, `src/drift.js` | Seasons: their prizes and levels, and how the bay looks in each |
 | `src/account.js` | Signing in with Claude |
+| `src/options.js`, `src/picture.js`, `src/post.js` | The settings, how much is drawn and how often, and the finishing touches on the picture |
 | `src/terrain.js`, `src/world.js`, `src/sea.js`, `src/growth.js` | The seabed, wrecks, water and plants |
 | `src/guns.js`, `src/divers.js`, `src/octo.js`, `src/view.js` | Weapons, divers, octopus skins and your own hands |
 | `src/audio.js` | All sound and music, made in code |
@@ -87,4 +94,4 @@ and run any of them in another, for example a whole win and loss on a tablet-siz
 cd tests && node full.mjs tablet 1180 745 1
 ```
 
-`crew.mjs` plays a dive with a crew step by step, `soak.mjs` plays whole dives by itself, `keys.mjs`, `pad.mjs` and `touch.mjs` cover the controls, `messages.mjs`, `title.mjs` and `opening.mjs` the layout, `prizes.mjs`, `board.mjs` and `midnight.mjs` the rewards, `signin.mjs` signing in with Claude. Pictures go to `tests/out/`.
+`crew.mjs` plays a dive with a crew step by step, `soak.mjs` plays whole dives by itself, `keys.mjs`, `pad.mjs` and `touch.mjs` cover the controls, `messages.mjs`, `title.mjs` and `opening.mjs` the layout, `prizes.mjs`, `board.mjs` and `midnight.mjs` the rewards, `signin.mjs` signing in with Claude, `settings.mjs` every setting. Pictures go to `tests/out/`.

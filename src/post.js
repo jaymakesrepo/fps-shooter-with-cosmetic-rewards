@@ -43,7 +43,7 @@ export class Post {
         float v=smoothstep(.16,.62,r2); col*=1.-v*(.46+.3*low); col=mix(col,vec3(.55,.03,.02)*(.4+l),clamp(hurt*smoothstep(.02,.42,r2)*.85+low*smoothstep(.12,.5,r2)*(.22+.10*sin(time*5.)),0.,.85));
         col=pow(max(col,0.),vec3(1./2.2)); col+=(h(gl_FragCoord.xy+fract(time)*61.)-.5)/160.; gl_FragColor=vec4(mix(col,vec3(.012,.05,.06),fade),1.); }`,
       { t: { value: null }, tB: { value: null }, tA: { value: null }, px: { value: new THREE.Vector2() }, apx: { value: new THREE.Vector2() }, time: { value: 0 }, aoK: { value: 1 }, blK: { value: 0.5 }, exposure: { value: 1 }, hurt: { value: 0 }, low: { value: 0 }, wetK: { value: 0 }, flash: { value: 0 }, fade: { value: 0 }, sharp: { value: 0.25 }, gold: { value: 0 }, aspect: { value: 1.7 } });
-    this.exposure = 0.86;
+    this.exposure = 0.86; this.light = 1;   // light: how bright you like it
   }
 
   size(w, h, samples) {
@@ -74,7 +74,7 @@ export class Post {
       for (let i = 0; i < L.length; i++) { const u = this.mDown.uniforms; u.t.value = src.texture; u.px.value.set(1 / src.width, 1 / src.height); u.first.value = i ? 0 : 1; this.#pass(this.mDown, L[i]); src = L[i]; }
       for (let i = L.length - 1; i > 0; i--) { const u = this.mUp.uniforms; u.t.value = L[i].texture; u.px.value.set(1 / L[i].width, 1 / L[i].height); u.k.value = 0.86; this.#pass(this.mUp, L[i - 1], false); }
     }
-    const e = this.mEnd.uniforms; e.t.value = main.texture; e.tB.value = this.levels[0].texture; e.tA.value = this.half.texture; e.px.value.set(1 / this.w, 1 / this.h); e.apx.value.set(2 / this.w, 2 / this.h); e.time.value = time % 1000; e.aoK.value = this.ao ? 0.92 : 0; e.blK.value = this.bloom ? 0.17 : 0; e.exposure.value = this.exposure; e.aspect.value = this.w / this.h;
+    const e = this.mEnd.uniforms; e.t.value = main.texture; e.tB.value = this.levels[0].texture; e.tA.value = this.half.texture; e.px.value.set(1 / this.w, 1 / this.h); e.apx.value.set(2 / this.w, 2 / this.h); e.time.value = time % 1000; e.aoK.value = this.ao ? 0.92 : 0; e.blK.value = this.bloom ? 0.17 : 0; e.exposure.value = this.exposure * this.light; e.aspect.value = this.w / this.h;
     e.hurt.value = fx.hurt; e.low.value = fx.low; e.wetK.value = fx.wet; e.flash.value = fx.flash; e.fade.value = fx.fade; e.gold.value = fx.gold;
     this.#pass(this.mEnd, null); r.autoClear = auto; r.shadowMap.autoUpdate = true;
   }

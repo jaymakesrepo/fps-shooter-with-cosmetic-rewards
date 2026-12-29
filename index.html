@@ -89,7 +89,8 @@
 
 <section id="settings" class="screen veil"><div class="card">
   <h2>Settings</h2>
-  <div class="grid" id="opts"></div>
+  <div class="tabs" id="o-tabs"></div>
+  <div id="opts"></div>
   <div class="row end"><button class="main back">Done</button></div>
 </div></section>
 
@@ -105,7 +106,7 @@
   <div class="tabs" id="b-when"></div>
   <p id="b-say" role="status"></p>
   <ol id="b-rows"></ol>
-  <div class="row end"><label id="b-mine" hidden><input type="checkbox" id="b-show" checked><span>Show me on the board<small>Everyone who can open this game sees your name, wins, prizes and skin</small></span></label><button id="b-in" hidden>Sign in with Claude</button><button class="main back">Done</button></div>
+  <div class="row end"><label id="b-mine" hidden><input type="checkbox" id="b-show" checked><span>Show me on the board<small>Everyone who can open this game sees your name, wins, prizes and skin, and your region if you pick one</small></span></label><button id="b-in" hidden>Sign in with Claude</button><button class="main back">Done</button></div>
 </div></section>
 
 <section id="season" class="screen veil"><div class="card">
@@ -149,7 +150,11 @@
   <button id="l-back" class="back">Back</button>
 </section>
 
-<section id="fail" class="screen"><div class="card slim"><h2>This needs WebGL 2</h2><p id="f-why">Slackwater draws in 3D with WebGL 2, which this browser has switched off or does not have. A current version of Chrome, Edge, Firefox or Safari with hardware acceleration on will run it.</p></div></section>
+<section id="fail" class="screen"><div class="card slim"><h2 id="f-head">This needs WebGL 2</h2><p id="f-why">Slackwater draws in 3D with WebGL 2, which this browser has switched off or does not have. A current version of Chrome, Edge, Firefox or Safari with hardware acceleration on will run it.</p></div></section>
+
+<!-- Over everything: how fast the picture is, and the odd word about it -->
+<p id="fps" aria-hidden="true" hidden></p>
+<p id="note" role="status"></p>
 
 <script type="module" src="src/main.js"></script>
 </body>

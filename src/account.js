@@ -51,7 +51,7 @@ export function accountView({ account, locker, click }) {
     if (why === 'view') return ['This game was shared with you without the right to save, so your progress stays in this browser. Whoever shared it can change that.'];
     if (left) return [`You are signed out. What you have won ${account.safe ? 'so far is safe on your account, and in this browser too' : 'is still in this browser'}.`, `New wins stay in this browser until you sign in again.${account.safe && here && !locker.d.hide ? ' Your line on the wins board stays as it is.' : ''}`];
     return [others ? 'The progress in this browser belongs to another account. It stays here for them, and you go on with your own.' : `Your prizes, wins and season are saved to your account, so you have them on every device.${here ? ' What is in this browser comes with you.' : ''}`,
-      'You get a line on the wins board. Everyone who can open this game sees your name, wins, prizes and skin there. You can hide it whenever you like.', 'The game sees your name and picture. It never sees your email, your password or your chats.'];
+      'You get a line on the wins board. Everyone who can open this game sees your name, wins, prizes and skin there, and your region if you pick one. You can hide it whenever you like.', 'The game sees your name and picture. It never sees your email, your password or your chats.'];
   }
   function card() {
     const { state } = account, on = state === 'on', off = state === 'off'; put($('a-head'), on ? 'Signed in with Claude' : 'Sign in with Claude'); $('a-who').hidden = !account.me; if (account.me) { face($('a-pic'), account.me.avatarUrl); put($('a-name'), name()); put($('a-state'), on ? saved() : 'Signed in to Claude'); }
