@@ -1,6 +1,7 @@
 // Kelp, sea grass, signal flags and painted lettering: everything soft or flat.
 import * as THREE from 'three';
 import { wet } from './materials.js';
+import { ON_WEED } from './weather.js';
 
 const SWAY = (k) => `{ vec3 ip=instanceMatrix[3].xyz; float h=position.y*instanceMatrix[1].y; float w=sin(uTime*.9+ip.x*.21+h*.32)+.5*sin(uTime*1.7+ip.z*.33+h*.5); transformed.x+=w*${k}*position.y*position.y; transformed.z+=cos(uTime*.8+ip.z*.19+h*.3)*${k}*.8*position.y*position.y; }`;
 
@@ -19,7 +20,7 @@ export function kelp(scene, list) {
     for (let k = 0; k < 4; k++) quad(at(k / 4), at((k + 1) / 4), w[k], w[k + 1], a + 1.57, k ? leaf1 : leaf0, leaf1);
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.setIndex(ix);
-  const m = wet(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.62 }), { key: 'kelp', begin: SWAY('.55'), surface: 'totalEmissiveRadiance+=diffuseColor.rgb*pow(max(dot(normalize(vWPos-cameraPosition),uSun),0.),3.)*1.6; occl=.75;' });
+  const m = wet(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.62 }), { key: 'kelp', begin: SWAY('.55'), surface: `${ON_WEED} totalEmissiveRadiance+=diffuseColor.rgb*pow(max(dot(normalize(vWPos-cameraPosition),uSun),0.),3.)*1.6; occl=.75;` });
   const im = new THREE.InstancedMesh(g, m, list.length); im.castShadow = im.receiveShadow = true;
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), P = new THREE.Vector3(), S = new THREE.Vector3(), C = new THREE.Color();
   list.forEach((k, i) => { M.compose(P.set(k.x, k.y, k.z), Q.setFromAxisAngle(Y, k.yaw), S.set(k.s, k.h, k.s)); im.setMatrixAt(i, M); im.setColorAt(i, C.setRGB(0.8 + k.k * 0.5, 0.85 + k.k * 0.35, 0.7 + k.k * 0.5)); });
@@ -35,7 +36,7 @@ export function tufts(scene, list) {
     ix.push(k, k + 1, k + 2, k + 1, k + 3, k + 2, k + 2, k + 3, k + 4, k + 3, k + 5, k + 4);
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.setIndex(ix);
-  const m = wet(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.7 }), { key: 'tuft', begin: SWAY('.12') });
+  const m = wet(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.7 }), { key: 'tuft', begin: SWAY('.12'), surface: ON_WEED });
   const by = [[], [], [], []]; for (const t of list) by[(t.x > 0 ? 1 : 0) + (t.z > 0 ? 2 : 0)].push(t);
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), P = new THREE.Vector3(), S = new THREE.Vector3(), C = new THREE.Color(), out = [];
   for (const l of by) { if (!l.length) continue; const im = new THREE.InstancedMesh(g, m, l.length); im.receiveShadow = true; l.forEach((k, i) => { M.compose(P.set(k.x, k.y - 0.03, k.z), Q.setFromAxisAngle(Y, k.yaw), S.setScalar(k.s)); im.setMatrixAt(i, M); im.setColorAt(i, k.k > 0.72 ? C.setRGB(1.9, 0.75, 0.8) : C.setRGB(0.8 + k.k * 0.5, 0.95, 0.8)); }); im.computeBoundingSphere(); scene.add(im); out.push(im); }

@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { Noise, TAU, sat, smooth } from './util.js';
 import { SEA, SIZE, CELLS } from './terrain.js';
+import { LIGHT, ON_SAND, ON_STONE, SAND } from './weather.js';
 
 export const SUN = new THREE.Vector3(0.52, 0.66, -0.4).normalize();
 
@@ -110,16 +111,16 @@ float caustic(vec2 p){
 }
 vec3 skyCol(vec3 d){
   float h=max(d.y,0.), s=max(dot(d,uSun),0.);
-  vec3 c=mix(vec3(.80,.86,.84), vec3(.30,.57,.78), smoothstep(0.,.32,h));
-  c=mix(c, vec3(.075,.235,.50), smoothstep(.20,1.,h));
-  return c + vec3(1.,.78,.5)*(pow(s,5.)*.14+pow(s,48.)*.35);
+  vec3 c=mix(vec3(${LIGHT.low}), vec3(${LIGHT.mid}), smoothstep(0.,.32,h));
+  c=mix(c, vec3(${LIGHT.top}), smoothstep(.20,1.,h));
+  return c + vec3(${LIGHT.glow})*(pow(s,5.)*.14+pow(s,48.)*.35);
 }
-vec3 hazeCol(vec3 d){ float s=max(dot(d,uSun),0.); return vec3(.56,.68,.72)+vec3(.55,.38,.20)*pow(s,5.); }
+vec3 hazeCol(vec3 d){ float s=max(dot(d,uSun),0.); return vec3(${LIGHT.haze})+vec3(${LIGHT.warm})*pow(s,5.); }
 // Colour of the body of the sea, seen along rd and entered at height y.
 vec3 seaCol(vec3 rd, float y){
   float up=clamp(y/uSea,0.,1.), s=max(dot(rd,uSun),0.);
-  vec3 c=mix(vec3(.007,.050,.066), vec3(.075,.300,.275), up*up*up*.8+up*.16);
-  return c + vec3(.13,.46,.35)*pow(s,3.)*(.10+.90*up*up) + vec3(.03,.10,.085)*max(rd.y,0.);
+  vec3 c=mix(vec3(${LIGHT.deep}), vec3(${LIGHT.near}), up*up*up*.8+up*.16);
+  return c + vec3(${LIGHT.thru})*pow(s,3.)*(.10+.90*up*up) + vec3(${LIGHT.lift})*max(rd.y,0.);
 }
 // Slanting light moving through the water, as seen from where the ray goes in.
 float shafts(vec3 p){ vec2 q=p.xz-uTide.xy; float a=atan(q.y,q.x)*22.; return texture2D(uDetB, vec2((a+p.y*.22)*.030+uTime*.0016, p.y*.0035+uTime*.004)).a*texture2D(uDetA, vec2(a*.045-uTime*.003, p.y*.012)).b*2.1; }
@@ -206,7 +207,7 @@ vec3 hue(float h){ return .5+.5*cos(6.28318*(h+vec3(0.,.33,.67))); }
 `;
 const UBER_SURF = /* glsl */`
 {
-  float ty=floor(vMat.z*15.94+.5);
+  float ty=floor(vMat.z*31.875+.5);
   float rough=vMat.x, metal=vMat.y; vec3 base=vColor.rgb; float glow=vColor.a; diffuseColor.a=1.;
 #ifdef TINTED
   if(vMat.w>.75) base*=vTB; else if(vMat.w>.25) base*=vTA;
@@ -259,13 +260,29 @@ const UBER_SURF = /* glsl */`
   else if(ty<14.5){ // octopus: patches of colour that drift, over wet and pebbled skin
     vec4 big=tri(uDetA, vLP*DETAIL*.21+vec3(0.,uTime*.0045,0.), aw), fine=tri(uDetA, vLP*DETAIL*.9, aw); float vd=1.-max(dot(normalize(vNormal),normalize(vViewPosition)),0.);
     float mot=smoothstep(.36,.62,big.b+(a1.b-.5)*.35), peb=smoothstep(0.,.85,fine.a); base*=mix(.46,1.16,mot)*mix(.80,1.08,peb); base=mix(base,min(base*1.9+.03,vec3(1.)),smoothstep(.70,.86,a1.b)*.5); base*=1.+vd*vd*.9; rough=mix(.50,.33,peb); lump=peb*.0012+a1.b*.0018; }
-  else { float p=.5+.5*sin(uTime*2.1-vUv2.x*6.28318); totalEmissiveRadiance+=base*(.30+2.3*p*p*p); base*=.35; rough=.25; metal=0.; }
+  else if(ty<15.5){ float p=.5+.5*sin(uTime*2.1-vUv2.x*6.28318); totalEmissiveRadiance+=base*(.30+2.3*p*p*p); base*=.35; rough=.25; metal=0.; }
+  else { // the four seasons
+    vec4 f=tri(uDetA, vLP*DETAIL*.42+.21, aw); float vd=1.-max(dot(normalize(vNormal),normalize(vViewPosition)),0.); metal=0.;
+    if(ty<16.5){ // ice: cloudy blue with white veins and a cold rim
+      float vein=max(smoothstep(.13,.02,f.a),smoothstep(.09,.0,a1.a)*.6); vec3 c=mix(vec3(.030,.17,.44),vec3(.27,.62,.92),smoothstep(.25,.75,f.b*.6+a1.b*.4));
+      base*=mix(c,vec3(.90,.97,1.),vein); rough=mix(.07,.5,vein); totalEmissiveRadiance+=vec3(.05,.20,.38)*(.20+vd*vd*1.6)+base*.08; }
+    else if(ty<17.5){ // living coral: rosy, with pale polyps in dark rings
+      float on=smoothstep(.44,.60,f.a), rg=smoothstep(.28,.40,f.a)*(1.-on); vec3 c=mix(vec3(.58,.045,.10),vec3(.98,.24,.11),smoothstep(.3,.75,a1.b)); c=mix(c,vec3(.30,.015,.07),rg*.7);
+      base*=mix(c,vec3(1.,.78,.55),on); rough=mix(.40,.28,on); totalEmissiveRadiance+=base*(.06+vd*vd*.25); }
+    else if(ty<18.5){ // shallow water over pale sand, with light playing through it
+      vec3 q=vLP*DETAIL*34.; float net=caustic(q.zy)*aw.x+caustic(q.xz)*aw.y+caustic(q.xy)*aw.z; vec3 c=mix(vec3(.0,.17,.26),vec3(.03,.55,.55),smoothstep(.25,.8,a1.b)); c=mix(c,vec3(1.,.74,.34),smoothstep(.55,.72,f.b)*.85);
+      base*=c+vec3(.55,1.,.85)*net*1.3; rough=.10; totalEmissiveRadiance+=vec3(.10,.40,.34)*net*1.2+vec3(.0,.10,.10)*vd*vd; }
+    else { // from the deep: near black, with lights that breathe
+      float on=smoothstep(.54,.70,f.a), p=.55+.45*sin(uTime*1.6+vLP.z*9.+vLP.y*7.); base*=mix(vec3(.010,.012,.040),vec3(.045,.030,.13),a1.b); rough=.20; metal=.35;
+      totalEmissiveRadiance+=mix(vec3(.04,.85,1.),vec3(.80,.22,1.),smoothstep(.42,.58,f.b))*on*p*2.4+vec3(.12,.06,.36)*pow(vd,3.); }
+  }
 #ifdef STATIC
   // Tide marks: weed low down, a crust of barnacles above it, everything wetter near the sand.
   float lo=1.-smoothstep(.2,1.9,hg+(a2.b-.5)*2.2), side=1.-smoothstep(.55,.95,wn.y)*.6;
   float barn=smoothstep(.34,.60,a3.a*(1.-smoothstep(.8,3.8,hg+(a2.b-.5)*4.))*1.2)*smoothstep(.42,.60,a2.b+a1.b*.25)*step(.5,abs(ty-6.));
   if(ty>.5&&ty<8.5){ base=mix(base, vec3(.10,.125,.045)*(.5+a1.b), lo*.62*side); base=mix(base, vec3(.62,.58,.50)*(.45+.7*a3.a), barn*(ty<1.5?.30:.62)*side); }
   rough=mix(rough, rough*.55, lo*.7);
+  ${ON_STONE}
   occl=mix(mix(.40,1.,smoothstep(-.1,1.25,hg)), 1., smoothstep(.55,.95,wn.y));
   base*=mix(.72,1.,occl);
   // Bumps from the stone texture, laid on in world space.
@@ -323,7 +340,7 @@ vec4 rockA(vec3 P, vec3 w, float s, vec3 dx, vec3 dy, inout vec3 bump, float k){
   // Ripples run in two families that trade places over the flats.
   float turn=smoothstep(.42,.58,n0.b); vec2 q=mix(mat2(.86,.5,-.5,.86)*p, mat2(.5,-.86,.86,.5)*p, step(.5,turn))*.19;
   vec4 rp=texture2D(uDetB,q); float amp=abs(turn-.5)*2.*(1.-rock)*(1.-pool)*(.35+.65*fine);
-  vec3 dry=vec3(.66,.475,.345), damp=vec3(.335,.215,.155);
+  vec3 dry=${SAND[0]}, damp=${SAND[1]};
   vec3 col=mix(dry,damp,smoothstep(.12,.8,wetness+(.5-rp.b)*.28*amp)); col*=.80+.34*n1.b+.16*(n0.b-.5); col*=mix(1.,.74+.42*rp.b,amp);
   vec4 g1=texture2D(uDetA,p*1.9+.17), g2=texture2D(uDetA,p*2.7+.61); float shell=smoothstep(.80,.87,g1.b), chip=smoothstep(.20,.13,g2.b);
   col=mix(col,vec3(.84,.74,.63),shell*.5*fine*(1.-rock)); col=mix(col,vec3(.13,.095,.085),chip*.55*fine*(1.-rock)); col*=.93+.14*g2.b;
@@ -343,8 +360,9 @@ vec4 rockA(vec3 P, vec3 w, float s, vec3 dx, vec3 dy, inout vec3 bump, float k){
   // Standing water mirrors the sky.
   float film=max(pool, sheet*.9);
   vec2 wv=(texture2D(uDetA,p*.09+uTime*.012).rg+texture2D(uDetA,p*.13-uTime*.017).rg-1.)*.09; nn=mix(nn,wv,film);
-  vec3 bed=mix(vec3(.20,.155,.105),vec3(.028,.095,.090),smoothstep(.5,.95,mp.r))*(.65+.7*n1.b); col=mix(col, bed*(.7+caustic(p*1.7)*1.1), film);
+  vec3 bed=mix(${SAND[2]},${SAND[3]},smoothstep(.5,.95,mp.r))*(.65+.7*n1.b); col=mix(col, bed*(.7+caustic(p*1.7)*1.1), film);
   rough=mix(rough,.045,film); lace=clamp(lace,0.,1.)*step(-1.,edge); col=mix(col,vec3(.86,.90,.88),lace*.85); rough=mix(rough,.8,lace);
+  ${ON_SAND}
   wn=normalize(wn+vec3(nn.x,0.,nn.y)*mix(1.,.6,film)+rb*rock*(1.-film)); normal=normalize((viewMatrix*vec4(wn,0.)).xyz);
   occl=mix(mp.g,1.,film*.5)*mix(1.,.80+.3*rp.b,amp); col*=mix(.72,1.,mp.g);
   if(film>.01){ vec3 vd=normalize(vWPos-cameraPosition); float f=.03+.97*pow(1.-max(dot(-vd,wn),0.),3.6); vec3 rf=reflect(vd,wn); rf.y=abs(rf.y); float sw=waterPath(vWPos,rf,900.);

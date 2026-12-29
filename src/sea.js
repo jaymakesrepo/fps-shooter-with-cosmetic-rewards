@@ -4,14 +4,15 @@ import { Kit, tube, xf } from './kit.js';
 import { SEA_GLSL, U, wet } from './materials.js';
 import { SEA } from './terrain.js';
 import { lerp, rng, TAU } from './util.js';
+import { LIGHT, TONE } from './weather.js';
 
 const CLOUDS = /* glsl */`
 float cloudN(vec2 p){ return texture2D(uDetA,p*.11).b*.55+texture2D(uDetA,p*.27+.3).b*.28+texture2D(uDetA,p*.71+.7).b*.17; }
 vec3 clouds(vec3 rd, vec3 c){
   if(rd.y<.004) return c;
   vec2 p=rd.xz/(rd.y+.14)*.62+vec2(uTime*.0016,0.);
-  float n=cloudN(p), n2=cloudN(p+uSun.xz*.09), d=smoothstep(.50,.72,n), lit=clamp((n-n2)*3.4+.72,0.,1.25), s=max(dot(rd,uSun),0.);
-  vec3 cc=mix(vec3(.45,.53,.60), vec3(1.10,1.03,.94), lit)+vec3(1.,.8,.55)*pow(s,10.)*(1.-d)*.8;
+  float n=cloudN(p), n2=cloudN(p+uSun.xz*.09), d=smoothstep(${LIGHT.cover},n), lit=clamp((n-n2)*3.4+.72,0.,1.25), s=max(dot(rd,uSun),0.);
+  vec3 cc=mix(vec3(${LIGHT.shade}), vec3(${LIGHT.cloud}), lit)+vec3(1.,.8,.55)*pow(s,10.)*(1.-d)*.8;
   return mix(c,cc,d*smoothstep(.004,.13,rd.y)*.9);
 }`;
 
@@ -28,7 +29,7 @@ export class Sea {
       uniforms: { ...U }, side: THREE.BackSide, depthWrite: false, depthTest: false,
       vertexShader: 'varying vec3 vD; void main(){ vD=position; vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position,1.); gl_Position=p.xyww; }',
       fragmentShader: `varying vec3 vD; ${SEA_GLSL} ${CLOUDS}
-        void main(){ vec3 rd=normalize(vD); vec3 c=clouds(rd, skyCol(rd)); c+=vec3(22.,16.,10.)*smoothstep(.99955,.99985,dot(rd,uSun));
+        void main(){ vec3 rd=normalize(vD); vec3 c=clouds(rd, skyCol(rd)); c+=vec3(${LIGHT.disc})*smoothstep(.99955,.99985,dot(rd,uSun));
           float w=waterPath(cameraPosition,rd,1500.);
           if(w>0.){ vec3 en=cameraPosition+rd*ringExit(cameraPosition,rd); c=c*exp(-w*vec3(.20,.050,.045)); c=mix(c,seaCol(rd,clamp(en.y,0.,uSea))*(.55+.75*shafts(en)),1.-exp(-w*.085)); }
           gl_FragColor=vec4(c,1.); }`,
@@ -44,7 +45,7 @@ export class Sea {
     const m = new THREE.ShaderMaterial({
       uniforms: { ...U }, side: THREE.BackSide,
       vertexShader: 'varying vec3 vD; void main(){ vD=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-      fragmentShader: `varying vec3 vD; ${SEA_GLSL} ${CLOUDS} void main(){ vec3 rd=normalize(vD); vec3 c=clouds(rd,skyCol(rd)); vec3 g=vec3(.40,.31,.235); c=mix(g,c,smoothstep(-.06,.05,rd.y)); gl_FragColor=vec4(c,1.); }`,
+      fragmentShader: `varying vec3 vD; ${SEA_GLSL} ${CLOUDS} void main(){ vec3 rd=normalize(vD); vec3 c=clouds(rd,skyCol(rd)); vec3 g=vec3(${LIGHT.ground}); c=mix(g,c,smoothstep(-.06,.05,rd.y)); gl_FragColor=vec4(c,1.); }`,
     });
     sc.add(new THREE.Mesh(new THREE.SphereGeometry(10, 32, 20), m));
     const g = new THREE.PMREMGenerator(renderer), rt = g.fromScene(sc, 0.03, 0.1, 50);
@@ -93,18 +94,18 @@ export class Sea {
           float foam=smoothstep(.36,.66,st*.95+top*.40+foot*.36)*mix(.22,.92,max(top,foot))*(.78+.32*k2.a);
           float lip=smoothstep(.90,.985,vV+(k1.b-.5)*.10+(k2.b-.5)*.05); foam=clamp(max(foam,lip*(.75+.35*k2.a)),0.,1.);
           float lit=max(dot(Ni,uSun),0.), thru=pow(max(dot(-V,uSun),0.),3.);
-          vec3 fcol=vec3(.50,.68,.70)*(.55+1.7*lit)+vec3(.45,.95,.70)*thru;
-          vec3 body=seaCol(-V,vW.y)*(.9+1.1*k0.b)+vec3(.0,.05,.045)*k1.b; float ab=clamp(.10+.42*k0.b*k1.b,0.,.5);
+          const vec3 tone=${TONE}; vec3 fcol=mix(vec3(.50,.68,.70),vec3(${LIGHT.haze}),.5)*${LIGHT.foam.toFixed(2)}*(.55+1.7*lit)+vec3(.45,.95,.70)*thru;
+          vec3 body=seaCol(-V,vW.y)*(.9+1.1*k0.b)+vec3(.0,.05,.045)*tone*k1.b; float ab=clamp(.10+.42*k0.b*k1.b,0.,.5);
           vec3 c=body*ab; float a=ab;
           fr*=.42; c=c*(1.-fr)+refl*fr*(.75+.55*lit); a=1.-(1.-a)*(1.-fr);
-          c+=vec3(.10,.36,.30)*lit*smoothstep(.50,.78,k1.b)*.32;
-          if(dry) c+=vec3(.02,.21,.18)*pow(clamp(vV,0.,1.),1.7)*(.45+.9*k0.b);   // daylight coming down through the top of it
+          c+=vec3(.10,.36,.30)*tone*lit*smoothstep(.50,.78,k1.b)*.32;
+          if(dry) c+=vec3(.02,.21,.18)*tone*pow(clamp(vV,0.,1.),1.7)*(.45+.9*k0.b);   // daylight coming down through the top of it
           c=c*(1.-foam)+fcol*foam; a=1.-(1.-a)*(1.-foam);
           float hz=1.-exp(-(dry?D:0.)*uHaze); c=mix(c,hazeCol(-V)*a,hz);
           if(!dry){ // from inside: a clear doorway straight ahead, a mirror of the deep at a slant
             float win=smoothstep(.34,.80,max(dot(normalize(vec3(-vIn.x,0.,-vIn.y)-vec3(-vIn.y*nr.x,nr.y,vIn.x*nr.x)*.42),V),0.)), fl=clamp(st*1.5+lip*.8,0.,1.);
-            c=mix(seaCol(reflect(-V,-Ni),vW.y)*1.5+vec3(.03,.13,.12)*k0.b, vec3(.16,.46,.42)*(.30+.5*k1.b), win); a=mix(.88,.26,win);
-            c+=vec3(.42,.86,.74)*fl*(.22+.30*win); a=clamp(a+fl*.22,0.,1.); c*=exp(-D*vec3(.05,.016,.016)); a*=exp(-D*.018); }
+            c=mix(seaCol(reflect(-V,-Ni),vW.y)*1.5+vec3(.03,.13,.12)*tone*k0.b, vec3(.16,.46,.42)*tone*(.30+.5*k1.b), win); a=mix(.88,.26,win);
+            c+=vec3(.42,.86,.74)*tone*fl*(.22+.30*win); a=clamp(a+fl*.22,0.,1.); c*=exp(-D*vec3(.05,.016,.016)); a*=exp(-D*.018); }
           gl_FragColor=vec4(c,a);
         }`,
     });
@@ -128,9 +129,9 @@ export class Sea {
         void main(){ vec3 toC=cameraPosition-vW; float D=length(toC); vec3 V=toC/D; vec2 p=vW.xz; float t=uTime;
           vec2 nr=(texture2D(uDetA,p*.017+t*.006).rg+texture2D(uDetA,p*.043-t*.011).rg-1.)*.8+(texture2D(uDetA,p*.19+t*.03).rg-.5)*.5; vec3 N=normalize(vec3(nr.x,1.,nr.y));
           if(cameraPosition.y<uSea){ // seen from under water: a bright shaking ceiling
-            vec3 c=mix(vec3(.05,.34,.36),vec3(.55,.95,.85),smoothstep(.25,.95,V.y*-1.+nr.x*.5)); c=mix(c,seaCol(-V,uSea),1.-exp(-D*.05)); gl_FragColor=vec4(c,1.); return; }
+            vec3 c=${TONE}*mix(vec3(.05,.34,.36),vec3(.55,.95,.85),smoothstep(.25,.95,V.y*-1.+nr.x*.5)); c=mix(c,seaCol(-V,uSea),1.-exp(-D*.05)); gl_FragColor=vec4(c,1.); return; }
           float fr=.02+.98*pow(1.-max(dot(N,V),0.),5.); vec3 R=reflect(-V,N); R.y=abs(R.y);
-          vec3 c=mix(vec3(.010,.120,.140),vec3(.03,.27,.27),texture2D(uDetA,p*.006).b); c=mix(c,skyCol(R),fr); c+=vec3(9.,7.,4.8)*pow(max(dot(R,uSun),0.),240.);
+          vec3 c=${TONE}*mix(vec3(.010,.120,.140),vec3(.03,.27,.27),texture2D(uDetA,p*.006).b); c=mix(c,skyCol(R),fr); c+=vec3(9.,7.,4.8)*pow(max(dot(R,uSun),0.),240.);
           float n=texture2D(uDetA,p*.05+t*.01).a, fo=smoothstep(26.,0.,vE)*smoothstep(.5,.15,n)*.9+smoothstep(5.,0.,vE)*.8+smoothstep(.72,.86,texture2D(uDetA,p*.012-t*.004).b)*smoothstep(.45,.1,n)*.5;
           c=mix(c,vec3(.80,.88,.87),clamp(fo,0.,.95)); c=mix(c,hazeCol(-V),1.-exp(-D*uHaze*1.1)); gl_FragColor=vec4(c,1.); }`,
     });
@@ -191,7 +192,7 @@ export class Sea {
     if (cam) this.ocean.visible = cam.y > SEA - 1 || Math.hypot(cam.x - tide.x, cam.z - tide.z) > tide.r - 1;
     U.uTime.value = t; U.uTide.value.set(tide.x, tide.z, Math.max(tide.r, 0.05));
     // Less open sky as the ring tightens: cooler, dimmer fill light.
-    const k = Math.min(1, Math.max(0, (tide.r - 8) / 95)); U.uAmb.value.set(lerp(0.34, 1, k), lerp(0.66, 1, k), lerp(0.68, 1, k));
+    const k = Math.min(1, Math.max(0, (tide.r - 8) / 95)); U.uAmb.value.set(lerp(0.34, 1, k), lerp(0.66, 1, k), lerp(0.68, 1, k)).multiplyScalar(LIGHT.amb);
     if (this.beam) this.beam.rotation.y = t * 0.42;
     const M = this.M || (this.M = new THREE.Matrix4()), Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3();
     for (const { im, items } of this.swim) {

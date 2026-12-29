@@ -1,18 +1,20 @@
 // Between dives: prizes being handed over, the locker, and today's challenge on the title screen.
 import { dayOf, goalOf, untilNext } from './daily.js';
-import { BONUS, GUNS, PRIZE, SKINS, WON } from './data.js';
+import { ALL, BONUS, GUN_IDS, GUNS, PRIZE, SKINS, WON } from './data.js';
 import { drawFlag } from './growth.js';
 import { keyOf } from './guns.js';
 import { nth } from './hud.js';
 import { $, make } from './menu.js';
+import { THEMES } from './season.js';
 
-const TABS = { won: ['Win prizes', WON], bonus: ['Daily bonus', BONUS], skins: ['Skins', SKINS.map((k) => k.id)] };
-const tabOf = (id) => Object.keys(TABS).find((t) => TABS[t][1].includes(id));
-const skinOf = (id) => SKINS.find((k) => k.id === id), count = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
-export const keyFor = (p) => keyOf(PRIZE[p].model, PRIZE[p].finish);
-const item = (p) => ({ id: PRIZE[p].model, finish: PRIZE[p].finish || '' });
-const does = (p) => (p === 'pearl' ? 'You have every bonus prize already, so today earns a pearl.' : PRIZE[p].of === 'knife' ? 'Replaces the shucker on every dive.' : `Every ${GUNS[PRIZE[p].of].name} you pick up turns ${PRIZE[p].finish === 'gold' ? 'to gold' : 'rainbow'}.`);
-const copy = (im, parent, props) => { const c = make('canvas', parent, { width: im.width, height: im.height, ...props }); c.getContext('2d').drawImage(im, 0, 0); return c; };
+const TABS = { won: 'Win prizes', bonus: 'Daily bonus', season: 'Season', skins: 'Skins' };
+const skinOf = (id) => SKINS.find((k) => k.id === id);
+export const count = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
+export const keyFor = (p) => keyOf(PRIZE[p].model, PRIZE[p].finish), faceOf = (skin) => `face*${skin}`;   // what their pictures are filed under
+const item = (p) => ({ id: PRIZE[p].model, finish: PRIZE[p].finish || '' }), of = (p) => PRIZE[p]?.of, themeFor = (p) => THEMES.find((t) => t.id === PRIZE[p].season), levelFor = (p) => themeFor(p).prizes.indexOf(p) + 1;
+const small = (p) => PRIZE[p].name[0].toLowerCase() + PRIZE[p].name.slice(1);
+const TURNS = { gold: 'turns to gold', rainbow: 'turns rainbow', ...Object.fromEntries(THEMES.map((t) => [t.id, t.turns])) };
+const does = (p) => ({ pearl: 'It goes in the jar with the others.', knife: 'Replaces the shucker on every dive.', bell: 'You go down in it on every dive.', suit: 'Wear it on any dive.', move: 'Your diver does this when you win.', wake: 'It streams out behind your bell on the way down.' }[of(p)] || `Every ${GUNS[of(p)].name} you pick up ${TURNS[PRIZE[p].finish]}.`);
 
 // How a dive is going against the challenge, in words. Used wherever there is a score card.
 export function tell(box, goal, p, why) {
@@ -21,21 +23,24 @@ export function tell(box, goal, p, why) {
 }
 
 // enter(mode): move to one of these screens. swap(f): dip to dark, then do f. standing(): a line about the wins board, or ''.
-export function rewards({ locker, stage, sound, thumbs, faces, pics, enter, swap, click, standing }) {
+export function rewards({ locker, stage, sound, thumbs, enter, swap, click, standing }) {
   const R = { giving: false, chosen: -1, focus: -1, risen: 0, pick: [], drag: 0, tab: 'won', at: 'rainbow', tiles: [], then: null };
+  const picture = (parent, k, w = 300, h = 120) => { const c = make('canvas', parent, { width: w, height: h }); thumbs.into(c, k); return c; }, face = (parent, skin) => picture(parent, faceOf(skin), 128, 128);
 
   // ---- the title screen ------------------------------------------------------------------------
   function side() {
-    const w = locker.waiting[0], box = $('prizes').children[1], next = locker.next, fig = (c, s, small) => { const f = make('figure', box); copy(c, f); const t = make('figcaption', f, { textContent: s }); if (small) make('small', t, { textContent: small }); return f; };
-    $('prizes').children[0].textContent = w ? { prize: 'You have a prize waiting', bonus: 'Your bonus is waiting', skin: 'You have a new skin' }[w.kind] : locker.full ? 'Every win prize is yours' : 'Win a dive and keep one'; box.replaceChildren();
-    box.className = w ? 'wait' : ''; if (!w) { fig(pics.knife, 'Rainbow knife'); fig(pics.gun, 'Gold gun'); if (next) fig(faces.get(next.id), next.name, locker.d.wins ? count(next.need - locker.d.wins, 'more win') : 'With your first win').className = 'face'; }
-    else { if (w.kind === 'skin') fig(faces.get(w.k.id), w.k.name).className = 'face'; else for (const p of w.kind === 'prize' ? w.list : [w.p]) fig(thumbs.get(keyFor(p)), PRIZE[p].name); make('button', box, { className: 'main', textContent: w.kind === 'skin' ? 'See your new skin' : 'Open your chest' }).addEventListener('click', () => { click(); swap(reveal); }); }
+    const w = locker.waiting[0], box = $('prizes').children[1], next = locker.next, fig = (k, s, note) => { const f = make('figure', box); if (k.startsWith('face')) { f.className = 'face'; picture(f, k, 128, 128); } else picture(f, k); const t = make('figcaption', f, { textContent: s }); if (note) make('small', t, { textContent: note }); };
+    $('prizes').children[0].textContent = w ? { prize: 'You have a prize waiting', bonus: 'Your bonus is waiting', season: 'You reached a new level', skin: 'You have a new skin' }[w.kind] : locker.full ? 'Every win prize is yours' : 'Win a dive and choose one'; box.replaceChildren(); box.className = w ? 'wait' : '';
+    if (!w) { // the two you would be offered, as far as anyone can tell before the dive
+      const L = locker.full ? ['rainbow', 'marlin'] : locker.offer({}, { marlin: 1 }), many = GUN_IDS.filter((g) => !locker.has(g)).length > 1; for (const p of L) fig(keyFor(p), many && GUN_IDS.includes(p) ? 'Gold gun' : PRIZE[p].name);
+      if (next) fig(faceOf(next.id), next.name, locker.d.wins ? count(next.need - locker.d.wins, 'more win') : 'With your first win');
+    } else { if (w.kind === 'skin') fig(faceOf(w.k.id), w.k.name); else for (const p of w.kind === 'prize' ? w.list : [w.p]) fig(keyFor(p), PRIZE[p].name); make('button', box, { className: 'main', textContent: label() }).addEventListener('click', () => { click(); swap(reveal); }); }
     today();
   }
   function today() {
     const now = new Date(), day = dayOf(now), goal = goalOf(day), done = locker.did(day), p = locker.bonus(goal.prize), m = untilNext(now), T = $('today'), put = (c, s) => { const e = T.querySelector(c); if (e.textContent !== s) e.textContent = s; e.hidden = !s; };
     T.classList.toggle('done', done); put('.goal', goal.text); put('.note', done ? '' : goal.note || ''); put('.next', `${done ? 'The next one comes' : 'A new one comes'} in ${m >= 60 ? `${Math.round(m / 60)} h` : `${m} min`}`); put('figcaption', done ? '' : PRIZE[p].name);
-    const c = T.querySelector('figure canvas'), im = thumbs.get(keyFor(p)); c.hidden = done; if (c._p !== p) { c._p = p; c.width = im.width; c.height = im.height; c.getContext('2d').drawImage(im, 0, 0); }
+    const c = T.querySelector('figure canvas'); c.hidden = done; if (c._p !== p) { c._p = p; c.width = 300; c.height = 120; thumbs.into(c, keyFor(p)); }
     const f = T.querySelector('.hoist'), wd = now.getDay(); if (f._d !== wd) { f._d = wd; const g = f.getContext('2d'); g.clearRect(0, 0, f.width, f.height); [...['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'][wd]].forEach((l, i) => { g.save(); g.translate(i * 62, 0); drawFlag(g, l.charCodeAt(0) - 65, 0, 0, 54, 48); g.restore(); }); }
   }
 
@@ -43,45 +48,64 @@ export function rewards({ locker, stage, sound, thumbs, faces, pics, enter, swap
   // Whatever has been won and not yet seen, one after another: the prize you choose, then a bonus, then a skin.
   function reveal() {
     const w = locker.waiting[0]; Object.assign(R, { giving: true, chosen: -1, focus: -1, risen: 0, pick: [], then: null }); $('picks').classList.remove('on'); $('picks').replaceChildren(); $('z-next').classList.remove('on'); enter('prize');
-    if (w?.kind === 'prize') choose(w.list); else if (w?.kind === 'bonus') bonus(w); else if (w) skin(w); else { stage.dress(locker.d.skin, true); head(`Win number ${locker.d.wins}`, 'Every win prize is already in your locker.'); onward(); }
+    if (w?.kind === 'prize') choose(w.list); else if (w?.p) given(w); else if (w) skin(w); else { stage.dress(locker.d.skin, !locker.move, locker.move); head(`Win number ${locker.d.wins}`, 'Every win prize is already in your locker.'); onward(); }
   }
+  // What the button for whatever is waiting says.
+  const label = () => ({ prize: 'Open your chest', bonus: 'Open your bonus', season: 'Open your season chest', skin: 'See your new skin' }[locker.waiting[0]?.kind] || '');
   const head = (a, b) => { $('z-head').textContent = a; $('z-sub').textContent = b; };
   function onward() {
-    const w = locker.waiting[0], s = w ? '' : standing(); $('z-more').hidden = !w; $('z-again').hidden = $('z-locker').hidden = !!w; if (w) $('z-more').textContent = { prize: 'Open your chest', bonus: 'Open your bonus', skin: 'See your new skin' }[w.kind]; $('z-note').textContent = s; $('z-note').hidden = !s; $('z-next').classList.add('on'); $(w ? 'z-more' : 'z-again').focus({ preventScroll: true });
+    const w = locker.waiting[0], s = w ? '' : standing(); $('z-more').hidden = !w; $('z-again').hidden = $('z-locker').hidden = !!w; if (w) $('z-more').textContent = label(); $('z-note').textContent = s; $('z-note').hidden = !s; $('z-next').classList.add('on'); $(w ? 'z-more' : 'z-again').focus({ preventScroll: true });
   }
   function choose(list) {
     head($('won').firstElementChild.textContent, list.length > 1 ? 'Choose one to keep' : 'The last win prize is yours to take'); stage.show(list.map(item), { chest: true }); const box = $('picks');
     R.pick = list.map((p, i) => {
-      const take = () => { if (R.chosen >= 0) return; R.chosen = i; R.at = p; locker.award(p); sound.play('chest', { gain: 0.6 }); sound.play('kill', { gain: 0.6 }); for (const b of R.pick) b.hit.hidden = b.btn.hidden = true; head(PRIZE[p].name, `Yours now. ${p === 'rainbow' ? 'It replaces the shucker on every dive.' : does(p)}`); onward(); };
-      const hit = make('button', box, { className: 'hit', tabIndex: -1, ariaHidden: 'true' }), btn = make('button', box, { className: 'main', textContent: p === 'rainbow' ? 'Take the rainbow knife' : `Take the gold ${GUNS[p].name}` }); for (const b of [hit, btn]) { b.addEventListener('click', () => { click(); take(); }); b.addEventListener('pointerenter', () => (R.focus = i)); b.addEventListener('pointerleave', () => (R.focus = -1)); } return { hit, btn };
+      const take = () => { if (R.chosen >= 0) return; R.chosen = i; R.at = p; locker.award(p); sound.play('chest', { gain: 0.6 }); sound.play('kill', { gain: 0.6 }); for (const b of R.pick) b.hit.hidden = b.btn.hidden = true; head(PRIZE[p].name, `Yours now. ${does(p)}`); onward(); };
+      const hit = make('button', box, { className: 'hit', tabIndex: -1, ariaHidden: 'true' }), btn = make('button', box, { className: 'main', textContent: `Take the ${small(p)}` }); for (const b of [hit, btn]) { b.addEventListener('click', () => { click(); take(); }); b.addEventListener('pointerenter', () => (R.focus = i)); b.addEventListener('pointerleave', () => (R.focus = -1)); } return { hit, btn };
     });
   }
-  function bonus(w) { const n = locker.d.pearls; head('Challenge done', 'Here is your bonus'); stage.show([item(w.p)], { chest: true }); R.then = () => { R.at = w.p; locker.seen(w); sound.play('chest', { gain: 0.6 }); head(w.p === 'pearl' ? (n > 1 ? `Pearl number ${n}` : 'A pearl') : PRIZE[w.p].name, w.p === 'pearl' ? 'You already have every bonus prize, so this one is for the jar.' : `Yours now. ${w.p === 'gilt' ? 'It is the knife on your belt from here on.' : does(w.p)}`); onward(); }; }
+  function given(w) { const { p } = w, n = locker.d.pearls; if (w.kind === 'season') head(`Level ${levelFor(p)}`, `${themeFor(p).name} has something for you`); else head(p === 'pearl' ? 'Well done' : 'Challenge done', p === 'pearl' ? 'Here is a pearl' : 'Here is your bonus'); stage.show([item(p)], { chest: true }); R.then = () => { R.at = p; locker.seen(w); sound.play('chest', { gain: 0.6 }); head(p === 'pearl' ? (n > 1 ? `Pearl number ${n}` : 'A pearl') : PRIZE[p].name, p === 'pearl' ? does(p) : `Yours now. ${does(p)}`); onward(); }; }
   function skin(w) { R.at = w.k.id; stage.dress(w.k.id, true); locker.seen(w); sound.play('chest', { gain: 0.6 }); head(w.k.name, `Unlocked with ${count(w.k.need, 'win')}. You're wearing it now.`); onward(); }
 
   // ---- the locker -----------------------------------------------------------------------------------
-  for (const t in TABS) make('button', $('l-tabs'), { type: 'button', textContent: TABS[t][0] }).addEventListener('click', () => { click(); const [, list] = TABS[t]; R.tab = t; R.at = t === 'skins' ? locker.d.skin : list.find((p) => locker.worn(p)) || list.find((p) => locker.has(p)) || list[0]; shelf(); });
+  // The season's shelf is this season's ten, then what you kept from the others. Suits you own hang with the skins too.
+  const listOf = (t) => (t === 'won' ? WON : t === 'bonus' ? BONUS : t === 'season' ? [...locker.season.theme.prizes, ...ALL.filter((p) => PRIZE[p].season && PRIZE[p].season !== locker.season.theme.id && locker.has(p))] : [...SKINS.map((k) => k.id), ...ALL.filter((p) => of(p) === 'suit' && locker.has(p))]);
+  const tabOf = (id) => Object.keys(TABS).find((t) => listOf(t).includes(id)) || 'won', owns = (id) => (skinOf(id) ? locker.can(id) : locker.has(id)), uses = (id) => (skinOf(id) ? locker.d.skin === id : locker.worn(id));
+  for (const t in TABS) make('button', $('l-tabs'), { type: 'button', textContent: TABS[t] }).addEventListener('click', () => { click(); const list = listOf(t); R.tab = t; R.at = t === 'skins' ? locker.d.skin : list.find(uses) ?? list.find(owns) ?? list[0]; shelf(); });
   function rack(at) { R.giving = false; R.at = at ?? locker.d.on.find((p) => WON.includes(p)) ?? WON.find((p) => locker.has(p)) ?? 'rainbow'; if (R.at === 'pearl') R.at = 'gilt'; R.tab = tabOf(R.at); enter('locker'); sound.setMusic('menu'); shelf(); }
-  function shelf() { // the six things under one heading
-    const skins = R.tab === 'skins', box = $('rack'); [...$('l-tabs').children].forEach((b, i) => b.setAttribute('aria-pressed', Object.keys(TABS)[i] === R.tab)); box.className = R.tab; box.replaceChildren();
-    R.tiles = TABS[R.tab][1].map((id) => { const b = make('button', box, { type: 'button' }); copy(skins ? faces.get(id) : thumbs.get(keyFor(id)), b); make('span', b, { textContent: skins ? skinOf(id).name : PRIZE[id].name }); const s = make('small', b); b.addEventListener('click', () => { click(); pick(id); }); return { id, b, s }; }); pick(R.at);
+  function shelf() { // everything under one heading, in a row that slides when it is long
+    const skins = R.tab === 'skins', box = $('rack'); [...$('l-tabs').children].forEach((b, i) => b.setAttribute('aria-pressed', Object.keys(TABS)[i] === R.tab)); const list = listOf(R.tab); box.className = `${skins ? 'skins' : ''}${list.length > 6 ? ' long' : ''}`; box.replaceChildren();
+    R.tiles = list.map((id) => { const b = make('button', box, { type: 'button' }); if (skins) face(b, id); else picture(b, keyFor(id)); make('span', b, { textContent: skinOf(id)?.name || PRIZE[id].name }); const s = make('small', b); b.addEventListener('click', () => { click(); pick(id); }); return { id, b, s }; }); pick(R.at, true);
   }
-  function pick(id) { R.at = id; if (R.tab === 'skins') stage.dress(id); else stage.show([item(id)]); text(); }
+  function pick(id, jump) {
+    R.at = id; if (skinOf(id) || of(id) === 'suit') stage.dress(id); else if (of(id) === 'move') stage.dress(locker.d.skin, false, PRIZE[id].finish); else stage.show([item(id)]); $('locker').classList.toggle('who', !!stage.who); text();
+    const b = R.tiles.find((q) => q.id === id)?.b, box = $('rack'); if (b) box.scrollTo({ left: b.offsetLeft - (box.clientWidth - b.offsetWidth) / 2, behavior: jump ? 'instant' : 'smooth' }); edges();
+  }
+  // How to come by something you do not have yet.
+  function how(id) {
+    const d = locker.d, k = skinOf(id); if (k) return k.need - d.wins === 1 ? `Win ${d.wins ? '1 more dive' : 'a dive'} to unlock it.` : `Win ${k.need - d.wins} more dives to unlock it.`;
+    if (PRIZE[id].season) { const s = locker.season, n = levelFor(id); return PRIZE[id].season === s.theme.id ? `Reach level ${n} this season.` : ''; }
+    if (BONUS.includes(id)) return !locker.did(dayOf()) && locker.bonus(goalOf(dayOf()).prize) === id ? "Today's challenge earns this one." : 'Finish a daily challenge to earn it.';
+    if (GUN_IDS.includes(id)) return GUN_IDS.filter((g) => !locker.has(g)).length > 1 ? `Win a dive with the ${GUNS[id].name} as your best gun to choose it.` : 'Win a dive to choose it.';
+    const rest = WON.filter((p) => !GUN_IDS.includes(p) && !locker.has(p)), i = rest.indexOf(id); return i > 0 ? `You can choose it once you have the ${small(rest[i - 1])}.` : 'Win a dive to choose it.';
+  }
   function text() {
-    const d = locker.d, id = R.at, skins = R.tab === 'skins', k = skins && skinOf(id), own = skins ? locker.can(id) : locker.has(id), on = skins ? d.skin === id : locker.worn(id), goal = goalOf(dayOf());
-    $('l-sum').textContent = `${d.owned.length} of ${WON.length + BONUS.length} prizes${d.pearls ? ` and ${count(d.pearls, 'pearl')}` : ''}. ${count(d.dives, 'dive')}, ${count(d.wins, 'win')}${d.best ? `, best finish ${nth(d.best)}` : ''}.`;
-    $('l-name').textContent = skins ? k.name : PRIZE[id].name; $('l-what').textContent = own ? (skins ? k.what : does(id)) : skins ? `Win ${count(k.need - d.wins, 'more dive')} to unlock it.`.replace('Win 1 more dive ', d.wins ? 'Win 1 more dive ' : 'Win a dive ') : R.tab === 'won' ? 'Win a dive to choose it.' : !locker.did(dayOf()) && locker.bonus(goal.prize) === id ? "Today's challenge earns this one." : 'Finish a daily challenge to earn it.';
-    const w = $('l-wear'); w.hidden = !own; w.disabled = skins && on; w.textContent = skins ? (on ? 'Wearing it' : 'Wear it') : on ? 'Put it away' : 'Use it';
-    for (const q of R.tiles) { const has = skins ? locker.can(q.id) : locker.has(q.id), use = skins ? d.skin === q.id : locker.worn(q.id); q.b.setAttribute('aria-pressed', q.id === id); q.b.className = has ? '' : 'no'; q.s.textContent = use ? (skins ? 'Wearing' : 'In use') : has ? 'Yours' : skins ? `Win ${skinOf(q.id).need - d.wins} more` : 'Locked'; }
+    const d = locker.d, id = R.at, k = skinOf(id), own = owns(id), on = uses(id), suit = of(id) === 'suit';
+    $('l-sum').textContent = `${count(d.owned.length, 'prize')}${d.pearls ? ` and ${count(d.pearls, 'pearl')}` : ''}. ${count(d.dives, 'dive')}, ${count(d.wins, 'win')}${d.best ? `, best finish ${nth(d.best)}` : ''}.`;
+    $('l-name').textContent = k ? k.name : PRIZE[id].name; $('l-what').textContent = own ? (k ? k.what : does(id)) : how(id);
+    const w = $('l-wear'); w.hidden = !own; w.disabled = !!k && on; w.textContent = k ? (on ? 'Wearing it' : 'Wear it') : suit ? (on ? 'Take it off' : 'Wear it') : on ? 'Put it away' : 'Use it';
+    for (const q of R.tiles) { const has = owns(q.id), use = uses(q.id), wear = skinOf(q.id) || of(q.id) === 'suit', s = PRIZE[q.id]?.season; q.b.setAttribute('aria-pressed', q.id === id); q.b.className = has ? '' : 'no'; q.s.textContent = use ? (wear ? 'Wearing' : 'In use') : has ? 'Yours' : skinOf(q.id) ? `Win ${skinOf(q.id).need - d.wins} more` : s ? `Level ${levelFor(q.id)}` : 'Locked'; }
   }
-  $('l-wear').addEventListener('click', () => { click(); const id = R.at, skins = R.tab === 'skins', on = !skins && locker.worn(id); if (skins) { locker.dress(id); stage.dress(id, true); } else locker.wear(id, !on); if (!on) sound.play('take', { gain: 0.7 }); text(); });
-  const turn = (e) => { if (e.buttons && !e.target.closest('button')) R.drag += e.movementX * 0.012; }; for (const id of ['locker', 'prize']) $(id).addEventListener('pointermove', turn);
+  $('l-wear').addEventListener('click', () => { click(); const id = R.at, k = skinOf(id), on = !k && locker.worn(id); if (k) { locker.dress(id); stage.dress(id, true); } else { locker.wear(id, !on); if (of(id) === 'suit') stage.dress(on ? '' : id, !on); } if (!on) sound.play('take', { gain: 0.7 }); text(); });
+  const turn = (e) => { if (e.buttons && !e.target.closest('button,#rack')) R.drag += e.movementX * 0.012; }; for (const id of ['locker', 'prize']) $(id).addEventListener('pointermove', turn);
+  // The shelf fades out on a side where there is more of it.
+  const edges = () => { const b = $('rack'), l = b.scrollLeft, r = b.scrollWidth - b.clientWidth - l; b.style.setProperty('--fl', l > 4 ? '34px' : '0px'); b.style.setProperty('--fr', r > 4 ? '34px' : '0px'); }; $('rack').addEventListener('scroll', edges, { passive: true }); window.addEventListener('resize', edges);
+  $('rack').addEventListener('wheel', (e) => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { $('rack').scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
 
   // Move the display room along.
   function update(t, dt) {
     const tall = innerWidth < innerHeight, short = innerHeight < 520, diver = !!stage.who; stage.update(t, dt, { focus: R.giving ? R.focus : -1, chosen: R.giving ? R.chosen : -1, aspect: innerWidth / innerHeight, drag: R.drag, lift: R.giving ? (diver ? (tall ? -0.05 : -0.12) : 0) : tall ? 0.06 : short ? 0.17 : 0.13, small: diver && R.giving ? (short ? 0.74 : 0.8) : short ? 0.8 : 1 }); R.drag *= Math.exp(-6 * dt); if (!R.giving) return;
     R.risen += dt; if (R.then && R.risen > 1.9) { const f = R.then; R.then = null; f(); }
-    if (R.pick.length && R.chosen < 0) { $('picks').classList.toggle('on', R.risen > 1.9); const pc = (v) => `${(v * 100).toFixed(2)}%`; R.pick.forEach((p, i) => { const [x, y] = stage.at(i); p.hit.style.left = p.btn.style.left = pc(x); p.hit.style.top = pc(y); p.btn.style.top = tall ? pc(y + 0.09) : ''; }); }
+    if (R.pick.length && R.chosen < 0) { $('picks').classList.toggle('on', R.risen > 1.9); const pc = (v) => `${(v * 100).toFixed(2)}%`; R.pick.forEach((p, i) => { const [x, y, foot] = stage.at(i); p.hit.style.left = p.btn.style.left = pc(x); p.hit.style.top = pc(y); p.btn.style.top = tall ? pc(foot + 0.02) : ''; }); }
   }
-  return { R, side, today, reveal, rack, text, update, again: () => { if (R.giving && $('z-next').classList.contains('on') && !locker.waiting.length) { const s = standing(); $('z-note').textContent = s; $('z-note').hidden = !s; } } };
+  return { R, side, today, reveal, rack, text, update, label, again: () => { if (R.giving && $('z-next').classList.contains('on') && !locker.waiting.length) { const s = standing(); $('z-note').textContent = s; $('z-note').hidden = !s; } } };
 }

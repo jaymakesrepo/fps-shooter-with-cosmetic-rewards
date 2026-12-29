@@ -65,6 +65,7 @@
   <div class="foot">
     <div class="go">
       <p class="lead">Twenty divers land on a seabed the tide has left dry. The sea is coming back in a ring. Be the last one dry.</p>
+      <button id="strip"><canvas width="300" height="120" aria-hidden="true"></canvas><span><b><span></span><span></span></b><span class="line"><i></i></span><small></small><em></em></span></button>
       <div class="row" id="doors">
         <button id="dive" class="main">Dive in</button>
         <button id="to-locker">Locker</button><button id="to-board" aria-label="Wins board">Wins<span> board</span></button><button id="to-settings">Settings</button><button id="to-controls">Controls</button>
@@ -101,9 +102,21 @@
 
 <section id="board" class="screen veil"><div class="card">
   <h2>Wins board</h2>
+  <div class="tabs" id="b-when"></div>
   <p id="b-say" role="status"></p>
   <ol id="b-rows"></ol>
   <div class="row end"><label id="b-mine" hidden><input type="checkbox" id="b-show" checked><span>Show me on the board<small>Everyone who can open this game sees your name, wins, prizes and skin</small></span></label><button class="main back">Done</button></div>
+</div></section>
+
+<section id="season" class="screen veil"><div class="card">
+  <h2 id="n-head"></h2>
+  <p id="n-what"></p>
+  <div id="n-far"><b id="n-level"></b><span id="n-left"></span><div class="line"><i id="n-bar"></i></div><p id="n-next"></p></div>
+  <ol id="n-list"></ol>
+  <h3>How to earn points</h3>
+  <dl id="n-how"></dl>
+  <p id="n-note"></p>
+  <div class="row end"><button class="main back">Done</button></div>
 </div></section>
 
 <section id="end" class="screen"><div class="card">
@@ -111,6 +124,7 @@
   <h2 id="e-head"></h2>
   <dl id="e-stats"></dl>
   <p class="day" id="e-day" hidden></p>
+  <p class="day" id="e-season" hidden><span></span><b></b><em></em><span class="line"><i></i></span></p>
   <p id="e-rank" hidden></p>
   <div class="row"><button id="e-gift" class="main" hidden>Open your bonus</button><button id="again" class="main">Dive again</button><button id="e-title">Back to the surface</button><button id="watch">Watch the rest</button></div>
 </div></section>

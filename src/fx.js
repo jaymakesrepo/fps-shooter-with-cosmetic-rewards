@@ -6,8 +6,10 @@ import { material, SEA_GLSL, U } from './materials.js';
 import { sat, TAU } from './util.js';
 
 const CAP = 1100, TR = 56, DC = 180, CS = 40;
-const P = { puff: 0, spark: 1, drop: 2, bubble: 3, flag: 4, glow: 5, chip: 6, star: 7, jet: 8 };
+const P = { puff: 0, spark: 1, drop: 2, bubble: 3, flag: 4, glow: 5, chip: 6, star: 7, jet: 8, petal: 9, flake: 10 };
 const rnd = (a = 1, b) => (b === undefined ? (Math.random() * 2 - 1) * a : a + Math.random() * (b - a));
+// What streams out behind a bell: which particle, how many a second, how big, how much of the bell's speed it keeps, and its colours.
+const WAKE = { frost: ['flake', 130, 0.1, 0.27, 0.62, [[1.7, 1.8, 1.9], [0.5, 1.05, 1.75], [1.2, 1.55, 1.8]]], bloom: ['petal', 130, 0.1, 0.22, 0.62, [[1.3, 0.22, 0.36], [1.45, 0.5, 0.3], [1.5, 0.95, 0.95]]], lagoon: ['bubble', 130, 0.06, 0.2, 0.66, [[0.25, 1.1, 1.05], [0.9, 1.4, 1.3], [1.5, 1.05, 0.4]]], lantern: ['glow', 110, 0.09, 0.26, 0.62, [[0.08, 0.7, 1], [0.55, 0.16, 1], [0.15, 1, 0.75]]] };
 // Dust and chip colours by surface: sand, rock, metal, wood, bone, coral, water, wall.
 const DUST = [[0.62, 0.46, 0.33], [0.42, 0.40, 0.42], [0.30, 0.32, 0.33], [0.42, 0.27, 0.15], [0.72, 0.64, 0.5], [0.85, 0.4, 0.35], [0.55, 0.72, 0.74], [0.5, 0.3, 0.16]];
 
@@ -21,12 +23,12 @@ export class FX {
     this.pm = new THREE.ShaderMaterial({ uniforms: { ...U, flags: { value: flagMaterial().map } }, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
       vertexShader: /* glsl */`attribute vec4 iPos,iVel,iCol; varying vec2 u; varying vec4 vC; varying float vK; varying vec3 vW; varying float vR;
         void main(){ u=position.xy; vC=iCol; vK=floor(iVel.w); vR=fract(iVel.w)*8.; vec3 p=iPos.xyz; float s=iPos.w; vec4 v=viewMatrix*vec4(p,1.);
-          if(vK<.5||vK>1.5&&vK<3.5||vK>4.5&&vK<7.5){ float a=vR*.7854; if(vK>1.5&&vK<3.5) a=0.; v.xy+=mat2(cos(a),sin(a),-sin(a),cos(a))*position.xy*s; }
-          else if(vK<1.5||vK>7.5){ float j=step(7.5,vK); vec3 d=(viewMatrix*vec4(iVel.xyz,0.)).xyz; float l=length(d); d/=max(l,1e-4); vec3 r=normalize(cross(d,normalize(v.xyz))); v.xyz+=d*position.y*(s+l*mix(.022,.05,j))+r*position.x*s*mix(.35,.6,j); }
+          if(vK<.5||vK>1.5&&vK<3.5||vK>4.5&&vK<7.5){  float a=vR*.7854; if(vK>1.5&&vK<3.5) a=0.; v.xy+=mat2(cos(a),sin(a),-sin(a),cos(a))*position.xy*s; }
+          else if(vK<1.5||vK>7.5&&vK<8.5){ float j=step(7.5,vK); vec3 d=(viewMatrix*vec4(iVel.xyz,0.)).xyz; float l=length(d); d/=max(l,1e-4); vec3 r=normalize(cross(d,normalize(v.xyz))); v.xyz+=d*position.y*(s+l*mix(.022,.05,j))+r*position.x*s*mix(.35,.6,j); }
           else { float a=uTimeV(iVel.y+iPos.x), b=vR*3.+iPos.y*2.4; vec3 r=vec3(cos(b),sin(a)*.6,sin(b)), q=normalize(cross(r,vec3(sin(a),cos(a),.4))); v.xyz+=(viewMatrix*vec4(normalize(r)*position.x*s+q*position.y*s,0.)).xyz; }
           vC.a*=smoothstep(.12,.12+s*5.+.25,-v.z); vW=p; gl_Position=projectionMatrix*v; }`.replace('void main(){ u=', 'uniform float uTime; float uTimeV(float o){ return uTime*5.+o*3.; }\n void main(){ u='),
       fragmentShader: /* glsl */`varying vec2 u; varying vec4 vC; varying float vK; varying vec3 vW; varying float vR; uniform sampler2D flags; ${SEA_GLSL}
-        void main(){ float r=length(u), a=0., add=0.; vec3 c=vC.rgb; if(r>1.&&vK!=4.&&vK!=6.) discard;
+        void main(){ float r=length(u), a=0., add=0.; vec3 c=vC.rgb; if(r>1.&&vK!=4.&&vK!=6.&&vK<8.5) discard;
           if(vK<.5){ float n=texture2D(uDetA,u*.16+vR*.37).b; a=smoothstep(1.,.15,r+(n-.5)*.9)*vC.a; c*=.55+.75*n+u.y*.18; }
           else if(vK<1.5){ a=smoothstep(1.,0.,abs(u.x))*smoothstep(1.,.2,abs(u.y))*vC.a; c*=6.; add=1.; }
           else if(vK<2.5){ float h=smoothstep(.5,.0,length(u-vec2(-.3,.4))); a=smoothstep(1.,.7,r)*vC.a; c=c*(.55+.45*u.y)+vec3(1.6)*h; }
@@ -34,6 +36,8 @@ export class FX {
           else if(vK<4.5){ float id=floor(vR*3.2); vec2 q=(vec2(mod(id,8.),3.-floor(id/8.))+(u*.47+.5))*vec2(.125,.25); c=texture2D(flags,q).rgb*vC.rgb*(gl_FrontFacing?1.15:.75); a=vC.a; }
           else if(vK<5.5){ a=pow(max(1.-r,0.),2.2)*vC.a; c*=3.2; add=1.; }
           else if(vK<6.5){ a=step(max(abs(u.x),abs(u.y)),.8)*vC.a; c*=.7+.5*u.y; }
+          else if(vK>9.5){ float t=atan(u.y,u.x), m=abs(cos(t*3.)), k=abs(sin(t*3.)); a=max(step(abs(k)*r,.21)*step(r,.98),step(m*r,.62)*step(.44,m*r)*step(.5,m))*vC.a; c*=.85+.4*step(r,.4); }
+          else if(vK>8.5){ float w=.62*sqrt(max(1.-u.y*u.y,0.))*(1.-.35*u.y); a=step(abs(u.x),w)*vC.a; c*=(.55+.45*smoothstep(-1.,.6,u.y))*(gl_FrontFacing?1.1:.8)*(1.-.25*smoothstep(.07,.0,abs(u.x))); }
           else if(vK>7.5){ float n=texture2D(uDetA,u*vec2(.21,.13)+vR*.37).b; a=smoothstep(1.,.35,abs(u.x)+(n-.5)*.9)*smoothstep(1.,.4,abs(u.y)+(n-.5)*.7)*vC.a; c*=.7+.6*n-u.x*.15; }
           else { float t=atan(u.y,u.x), st=pow(abs(sin(t*2.+vR)),10.); a=exp(-r*(8.-6.*st))*smoothstep(1.,.5,r)*vC.a; c*=7.; add=1.; }
           if(a<.004) discard; if(add<.5) c=applySea(c,vW); else { vec3 d=vW-cameraPosition; float D=length(d); a*=exp(-waterPath(cameraPosition,d/max(D,1e-3),D)*.12); } gl_FragColor=vec4(c*a,a*(1.-add)); }` });
@@ -91,6 +95,11 @@ export class FX {
   pop(x, y, z, c) { for (let i = 0; i < 9; i++) { const a = rnd(0, TAU), b = rnd(1); this.add(P.drop, x + Math.cos(a) * 0.3, y + b * 0.3, z + Math.sin(a) * 0.3, Math.cos(a) * 1.6, b * 1.6 + 0.6, Math.sin(a) * 1.6, { size: rnd(0.008, 0.02), life: 0.4, color: c, a: 0.95, g: 6 }); } }
   splinters(x, y, z, n = 16) { for (let i = 0; i < n; i++) this.add(P.chip, x + rnd(1.2), y + rnd(0.2, 1.8), z + rnd(1.2), rnd(3), rnd(0.5, 4), rnd(3), { size: rnd(0.02, 0.07), life: rnd(0.6, 1.3), color: [0.38, 0.22, 0.1], g: 14 }); for (let i = 0; i < 8; i++) this.add(P.puff, x + rnd(1.2), y + rnd(0.2, 1.4), z + rnd(1.2), rnd(1), rnd(0.3, 1), rnd(1), { size: 0.3, grow: 0.9, life: 1, color: [0.55, 0.42, 0.3], a: 0.35, drag: 2 }); }
   reel(x, y, z) { for (let i = 0; i < 24; i++) { const a = rnd(0, TAU), s = rnd(0.2, 1.8); this.add(P.bubble, x + rnd(0.3), y + rnd(0, 1.7), z + rnd(0.3), Math.cos(a) * s, rnd(0.8, 4), Math.sin(a) * s, { size: rnd(0.03, 0.12), grow: 0.05, life: rnd(0.8, 2), color: [0.85, 0.96, 1], a: 1, g: -1.6, drag: 1.4, wob: 1 }); } }
+  // b: the bell, falling.
+  wake(kind, b, dt) {
+    const [p, rate, s0, s1, keep, hues] = WAKE[kind]; this.wk = (this.wk || 0) + rate * Math.min(dt, 0.05);
+    while (this.wk > 1) { this.wk--; const a = rnd(0, TAU), r = rnd(0.5, 1.45), c = Math.cos(a), s = Math.sin(a), up = r < 1 ? rnd(2, 2.7) : rnd(0, 1.8); this.add(P[p], b.x + c * r, b.y + up, b.z + s * r, b.vx * keep + c * rnd(0.2, 1.7), -b.vy * keep * rnd(0.7, 1), b.vz * keep + s * rnd(0.2, 1.7), { size: rnd(s0, s1), life: rnd(0.9, 1.9), color: hues[(Math.random() * 3) | 0], a: 1, drag: 0.7, wob: 1.4 }); }
+  }
   confetti(x, y, z, n = 60) { for (let i = 0; i < n; i++) { const a = rnd(0, TAU), s = rnd(1, 5); this.add(P.flag, x + rnd(0.5), y, z + rnd(0.5), Math.cos(a) * s, rnd(5, 11), Math.sin(a) * s, { size: rnd(0.06, 0.13), life: rnd(3, 5.5), color: [1, 1, 1], a: 1, g: 5, drag: 1.5, wob: 1.5 }); } }
 
   update(dt) {
@@ -98,7 +107,7 @@ export class FX {
     for (let i = this.sprays.length - 1; i >= 0; i--) { const s = this.sprays[i]; s.t += dt; s.a += dt * 90 * s.power; while (s.a > 1) { s.a--; const a = rnd(0, TAU), r = rnd(0, 0.5); this.add(P.jet, s.x + Math.cos(a) * r, s.y, s.z + Math.sin(a) * r, Math.cos(a) * rnd(0.2, 1.6), rnd(9, 21) * s.power, Math.sin(a) * rnd(0.2, 1.6), { size: rnd(0.03, 0.1), life: 1.4, color: [1.1, 1.25, 1.28], a: 0.85, g: 16 }); if (Math.random() < 0.5) this.add(P.puff, s.x + Math.cos(a) * r, s.y, s.z + Math.sin(a) * r, rnd(0.5), rnd(6, 16) * s.power, rnd(0.5), { size: 0.3, grow: 1.5, life: 0.8, color: [0.85, 0.94, 0.95], a: 0.4, drag: 1.6, g: 6 }); } if (s.t > s.life) this.sprays.splice(i, 1); }
     for (const p of this.p) {
       if (!p.on) continue; p.t += dt; const q = p.t / p.life; if (q >= 1) { p.on = false; continue; } const f = Math.exp(-p.dr * dt); p.vx *= f; p.vy = p.vy * f - p.g * dt; p.vz *= f; if (p.wob) { p.vx += Math.sin(p.t * 9 + p.r * 40) * p.wob * dt * 3; p.vz += Math.cos(p.t * 8 + p.r * 30) * p.wob * dt * 3; } p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
-      if (n >= CAP) continue; const o = n * 4, fade = p.k === P.flag || p.k === P.chip ? sat((1 - q) * 5) : p.k === P.star ? 1 : 1 - q * q; A[o] = p.x; A[o + 1] = p.y; A[o + 2] = p.z; A[o + 3] = p.s + p.gr * (1 - Math.exp(-p.t * 2.2)) * 0.9; V[o] = p.vx; V[o + 1] = p.vy; V[o + 2] = p.vz; V[o + 3] = p.k + p.r * 0.98; C[o] = p.c[0]; C[o + 1] = p.c[1]; C[o + 2] = p.c[2]; C[o + 3] = p.a * fade * (p.fi ? sat(q / p.fi) : 1); n++;
+      if (n >= CAP) continue; const o = n * 4, fade = p.k === P.flag || p.k === P.chip || p.k > 8 ? sat((1 - q) * 5) : p.k === P.star ? 1 : 1 - q * q; A[o] = p.x; A[o + 1] = p.y; A[o + 2] = p.z; A[o + 3] = p.s + p.gr * (1 - Math.exp(-p.t * 2.2)) * 0.9; V[o] = p.vx; V[o + 1] = p.vy; V[o + 2] = p.vz; V[o + 3] = p.k + p.r * 0.98; C[o] = p.c[0]; C[o + 1] = p.c[1]; C[o + 2] = p.c[2]; C[o + 3] = p.a * fade * (p.fi ? sat(q / p.fi) : 1); n++;
     }
     const upd = (a, c) => { a.clearUpdateRanges(); a.addUpdateRange(0, c * 4); a.needsUpdate = true; }; if (n) { upd(this.aPos, n); upd(this.aVel, n); upd(this.aCol, n); } this.pMesh.geometry.instanceCount = n; this.pMesh.visible = n > 0; this.n = n;
     // Tracers: a bright bead racing ahead of a fading thread.

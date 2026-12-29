@@ -2,13 +2,16 @@
 // the prize-giving, and the small pictures of each weapon and each diver.
 import * as THREE from 'three';
 import { Divers } from './divers.js';
-import { gun, prop } from './guns.js';
+import { suitOf } from './data.js';
+import { gun, keyOf, prop } from './guns.js';
 import { Kit } from './kit.js';
 import { material, SEA_GLSL, U } from './materials.js';
-import { damp, easeInOut, easeOut, sat } from './util.js';
+import { MOVES } from './moves.js';
+import { clamp, damp, easeInOut, easeOut, lerp, sat } from './util.js';
 
 const HOME = new THREE.Vector3(0, 0, 500);   // the bay it is lit for
-const PROPS = { small: 'small', big: 'big', wrap: 'wrap', med: 'med', charge: 'charge', wall: 'wallkit', pearl: 'pearl' };
+const PROPS = { small: 'small', big: 'big', wrap: 'wrap', med: 'med', charge: 'charge', wall: 'wallkit', pearl: 'pearl', bell: 'bell', wake: 'wake' }, TALL = { suit: 1, move: 1 };   // things shown as themselves, and things shown on a diver
+const POSE = { pearl: [0, 1.25, -0.3], bell: [0.04, 0.3, -0.12], wake: [0, 0.3, 0], wall: [0.1, 1, -0.42] }, ANGLE = [0.1, 0.75, -0.42];
 const figure = (skin) => ({ id: 0, x: HOME.x, y: HOME.y, z: HOME.z, yaw: Math.PI + 0.45, pitch: 0, vx: 0, vz: 0, h: 1.75, ground: true, state: 'live', suitId: 19, skin, cheer: 0, aimT: 0, slashT: 0, useT: 0, shotT: 9, reloadT: 0, slideT: 0, gun: null, finish: '', tier: 0 });
 
 export class Stage {
@@ -51,10 +54,16 @@ export class Stage {
     this.chest = new THREE.Group(); const mat = material('prop'); this.base = new THREE.Mesh(prop('chest'), mat); this.lid = new THREE.Mesh(prop('lid'), mat); this.lid.position.set(0, 0.49, -0.31); this.chest.add(this.base, this.lid); this.root.add(this.chest); this.chest.visible = false; this.chest.scale.setScalar(0.92);
   }
 
-  model(id, finish = '') {
+  // A figurine: a whole diver, small, wearing the suit or doing the move. There are never more than two, so they are kept.
+  #doll(n, id, finish) {
+    const o = ((this.dolls ||= [])[n] ||= (() => { const at = new THREE.Group(); at.position.y = -0.95; return { at, crew: new Divers(at, 1) }; })()), G = new THREE.Group(), d = Object.assign(figure(id === 'suit' ? `${finish}-suit` : ''), { x: 0, y: 0, z: 0, yaw: 0, cheer: id === 'move' ? 1 : 0, move: finish });
+    G.add(o.at); G.userData = { len: 1.9, size: new THREE.Vector3(0.8, 1.9, 0.8), doll: true, tick: (dt, t, on) => { d.moveT = (d.moveT || 0) + dt; o.crew.update(dt, t, on ? [d] : [], null); } }; return G;
+  }
+  model(id, finish = '', n = 0) {
+    if (TALL[id]) return this.#doll(n, id, finish);
     const G = new THREE.Group(), box = new THREE.Box3();
     if (PROPS[id]) { // small things sit at an angle so you can see their shape
-      const m = new THREE.Mesh(prop(PROPS[id]), material('prop')), t = new THREE.Group(); m.geometry.computeBoundingBox(); m.geometry.boundingBox.getCenter(m.position).negate(); t.add(m); t.rotation.set(id === 'pearl' ? 0 : 0.1, { wall: 1.0, pearl: 1.25 }[id] ?? 0.75, id === 'pearl' ? -0.3 : -0.42, 'ZYX'); G.add(t); const s = m.geometry.boundingBox.getSize(new THREE.Vector3()).length(); G.userData = { len: s, size: new THREE.Vector3(s * 0.84, s * 0.8, s * 0.84) }; return G;
+      const m = new THREE.Mesh(prop(keyOf(PROPS[id], finish)), material('prop')), t = new THREE.Group(); m.geometry.computeBoundingBox(); m.geometry.boundingBox.getCenter(m.position).negate(); t.add(m); t.rotation.set(...(POSE[id] || ANGLE), 'ZYX'); G.add(t); const s = m.geometry.boundingBox.getSize(new THREE.Vector3()).length(); G.userData = { len: s, size: new THREE.Vector3(s * 0.84, s * 0.8, s * 0.84) }; return G;
     }
     const o = gun(id, finish);
     for (const [name, d] of o.parts) {
@@ -69,16 +78,19 @@ export class Stage {
 
   // A side-on picture on a clear background.
   thumb(id, finish = '', w = 300, h = 120) {
-    const q = this.#studio(w, h), left = id === 'sprat', G = this.model(id, finish), fit = Math.max(G.userData.size.z / (w / h), G.userData.size.y * 1.12) * 0.56, a = w / h;   // the sprat's magazine sticks out on the left
+    if (TALL[id]) return this.portrait(id === 'suit' ? `${finish}-suit` : '', w, h, id === 'move' ? finish : null);
+    const q = this.#studio(w, h), left = id === 'sprat', G = this.model(id, finish), a = w / h, big = id === 'bell' || id === 'wake', B = big && new THREE.Box3().setFromObject(G, true), z = big ? B.getSize(new THREE.Vector3()) : G.userData.size, fit = Math.max(z.z / a, z.y * (big ? 1 : 1.12)) * (big ? 0.515 : 0.56); if (big) G.children[0].position.sub(B.getCenter(new THREE.Vector3()));   // the sprat's magazine sticks out on the left
     G.position.copy(HOME); q.cam.left = -fit * a; q.cam.right = fit * a; q.cam.top = fit; q.cam.bottom = -fit; q.cam.position.set(HOME.x + (left ? -3 : 3), HOME.y + 0.18, HOME.z); q.cam.lookAt(HOME); q.cam.updateProjectionMatrix(); q.sc.add(G);
     const c = this.#snap(q.sc, q.cam); q.sc.remove(G); if (!left) return c;
     const g = c.getContext('2d'); g.globalCompositeOperation = 'copy'; g.translate(w, 0); g.scale(-1, 1); g.drawImage(c, 0, 0); return c;
   }
   // Head and shoulders of a diver in one of the skins. Taken with a roughly grown octopus, which is plenty at this size.
-  portrait(skin, w = 128) {
-    this.#studio(w, w); this.crew ||= new Divers(this.scene, 1); const { crew, scene, cam } = this, hide = [this.room, this.floor, this.chest, ...this.items.map((i) => i.spin)], was = hide.map((o) => o.visible); for (const o of hide) o.visible = false; if (skin) crew.wear(skin, 0.026);
-    const d = figure(skin); d.yaw = Math.PI + 0.5; for (let i = 0; i < 24; i++) crew.update(1 / 20, 3 + i / 20, [d], null); const up = { flapjack: -0.06, ring: -0.03, blanket: 0.05, kraken: 0.03, '': -0.17 }[skin] || 0; cam.clearViewOffset(); cam.fov = 24; cam.aspect = 1; cam.position.set(0, 1.8 + up, 2.62 - (skin ? 0 : 0.55)).add(HOME); cam.lookAt(HOME.x, HOME.y + 1.72 + up, HOME.z); cam.updateProjectionMatrix();
-    const c = this.#snap(scene, cam); crew.update(0, 0, [], null); hide.forEach((o, i) => (o.visible = was[i])); if (skin) crew.drop(skin); return c;
+  // On a wider picture, more of the diver; with a move, all of it, caught in the middle of the act.
+  portrait(skin, w = 128, h = w, move = null) {
+    const oct = skin && !suitOf(skin), whole = w !== h; this.#studio(w, h); this.crew ||= new Divers(this.scene, 1); const { crew, scene, cam } = this, hide = [this.room, this.floor, this.chest, ...this.items.map((i) => i.spin)], was = hide.map((o) => o.visible); for (const o of hide) o.visible = false; if (oct) crew.wear(skin, 0.026);
+    const d = figure(skin), M = move && MOVES[move]; d.yaw = Math.PI + 0.5; if (M) Object.assign(d, { cheer: 1, move, yaw: Math.PI + 0.7 }); for (let i = 0; i < 24; i++) { d.moveT = M ? Math.max(0, M.at - (23 - i) / 20) : 0; crew.update(1 / 20, 3 + i / 20, [d], null); }
+    const up = oct ? { flapjack: -0.06, ring: -0.03, blanket: 0.05, kraken: 0.03 }[skin] || 0 : -0.17, mid = M ? 0.96 + M.pose(M.at).y : whole ? 1.28 : 1.72 + up, far = M ? 5.1 * (M.near || 1) : whole ? 3.5 : oct ? 2.62 : 2.07; cam.clearViewOffset(); cam.fov = 24; cam.aspect = w / h; cam.position.set(0, mid + (whole ? 0.12 : 0.08), far).add(HOME); cam.lookAt(HOME.x, HOME.y + mid, HOME.z); cam.updateProjectionMatrix();
+    const c = this.#snap(scene, cam); crew.update(0, 0, [], null); hide.forEach((o, i) => (o.visible = was[i])); if (oct) crew.drop(skin); return c;
   }
   // Somewhere to take pictures: a double-size buffer, and a pass that shrinks it and gives it the same tones as the game.
   #studio(w, h) {
@@ -98,15 +110,17 @@ export class Stage {
   }
   freeThumbs() { if (this.tq) { this.tq.rt.dispose(); this.tq.out.dispose(); this.tq.mat.dispose(); this.tq = null; } }
 
-  // A whole diver, standing on the sea floor, in place of the weapons. happy: arms up for a moment.
-  dress(skin, happy = false) { this.show([]); this.crew ||= new Divers(this.scene, 1); const yaw = this.who?.yaw; this.who = figure(skin); if (yaw !== undefined) this.who.yaw = yaw; this.joy = happy ? 2.2 : 0; }
+  // A whole diver, standing on the sea floor, in place of the weapons. happy: arms up for a moment. move: a victory move, over and over.
+  dress(skin, happy = false, move = null) { const yaw = this.who?.yaw; this.show([]); this.crew ||= new Divers(this.scene, 1); this.who = figure(skin); if (move) Object.assign(this.who, { move, moveT: 0 }); if (yaw !== undefined) this.who.yaw = yaw; this.joy = move ? 1e9 : happy ? 2.2 : 0; }
   // list: [{id, finish}]. chest: rise up out of an opening chest first.
   show(list, { chest = false } = {}) {
-    if (this.who) { this.who = null; this.crew.update(0, 0, [], null); } for (const i of this.items) this.root.remove(i.spin);
+    if (this.who) { this.who = null; this.crew.update(0, 0, [], null); } for (const i of this.items) { i.m.userData.tick?.(0, 0, false); this.root.remove(i.spin); }
     this.items = list.map((d, n) => {
-      const m = this.model(d.id, d.finish), spin = new THREE.Group(), k = ((list.length > 1 ? 0.8 : 0.92) * (d.finish ? 1.16 : d.id === 'pearl' ? 0.7 : 1)) / m.userData.len; m.scale.setScalar(k); m.rotation.y = Math.PI / 2; spin.add(m); this.root.add(spin);
+      const m = this.model(d.id, d.finish, n), u = m.userData, spin = new THREE.Group(), k = Math.min(((list.length > 1 ? 0.8 : 0.92) * (u.doll ? 0.88 : d.id === 'bell' ? 0.78 : d.finish ? 1.16 : d.id === 'pearl' ? 0.7 : 1)) / u.len, u.doll ? 9 : 0.62 / u.size.y); m.scale.setScalar(k); m.rotation.y = u.doll ? Math.PI : Math.PI / 2; spin.add(m); this.root.add(spin);
       return { ...d, spin, m, k, n, hot: 0, yaw: 0, grab: 0 };
     });
+    // On an upright screen they hang one above the other, each with room for its button.
+    for (const o of this.items) o.tall = o.m.userData.size.y * o.k * 0.95 * (o.m.userData.doll && list.length > 1 ? 0.7 : 1); let y = this.items.reduce((s, o) => s + o.tall + 0.24, 0) / 2 - 0.13; for (const o of this.items) { o.rise = list.length > 1 ? y - o.tall / 2 : 0; y -= o.tall + 0.24; }
     this.chest.visible = chest; this.t0 = -1; this.pick = -1; this.useChest = chest; this.lid.rotation.x = 0;
   }
 
@@ -121,20 +135,21 @@ export class Stage {
     this.cam.aspect = aspect; this.cam.fov = 34; this.cam.position.set(Math.sin(t * 0.13) * 0.09, cy + 0.12 + Math.sin(t * 0.21) * 0.02, dist).add(HOME); this.cam.lookAt(HOME.x, HOME.y + cy - 0.06, HOME.z);
     this.cam.setViewOffset(1000, 1000 / aspect, 0, (lift * 1000) / aspect, 1000, 1000 / aspect);
     this.items.forEach((o, i) => {
-      const up = this.useChest ? easeOut(sat((e - 0.9 - i * 0.18) / 0.9)) : easeOut(sat(e / 0.45)), gap = tall ? 0 : 1.22, off = n > 1 ? i - (n - 1) / 2 : 0;
+      const up = this.useChest ? easeOut(sat((e - 0.9 - i * 0.18) / 0.9)) : easeOut(sat(e / 0.45)), gap = tall ? 0 : 1.22, off = n > 1 ? i - (n - 1) / 2 : 0, { doll, size } = o.m.userData, high = size.y * o.k, room = tall || doll ? 1 : Math.min(1, 0.5 / high), grow = doll ? 0 : tall ? 0.25 : clamp(0.54 / (high * room) - 1, 0, 0.25);   // on a wide screen a tall thing must not reach the words
       o.hot = damp(o.hot, focus === i || chosen === i ? 1 : 0, 8, dt); const gone = chosen >= 0 && chosen !== i ? 1 : 0; o.out = damp(o.out || 0, gone, 5, dt); o.in = damp(o.in || 0, chosen === i ? 1 : 0, 4, dt);
-      const x = off * gap * (1 - o.in), y = cy + (tall && n > 1 ? -off * 0.46 * (1 - o.in) : 0) + Math.sin(t * 1.3 + i * 2) * 0.012;
-      o.yaw += dt * (0.55 + o.hot * 0.5) + drag; o.spin.position.set(x * up, 0.42 + (y + (this.useChest ? 0.08 : 0) - 0.42) * up - o.out * 0.7, this.useChest ? -0.7 + 0.8 * up + o.in * 0.35 : 0.1 + o.hot * 0.06);
-      o.spin.rotation.set(0.10 + Math.sin(t * 0.7) * 0.04, Math.sin(o.yaw * 0.6) * 0.75 + drag, -0.10); o.spin.scale.setScalar((0.35 + 0.65 * up) * (1 + o.hot * 0.07 + o.in * 0.25) * (1 - o.out) * (tall ? 0.95 : small));
+      const x = off * gap * (1 - o.in), y = cy + (tall ? o.rise * (1 - o.in) : doll ? -0.07 : -o.in * 0.5 * Math.max(0, high * room - 0.3)) + Math.sin(t * 1.3 + i * 2) * 0.012;
+      o.m.userData.tick?.(dt, t, true); o.yaw += dt * (0.55 + o.hot * 0.5) + drag; o.spin.position.set(x * up, 0.42 + (y + (this.useChest ? 0.08 : 0) - 0.42) * up - o.out * 0.7, this.useChest ? -0.7 + 0.8 * up + o.in * 0.35 : 0.1 + o.hot * 0.06);
+      o.spin.rotation.set(0.10 + Math.sin(t * 0.7) * 0.04, Math.sin(o.yaw * 0.6) * 0.75 + drag, -0.10); o.spin.scale.setScalar((0.35 + 0.65 * up) * (1 + o.hot * 0.07 + o.in * grow) * room * (1 - o.out) * (tall ? 0.95 * (doll && n > 1 ? lerp(0.7, 1, o.in) : 1) : doll ? small * 0.84 : small));
     });
   }
   // The diver turns slowly on the spot, or as fast as you drag.
   #portray(t, dt, { aspect, lift, drag, small }) {
-    const d = this.who, tall = aspect < 1, D = tall ? 5.1 : 4.05 / small; this.joy = Math.max(0, this.joy - dt); d.cheer = this.joy > 0 ? 1 : 0; d.yaw += dt * 0.32 * (d.cheer ? 0 : 1) + drag * 0.9; this.warm.intensity = 0; this.floor.material.uniforms.uGlow.value = 0.25;
-    this.cam.aspect = aspect; this.cam.fov = 34; this.cam.position.set(Math.sin(t * 0.13) * 0.09, 1.32 + Math.sin(t * 0.21) * 0.02, D).add(HOME); this.cam.lookAt(HOME.x, HOME.y + 1.16, HOME.z); this.cam.setViewOffset(1000, 1000 / aspect, 0, (lift * 1000) / aspect, 1000, 1000 / aspect); this.crew.update(dt, t, [d], null);
+    const d = this.who, tall = aspect < 1, D = (tall ? 6.3 : 4.4 / small) * (d.move ? 1.16 : 1), mid = d.move ? 1.28 : 1.2; this.joy = Math.max(0, this.joy - dt); d.cheer = this.joy > 0 ? 1 : 0; if (d.move) d.moveT += dt; d.yaw += dt * 0.32 * (d.cheer ? (d.move ? 0.4 : 0) : 1) + drag * 0.9; this.warm.intensity = 0; this.floor.material.uniforms.uGlow.value = 0.25;
+    this.cam.aspect = aspect; this.cam.fov = 34; this.cam.position.set(Math.sin(t * 0.13) * 0.09, mid + 0.16 + Math.sin(t * 0.21) * 0.02, D).add(HOME); this.cam.lookAt(HOME.x, HOME.y + mid, HOME.z); this.cam.setViewOffset(1000, 1000 / aspect, 0, (lift * 1000) / aspect, 1000, 1000 / aspect); this.crew.update(dt, t, [d], null);
   }
   // Where item i sits on screen, in 0..1.
-  at(i) { const v = this.items[i].spin.getWorldPosition(new THREE.Vector3()).project(this.cam); return [v.x * 0.5 + 0.5, 0.5 - v.y * 0.5]; }
+  // Also how far down it reaches.
+  at(i) { const o = this.items[i], v = o.spin.getWorldPosition(new THREE.Vector3()), b = v.clone(); b.y -= o.tall / 2; v.project(this.cam); b.project(this.cam); return [v.x * 0.5 + 0.5, 0.5 - v.y * 0.5, 0.5 - b.y * 0.5]; }
 
   render(post, t) {
     const keep = U.uTide.value.z, amb = U.uAmb.value.clone(), ao = post.ao; U.uTide.value.z = 1e4; U.uAmb.value.set(1, 1, 1); U.uTime.value = t; post.ao = false; post.render(this.scene, this.cam, t); post.ao = ao; U.uTide.value.z = keep; U.uAmb.value.copy(amb);

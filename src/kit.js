@@ -7,6 +7,7 @@ import { RoundedBoxGeometry } from '../vendor/RoundedBoxGeometry.js';
 export const LOOK = {
   plain: 0, rock: 1, paint: 2, wood: 3, bone: 4, plaster: 5, coral: 6, corrugated: 7,
   tiles: 8, gold: 9, rainbow: 10, glass: 11, rubber: 12, pearl: 13, octopus: 14, lit: 15,
+  frost: 16, bloom: 17, lagoon: 18, lantern: 19,   // one for each season
 };
 // Surface ids used for footsteps and bullet impacts.
 export const SURF = { sand: 0, rock: 1, metal: 2, wood: 3, bone: 4, coral: 5, water: 6, wall: 7 };
@@ -43,7 +44,7 @@ export class Kit {
     const pos = geo.attributes.position, nor = geo.attributes.normal, uv = geo.attributes.uv;
     const d = this.cur, base = d.p.length / 3, cnt = pos.count;
     const r = Math.round((o.rough ?? 0.7) * 255), mt = Math.round((o.metal ?? 0) * 255);
-    const lk = (o.look ?? 0) * 16, tn = Math.round(((o.tint ?? 0) / 2) * 255), gl = Math.round((o.glow ?? 0) * 255);
+    const lk = (o.look ?? 0) * 8, tn = Math.round(((o.tint ?? 0) / 2) * 255), gl = Math.round((o.glow ?? 0) * 255);
     C1.set(o.color ?? 0xffffff).convertLinearToSRGB();
     let y0 = 0, y1 = 1;
     if (o.color2 !== undefined) {

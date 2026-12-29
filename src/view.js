@@ -1,8 +1,8 @@
 // What you hold: gun or knife, gloved hands, and all the movement that sells their weight.
 // Everything hangs off the camera at a third of real size, so it never pokes through walls.
 import * as THREE from 'three';
-import { GUNS, ITEM_IDS, TIERS } from './data.js';
-import { gun, keyOf, KNIVES, prop } from './guns.js';
+import { GUNS, ITEM_IDS, SUIT, suitOf, TIERS } from './data.js';
+import { coat, gun, keyOf, KNIVES, prop } from './guns.js';
 import { ball, Kit, lathe, LOOK, rbox, ring, tube, xf } from './kit.js';
 import { material, U } from './materials.js';
 import { coil, gloves } from './octo.js';
@@ -10,8 +10,12 @@ import { clamp, damp, easeInOut, easeOut, lerp, sat } from './util.js';
 
 const S = 0.34;
 const PLAIN = { glove: { color: 0x9c2003, rough: 0.46, look: LOOK.rubber }, seam: { color: 0x5a1002, rough: 0.55, look: LOOK.rubber }, cloth: { color: 0x7a4206, rough: 0.85, look: LOOK.rubber } };
-let GLOVE = PLAIN.glove, SEAM = PLAIN.seam, CLOTH = PLAIN.cloth, SKIN = '';   // what the hands being built are wearing
 const KNIT = { color: 0xcfc4a4, rough: 0.95, look: LOOK.rubber }, BRASS = { color: 0xd9a548, metal: 1, rough: 0.24 };
+let GLOVE = PLAIN.glove, SEAM = PLAIN.seam, CLOTH = PLAIN.cloth, SEAL = BRASS, CUFF = KNIT, SKIN = '';   // what the hands being built are wearing
+// The hands of a suit: gloves and sleeves in its colours, with the finish itself round the wrist.
+const suited = (finish) => { const dim = (hex, m) => { const f = (v) => Math.round(255 * Math.min(1, (((hex >> v) & 255) / 255) ** 2.2 * m)); return (f(16) << 16) | (f(8) << 8) | f(0); }, [cloth, hand] = SUIT[finish], { shell, trim } = coat(finish); return { glove: { color: dim(hand, 1), rough: 0.46, look: LOOK.rubber }, seam: { ...trim }, cloth: { color: dim(cloth, 0.95), rough: 0.85, look: LOOK.rubber }, seal: shell, cuff: shell }; };
+// The streak a blade leaves in the air, from the back edge to the point.
+const STREAK = { gilt: [[1.3, 0.52, 0.05], [1.6, 1.2, 0.5]], cutlass: [[0.5, 0.36, 0.62], [1.15, 1.05, 1.25]], icicle: [[0.04, 0.34, 0.95], [0.8, 1.3, 1.6]], branch: [[1.1, 0.14, 0.2], [1.7, 0.72, 0.42]], breaker: [[0.0, 0.5, 0.56], [0.95, 1.6, 1.3]], lure: [[0.42, 0.08, 1.2], [0.08, 1.2, 1.5]] }, FAINT = [[0.19, 0.26, 0.28], [0.19, 0.26, 0.28]];
 
 const finger = (K, pts, r) => { const o = GLOVE; K.add(tube(pts, (t) => r * (1.04 - 0.16 * t), 14, 9), null, o); K.add(ball(r * 0.88, 9, 7), xf(...pts[pts.length - 1]), o); K.add(ball(r * 1.05, 9, 7), xf(...pts[0]), o); };
 // Gauntlet, wrist seal and sleeve running from the wrist back to the elbow.
@@ -20,7 +24,7 @@ function arm(K, wrist, elbow, left = false) {
   K.push(m);
   K.add(lathe([[0.024, -0.035], [0.029, -0.01], [0.0315, 0.02], [0.036, 0.055], [0.0415, 0.088], [0.044, 0.094], [0.0415, 0.099], [0.036, 0.097]], 20), null, GLOVE);
   for (const y of [0.062, 0.073]) K.add(ring(0.0385 + (y - 0.062) * 0.35, 0.0022, 22, 6), xf(0, y, 0, Math.PI / 2, 0, 0), SEAM);
-  K.add(lathe([[0.035, 0.09], [0.038, 0.098], [0.0375, 0.125], [0.039, 0.133]], 18), null, KNIT); K.add(ring(0.0415, 0.0062, 26, 9), xf(0, 0.138, 0, Math.PI / 2, 0, 0), BRASS); for (let i = 0; i < 6; i++) K.add(ball(0.0042, 7, 5), xf(Math.cos(i * 1.047) * 0.0475, 0.138, Math.sin(i * 1.047) * 0.0475), BRASS);
+  K.add(lathe([[0.035, 0.09], [0.038, 0.098], [0.0375, 0.125], [0.039, 0.133]], 18), null, CUFF); K.add(ring(0.0415, 0.0062, 26, 9), xf(0, 0.138, 0, Math.PI / 2, 0, 0), SEAL); for (let i = 0; i < 6; i++) K.add(ball(0.0042, 7, 5), xf(Math.cos(i * 1.047) * 0.0475, 0.138, Math.sin(i * 1.047) * 0.0475), SEAL);
   K.add(lathe([[0.039, 0.142], [0.047, 0.152], [0.0455, 0.175], [0.051, 0.2], [0.0495, 0.23], [0.057, 0.26], [0.056, L]], 18), null, CLOTH);
   if (SKIN) coil(K, SKIN, (y) => (y < 0.09 ? lerp(0.031, 0.044, sat(y / 0.09)) : lerp(0.046, 0.057, sat((y - 0.12) / 0.14))), L - 0.01, 0.022, left ? -2.6 : 2.6, left ? 0.9 : 2.2);
   K.pop();
@@ -66,7 +70,7 @@ export class View {
   // Gloves and sleeves for a skin: right hand on a grip, right round a knife, left under a fore-end, left round a pistol.
   dress(skin) {
     if (this.skin === skin) return; this.skin = skin; if (!this.wardrobe.has(skin)) {
-      const c = skin ? gloves(skin) : PLAIN; GLOVE = c.glove; SEAM = c.seam; CLOTH = c.cloth; SKIN = skin; const mk = (f) => { const K = new Kit(); f(K); const m = new THREE.Mesh(K.geometry(), material('view')); m.receiveShadow = true; m.frustumCulled = false; m.visible = false; return m; };
+      const s = suitOf(skin), c = s ? suited(s) : skin ? gloves(skin) : PLAIN; GLOVE = c.glove; SEAM = c.seam; CLOTH = c.cloth; SEAL = c.seal || BRASS; CUFF = c.cuff || KNIT; SKIN = s ? '' : skin; const mk = (f) => { const K = new Kit(); f(K); const m = new THREE.Mesh(K.geometry(), material('view')); m.receiveShadow = true; m.frustumCulled = false; m.visible = false; return m; };
       this.wardrobe.set(skin, { right: mk((K) => { fist(K, true); arm(K, [0.018, -0.028, 0.07], [0.06, -0.17, 0.44]); }), rightK: mk((K) => { fist(K, false); arm(K, [0.018, -0.028, 0.07], [0.05, -0.12, 0.46]); }), left: mk((K) => { cup(K); arm(K, [-0.032, -0.056, 0.058], [-0.17, -0.25, 0.36], true); }), leftF: mk((K) => { K.push(xf(0, 0, 0, 0, 0, 0, -1.09, 1.09, 1.09)); fist(K, false); K.pop(); arm(K, [-0.02, -0.03, 0.076], [-0.11, -0.2, 0.42], true); }) });
     }
     const w = this.wardrobe.get(skin); for (const k of ['right', 'rightK', 'left', 'leftF']) { const old = this[k], on = old?.visible; old?.removeFromParent(); this[k] = w[k]; w[k].visible = !!on; if (old) { w[k].position.copy(old.position); w[k].rotation.copy(old.rotation); } } this.gunG.add(this.right, this.rightK); this.sway.add(this.left, this.leftF);
@@ -77,11 +81,11 @@ export class View {
       fragmentShader: 'varying vec2 u; uniform float k,s; void main(){ float r=length(u), a=atan(u.y,u.x); float st=pow(abs(sin(a*2.5+s*17.)),6.)*(.6+.4*sin(a*3.-s*9.)); float c=exp(-r*(9.5-7.*st))*smoothstep(1.,.55,r); vec3 col=mix(vec3(1.,.34,.06),vec3(1.,.90,.62),smoothstep(.12,.6,c)); gl_FragColor=vec4(col*c*k*6.5,1.); }' });
     this.fl = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), m); this.fl.frustumCulled = false; this.fl.renderOrder = 9; this.sway.add(this.fl); this.fl.visible = false;
   }
-  // Ribbon left by the blade. The winner's knife paints a rainbow, the daily one a streak of gold.
+  // Ribbon left by the blade. The winner's knife paints a rainbow, the others a streak of their own colours.
   #trail() {
     const N = (this.tn = 18), g = new THREE.BufferGeometry(); this.tp = new Float32Array(N * 6); this.ta = new Float32Array(N * 4); g.setAttribute('position', new THREE.BufferAttribute(this.tp, 3)); g.setAttribute('uv', new THREE.BufferAttribute(this.ta, 2)); const ix = []; for (let i = 0; i < N - 1; i++) ix.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2); g.setIndex(ix);
-    this.trailM = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { rb: { value: 0 }, k: { value: 0 }, uTime: U.uTime }, vertexShader: 'varying vec2 u; void main(){ u=uv; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); }',
-      fragmentShader: 'varying vec2 u; uniform float rb,k,uTime; void main(){ float a=(1.-u.x)*(1.-u.x)*smoothstep(0.,.25,u.y)*k; vec3 h=.5+.5*cos(6.28318*(u.y*.85+u.x*.4-uTime*.6+vec3(0.,.33,.67))); vec3 c=rb<.5?vec3(.55,.75,.8)*.35:rb<1.5?h*h*2.6:mix(vec3(1.3,.52,.05),vec3(1.6,1.2,.5),u.y*u.y); gl_FragColor=vec4(c*a,1.); }' });
+    this.trailM = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { rb: { value: 0 }, k: { value: 0 }, ca: { value: new THREE.Vector3() }, cb: { value: new THREE.Vector3() }, uTime: U.uTime }, vertexShader: 'varying vec2 u; void main(){ u=uv; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); }',
+      fragmentShader: 'varying vec2 u; uniform float rb,k,uTime; uniform vec3 ca,cb; void main(){ float a=(1.-u.x)*(1.-u.x)*smoothstep(0.,.25,u.y)*k; vec3 h=.5+.5*cos(6.28318*(u.y*.85+u.x*.4-uTime*.6+vec3(0.,.33,.67))); vec3 c=rb>.5?h*h*2.6:mix(ca,cb,u.y*u.y); gl_FragColor=vec4(c*a,1.); }' });
     this.trail = new THREE.Mesh(g, this.trailM); this.trail.frustumCulled = false; this.trail.renderOrder = 8; this.hist = [];
   }
 
@@ -98,6 +102,8 @@ export class View {
     return this.models.get(k);
   }
 
+  // Have a weapon ready in every grade, so that picking it up does not hold up the picture.
+  warm(id, finish) { for (let i = 0; i < TIERS.length; i++) this.#model(id, finish, i); }
   // Swap to a weapon. id null = empty hands.
   set(id, finish = '', tier = 0) {
     if (this.cur) this.gunG.remove(this.cur);
@@ -180,6 +186,6 @@ export class View {
     if (on) { const m = this.cur.matrixWorld, len = this.id === 'shucker' ? 0.17 : 0.25; h.unshift({ a: new THREE.Vector3(0, 0, -0.06).applyMatrix4(m), b: new THREE.Vector3(0, 0.02, -len).applyMatrix4(m), t: 0 }); if (h.length > this.tn) h.pop(); }
     this.trail.visible = h.length > 1; if (h.length < 2) return;
     for (let i = 0; i < this.tn; i++) { const p = h[Math.min(i, h.length - 1)]; p.a.toArray(this.tp, i * 6); p.b.toArray(this.tp, i * 6 + 3); const u = sat(p.t / 0.24); this.ta[i * 4] = u; this.ta[i * 4 + 1] = 0; this.ta[i * 4 + 2] = u; this.ta[i * 4 + 3] = 1; }
-    const g = this.trail.geometry; g.attributes.position.needsUpdate = g.attributes.uv.needsUpdate = true; this.trailM.uniforms.rb.value = { rainbow: 1, gilt: 2 }[this.id] || 0; this.trailM.uniforms.k.value = 1;
+    const g = this.trail.geometry; g.attributes.position.needsUpdate = g.attributes.uv.needsUpdate = true; const q = this.trailM.uniforms, [ca, cb] = STREAK[this.id] || FAINT; q.rb.value = this.id === 'rainbow' ? 1 : 0; q.ca.value.fromArray(ca); q.cb.value.fromArray(cb); q.k.value = 1;
   }
 }

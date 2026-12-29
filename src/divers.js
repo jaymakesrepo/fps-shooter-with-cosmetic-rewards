@@ -1,20 +1,22 @@
 // The other divers: brass-helmeted figures drawn as shared rigid parts, posed every frame.
 import * as THREE from 'three';
-import { SUITS, TIERS, YOU } from './data.js';
-import { gunGeometry, keyOf, prop } from './guns.js';
+import { SUIT, suitOf, SUITS, TIERS, YOU } from './data.js';
+import { coat, gunGeometry, keyOf, prop } from './guns.js';
 import { ball, cyl, Kit, lathe, LOOK, pill, rbox, ring, tube, xf } from './kit.js';
 import { material } from './materials.js';
+import { MOVES } from './moves.js';
 import { KIND, Octo } from './octo.js';
-import { clamp, damp, dampAng, angDiff, easeInOut, lerp, sat, TAU } from './util.js';
+import { clamp, damp, dampAng, angDiff, easeInOut, lerp, sat, smooth, TAU } from './util.js';
 
 const MAX = 21;
 const BRASS = { color: 0xd9a548, metal: 1, rough: 0.24 }, DARK = { color: 0x0e1112, metal: 0.4, rough: 0.5 }, LEAD = { color: 0x3a4044, metal: 0.8, rough: 0.5 }, GLASS = { color: 0x061a20, rough: 0.04, look: LOOK.glass };
 const A = { tint: 1, rough: 0.24, metal: 0.15 }, B = { tint: 2, rough: 0.86, look: LOOK.rubber }, G = { color: 0x9c2003, rough: 0.5, look: LOOK.rubber }, G2 = { color: 0x9a9a9a, tint: 1, rough: 0.5, look: LOOK.rubber };
+const PAINT = A, FIT = BRASS;
 // A sleeve with folds, hanging down from its joint.
 const sleeve = (L, r0, r1, n = 4) => { const p = []; for (let i = 0; i <= n * 4; i++) { const t = i / (n * 4); p.push([lerp(r0, r1, t) * (1 + 0.075 * Math.cos(t * n * TAU)), -L * t]); } p.reverse(); return lathe([[0.001, -L - r1 * 0.5], ...p, [r0 * 0.7, r0 * 0.6], [0.001, r0 * 0.8]], 14); };
 
 const PARTS = {
-  helmet(K) {
+  helmet(K, A = PAINT, BRASS = FIT) {
     K.push(xf(0, 0.19, 0)); K.add(ball(0.222, 26, 18), xf(0, 0, 0, 0, 0, 0, 1, 1.03, 1), A);
     K.add(ball(0.17, 22, 14), xf(0, -0.004, -0.085, 0, 0, 0, 1, 1, 0.9), GLASS); K.add(ring(0.163, 0.022, 30, 9), xf(0, -0.004, -0.142, 0.03, 0, 0), BRASS); K.add(ring(0.176, 0.014, 30, 7), xf(0, -0.004, -0.115), DARK);
     for (const s of [1, -1]) { K.add(ring(0.07, 0.014, 20, 7), xf(s * 0.207, 0.02, 0.025, 0, Math.PI / 2, 0), BRASS); K.add(ball(0.066, 12, 8), xf(s * 0.196, 0.02, 0.025, 0, 0, 0, 0.35, 1, 1), GLASS); }
@@ -23,7 +25,7 @@ const PARTS = {
     K.add(cyl(0.036, 0.046, 0.07, 14), xf(-0.165, 0.165, -0.07, -Math.PI / 2, 0, 0), BRASS); K.add(cyl(0.038, 0.038, 0.012, 14), xf(-0.165, 0.165, -0.108, -Math.PI / 2, 0, 0), { color: 0xffe6a8, glow: 0.72 });
     K.pop(); K.add(lathe([[0.215, -0.055], [0.225, -0.03], [0.2, 0.0], [0.19, 0.03], [0.17, 0.035]], 26), null, BRASS); for (let i = 0; i < 8; i++) K.add(ball(0.014, 7, 5), xf(Math.cos(i * 0.785 + 0.4) * 0.212, -0.028, Math.sin(i * 0.785 + 0.4) * 0.212), BRASS);
   },
-  torso(K) { // origin at the waist
+  torso(K, A = PAINT, BRASS = FIT) { // origin at the waist
     K.add(lathe([[0.16, -0.04], [0.185, 0.02], [0.18, 0.08], [0.205, 0.14], [0.2, 0.2], [0.222, 0.27], [0.225, 0.36], [0.2, 0.43], [0.14, 0.47], [0.001, 0.47]], 20), xf(0, 0, 0, 0, 0, 0, 1.06, 1, 0.78), B);
     K.add(lathe([[0.232, 0.0], [0.236, 0.03], [0.2, 0.1], [0.14, 0.135]], 22), xf(0, 0.345, 0, 0, 0, 0, 1.04, 1, 0.86), A); K.add(ring(0.232, 0.014, 26, 6), xf(0, 0.35, 0, Math.PI / 2, 0, 0, 1.04, 0.86, 1), BRASS);
     K.add(rbox(0.1, 0.08, 0.03, 0.012, 2), xf(0, 0.25, -0.165), BRASS); K.add(cyl(0.028, 0.028, 0.02, 14), xf(0, 0.25, -0.185, Math.PI / 2, 0, 0), { color: 0xe8e2d0, rough: 0.3 });
@@ -42,6 +44,8 @@ const PARTS = {
   shin(K) { K.add(ball(0.092, 14, 9), null, B); K.add(sleeve(0.36, 0.09, 0.072, 4), null, B); K.add(rbox(0.12, 0.13, 0.05, 0.02, 2), xf(0, -0.02, -0.072), DARK); K.add(ring(0.08, 0.015, 20, 7), xf(0, -0.33, 0, Math.PI / 2, 0, 0), BRASS); },
   boot(K) { K.add(cyl(0.088, 0.078, 0.12, 16), xf(0, 0.0, 0.0), DARK); K.add(rbox(0.155, 0.1, 0.29, 0.045, 3), xf(0, -0.055, -0.05), { color: 0x2a1408, rough: 0.55, look: LOOK.rubber }); K.add(rbox(0.158, 0.07, 0.1, 0.032, 3), xf(0, -0.066, -0.15), BRASS); K.add(rbox(0.17, 0.036, 0.32, 0.012, 2), xf(0, -0.104, -0.05), LEAD); K.add(rbox(0.162, 0.022, 0.035, 0.006, 1), xf(0, -0.01, -0.06), BRASS); },
 };
+// The parts that take the finish of a suit.
+const dressed = (part, finish) => { const k = `${part}*${finish}`; if (!shapes[k]) { const K = new Kit(), c = coat(finish); PARTS[part](K, c.shell, c.trim); shapes[k] = K.geometry(); } return shapes[k]; };
 const N_PER = { helmet: 1, torso: 1, pole: 1, flag: 1, hips: 1, uarm: 2, farm: 2, glove: 2, glove2: 2, thigh: 2, shin: 2, boot: 2 };
 const UA = 0.29, FA = 0.27, TH = 0.42, SH = 0.40;
 
@@ -65,8 +69,8 @@ const shapes = {}, share = (g) => { const o = new THREE.BufferGeometry(); for (c
 // max: the most divers at once.
 export class Divers {
   constructor(scene, max = MAX) {
-    this.max = max; this.scene = scene; this.mesh = {}; this.n = {}; this.guns = new Map(); this.st = new Map(); this.head = v();
-    const lin = (h) => [((h >> 16) & 255) / 255, ((h >> 8) & 255) / 255, (h & 255) / 255]; this.octo = new Map(); this.plain = SUITS.length + 1; this.hands = Object.fromEntries(Object.entries(KIND).map(([id, k]) => [id, lin(k.hand).map((c) => c * c * 1.7)])); this.suits = [...SUITS, YOU, ...Object.values(KIND).map((k) => k.suit)].map(([a, b]) => { const p = lin(a), q = lin(b); return [p.map((c) => c * c * 1.1), q.map((c) => c * c * 0.9)]; });
+    this.max = max; this.scene = scene; this.mesh = {}; this.more = new Map(); this.guns = new Map(); this.st = new Map(); this.head = v();
+    const lin = (h) => [((h >> 16) & 255) / 255, ((h >> 8) & 255) / 255, (h & 255) / 255]; this.octo = new Map(); this.plain = SUITS.length + 1; const glove = (h) => lin(h).map((c) => c * c * 1.7); this.hands = { ...Object.fromEntries(Object.entries(KIND).map(([id, k]) => [id, glove(k.hand)])), ...Object.fromEntries(Object.entries(SUIT).map(([id, s]) => [id, glove(s[1])])) }; this.wears = [...Object.keys(KIND), ...Object.keys(SUIT)]; this.suits = [...SUITS, YOU, ...Object.values(KIND).map((k) => k.suit), ...Object.values(SUIT).map(([cloth, , flag]) => [flag, cloth])].map(([a, b]) => { const p = lin(a), q = lin(b); return [p.map((c) => c * c * 1.1), q.map((c) => c * c * 0.9)]; });
     for (const k in PARTS) { if (!shapes[k]) { const K = new Kit(); PARTS[k](K); shapes[k] = K.geometry(); } this.mesh[k] = this.#inst(share(shapes[k]), N_PER[k] * max); }
     this.bells = this.#inst(share(prop('bell')), max); this.cable = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.02, 0.02, 1, 6).translate(0, 0.5, 0), new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.6 }), max * 2); this.cable.frustumCulled = false; scene.add(this.cable);
   }
@@ -76,25 +80,28 @@ export class Divers {
   }
   #put(m, mat, s, tint) { const i = m.count++; mat.toArray(m.instanceMatrix.array, i * 16); const c = this.suits[s], A = m.geometry.attributes.iTintA.array, B = m.geometry.attributes.iTintB.array, a = tint || c[0], b = c[1]; for (let k = 0; k < 3; k++) { A[i * 3 + k] = a[k]; B[i * 3 + k] = b[k]; } }
   #gun(id, finish) { const k = keyOf(id, finish); if (!this.guns.has(k)) this.guns.set(k, this.#inst(share(gunGeometry(id, finish).geometry), this.max)); return this.guns.get(k); }
+  // A part or a bell in one of the finishes. Hardly anyone has one, so each is made when first needed, for one diver.
+  #fine(part, finish) { const k = `${part}*${finish}`; if (!this.more.has(k)) this.more.set(k, this.#inst(share(part === 'bell' ? prop(k) : dressed(part, finish)), 1)); return this.more.get(k); }
   drop(id) { this.octo.get(id)?.free(); this.octo.delete(id); }
   // An octopus is made the first time somebody wears it. Only you ever do, so there is one of each.
   wear(id, h) { if (!this.octo.has(id)) this.octo.set(id, new Octo(this.scene, id, h)); return this.octo.get(id); }
 
   // list: actors to draw. skip: the one whose eyes we are looking through.
   update(dt, t, list, skip) {
-    for (const k in this.mesh) this.mesh[k].count = 0; for (const m of this.guns.values()) m.count = 0; this.bells.count = 0; this.cable.count = 0; for (const o of this.octo.values()) o.used = false;
+    for (const k in this.mesh) this.mesh[k].count = 0; for (const m of this.guns.values()) m.count = 0; for (const m of this.more.values()) m.count = 0; this.bells.count = 0; this.cable.count = 0; for (const o of this.octo.values()) o.used = false;
     for (const d of list) {
-      const s = d.skin ? this.plain + Object.keys(KIND).indexOf(d.skin) : d.suitId % this.plain;
-      if (d.bell) { const b = d.bell; M.compose(P.set(b.x, b.y, b.z), QQ.setFromEuler(E.set(b.tx || 0, b.yaw || 0, b.tz || 0)), ONE); this.#put(this.bells, M, s); if (b.falling) this.#wire(P.set(b.x, b.y + 2.8, b.z), 0.05); }
+      const w = suitOf(d.skin), s = d.skin ? this.plain + this.wears.indexOf(w || d.skin) : d.suitId % this.plain;
+      if (d.bell) { const b = d.bell; M.compose(P.set(b.x, b.y, b.z), QQ.setFromEuler(E.set(b.tx || 0, b.yaw || 0, b.tz || 0)), ONE); this.#put(d.dome ? this.#fine('bell', d.dome) : this.bells, M, s); if (b.falling) this.#wire(P.set(b.x, b.y + 2.8, b.z), 0.05); }
       if (d === skip || d.state === 'bell' || d.state === 'gone') continue;
-      this.#pose(d, s, dt, t);
+      this.#pose(d, s, w, dt, t);
     }
     const flush = (m) => { m.instanceMatrix.needsUpdate = true; m.geometry.attributes.iTintA.needsUpdate = m.geometry.attributes.iTintB.needsUpdate = true; m.visible = m.count > 0; };
-    for (const k in this.mesh) flush(this.mesh[k]); for (const m of this.guns.values()) flush(m); flush(this.bells); for (const o of this.octo.values()) if (o.on !== o.used) o.show(o.used); this.cable.instanceMatrix.needsUpdate = true; this.cable.visible = this.cable.count > 0;
+    for (const k in this.mesh) flush(this.mesh[k]); for (const m of this.guns.values()) flush(m); for (const m of this.more.values()) flush(m); flush(this.bells); for (const o of this.octo.values()) if (o.on !== o.used) o.show(o.used); this.cable.instanceMatrix.needsUpdate = true; this.cable.visible = this.cable.count > 0;
   }
   #wire(p, r = 0.02) { M2.makeScale(r / 0.02, 120, r / 0.02).setPosition(p); M2.toArray(this.cable.instanceMatrix.array, this.cable.count++ * 16); }
 
-  #pose(d, s, dt, t) {
+  // s: which colours. w: the finish of a suit, if it is wearing one of those.
+  #pose(d, s, w, dt, t) {
     let q = this.st.get(d.id); if (!q || q.d !== d) this.st.set(d.id, (q = { d, ph: Math.random() * 6, legs: d.yaw, hip: 0.88, aim: 0, lean: 0, roll: 0, mv: 0, dead: 0, low: 0 }));
     const m = this.mesh, sp = Math.hypot(d.vx, d.vz), reel = d.state === 'reel', slide = d.slideT > 0 ? 1 : 0, air = d.ground || reel ? 0 : 1, crouch = sat((1.75 - d.h) / 0.6);
     q.mv = damp(q.mv, d.ground ? sat(sp / 3) : 0, 10, dt); q.aim = damp(q.aim, d.aimT > 0 && d.gun ? 1 : 0, 9, dt); q.slide = damp(q.slide || 0, slide, 10, dt); q.air = damp(q.air || 0, air, 9, dt); q.low = damp(q.low, d.state === 'felled' ? 1 : 0, 8, dt); q.flinch = Math.max(0, (d.flinch || 0));
@@ -103,15 +110,17 @@ export class Divers {
     const L = 1.25 + sp * 0.17; q.ph += ((sp * dt) / L) * TAU * back; const hipH = lerp(lerp(lerp(0.89, 0.56, crouch), 0.36, q.slide), 0.45, q.low) - (reel ? 0 : Math.abs(Math.sin(q.ph)) * 0.035 * q.mv); q.hip = damp(q.hip, hipH, 16, dt);
     q.lean = damp(q.lean, reel ? 0 : lerp(clamp(sp * 0.032 * back, -0.12, 0.26) + crouch * 0.26, -0.5, q.slide) * (1 - q.low) + q.low * (1.02 + Math.sin(t * 2.2) * 0.04), 9, dt);
     let rx = 0, rz = 0, by = d.y; if (reel) { const w = d.reelT; rx = Math.sin(w * 2.6) * 0.22 * Math.min(1, w); rz = Math.cos(w * 2.1) * 0.2 * Math.min(1, w); }
+    // A victory move takes the whole body over, quickly but not at once.
+    const mv = d.cheer > 0 && MOVES[d.move] ? MOVES[d.move].pose(d.moveT || 0) : null, k = (q.act = mv ? damp(q.act || 0, 1, 14, dt) : 0); let hip = q.hip, turn = q.legs; q.mvd = mv; if (mv) { hip = lerp(q.hip, 0.89 + mv.y, k); rx = mv.rx * k; rz = mv.rz * k; turn += mv.ry; }
     // Body frame at the hips.
-    MB.compose(P.set(d.x, by + q.hip, d.z), QQ.setFromEuler(E.set(rx, q.legs, rz, 'YXZ')), ONE); this.#put(m.hips, MB, s);
+    MB.compose(P.set(d.x, by + hip, d.z), QQ.setFromEuler(E.set(rx, turn, rz, 'YXZ')), ONE); this.#put(m.hips, MB, s);
     const twist = angDiff(q.legs, d.yaw), nod = reel ? 0.35 : clamp(d.pitch, -1.2, 1.2);
-    M.compose(P.set(0, 0.03, 0), QQ.setFromEuler(E.set(-q.lean + nod * 0.22 * q.aim - q.flinch * 0.25, twist * 0.85, Math.sin(q.ph) * 0.04 * q.mv, 'YXZ')), ONE); MC.multiplyMatrices(MB, M); this.#put(m.torso, MC, s);
-    if (!d.skin) { this.#put(m.pole, MC, s); M.compose(P.set(0.125, 0.86, 0.285), QQ.setFromEuler(E.set(0, -1.2 + Math.sin(t * 5 + d.id) * 0.25 - Math.min(1.1, sp * 0.1), Math.sin(t * 7 + d.id) * 0.08, 'YXZ')), ONE); M2.multiplyMatrices(MC, M); this.#put(m.flag, M2, s); }
+    M.compose(P.set(0, 0.03, 0), QQ.setFromEuler(E.set(-q.lean + nod * 0.22 * q.aim - q.flinch * 0.25 - (mv ? mv.lean * k : 0), twist * 0.85 + (mv ? mv.twist * k : 0), Math.sin(q.ph) * 0.04 * q.mv + (mv ? mv.side * k : 0), 'YXZ')), ONE); MC.multiplyMatrices(MB, M); this.#put(w ? this.#fine('torso', w) : m.torso, MC, s); const oct = d.skin && !w;
+    if (!oct) { this.#put(m.pole, MC, s); M.compose(P.set(0.125, 0.86, 0.285), QQ.setFromEuler(E.set(0, -1.2 + Math.sin(t * 5 + d.id) * 0.25 - Math.min(1.1, sp * 0.1), Math.sin(t * 7 + d.id) * 0.08, 'YXZ')), ONE); M2.multiplyMatrices(MC, M); this.#put(m.flag, M2, s); }
     // Helmet looks where they look.
-    a3.set(0, 0.475, 0).applyMatrix4(MC); M.compose(a3, QQ.setFromEuler(E.set(nod * 0.8 + (reel ? Math.sin(d.reelT * 3) * 0.15 : 0), d.yaw + (reel ? rz : 0), 0, 'YXZ')), ONE); if (d.skin) { const o = this.wear(d.skin); o.used = true; o.update(dt, t, M, MC, { cheer: d.cheer > 0 ? 1 : 0, loose: reel ? 1 : 0 }); } else this.#put(m.helmet, M, s); this.head.copy(a3);
+    a3.set(0, 0.475, 0).applyMatrix4(MC); M.compose(a3, QQ.setFromEuler(E.set(nod * 0.8 + (reel ? Math.sin(d.reelT * 3) * 0.15 : 0), d.yaw + (reel ? rz : 0), 0, 'YXZ')), ONE); if (mv) M.multiplyMatrices(MC, M2.compose(P.set(0, 0.475, 0), QQ.setFromEuler(E.set(mv.nod * k, mv.look * k, 0, 'YXZ')), ONE)); if (oct) { const o = this.wear(d.skin); o.used = true; o.update(dt, t, M, MC, { cheer: d.cheer > 0 && !mv?.air ? 1 : 0, loose: reel ? 1 : 0 }); } else this.#put(w ? this.#fine('helmet', w) : m.helmet, M, s); this.head.copy(a3);
     if (reel) this.#wire(P.set(a3.x, a3.y + 0.42, a3.z), 0.013);
-    this.#legs(d, q, s, reel); this.#arms(d, q, s, dt, t, reel, sp);
+    this.#legs(d, q, s, reel); this.#arms(d, q, s, w, dt, t, reel, sp);
   }
 
   #legs(d, q, s, reel) {
@@ -125,12 +134,13 @@ export class Divers {
       if (q.low > 0.02) { fz = lerp(fz, 0.44 + c * 0.1 * q.mv, q.low); fy = lerp(fy, 0.1, q.low); tilt = lerp(tilt, -1.1, q.low); }
       const foot = v(), fwd = v().set(-sy, 0, -cy);
       if (reel) { const w = Math.sin(d.reelT * 5.5 + i * 2.4); foot.set(sd * 0.13, -0.76 + w * 0.05, 0.1 - w * 0.22).applyMatrix4(MB); tilt = -0.7; } else { foot.set(d.x + cy * fx + sy * fz, 0, d.z - sy * fx + cy * fz); const g = d.floorAt ? d.floorAt(foot.x, foot.z) : d.y; foot.y = d.ground ? clamp(g, d.y - 0.35, d.y + 0.4) + fy : d.y + fy; }
+      const mv = q.mvd; if (mv) { const [x, y, z] = i ? mv.l : mv.r, yaw = q.legs + mv.ry, c2 = Math.cos(yaw), s2 = Math.sin(yaw); fwd.set(0, 0, -1).transformDirection(MB); a3.set(d.x + c2 * x + s2 * z, 0, d.z - s2 * x + c2 * z); a3.y = clamp(d.floorAt ? d.floorAt(a3.x, a3.z) : d.y, d.y - 0.35, d.y + 0.4) + y; a3.lerp(a2.set(x, y - 0.89, z).applyMatrix4(MB), mv.air); foot.lerp(a3, q.act); tilt = lerp(tilt, -0.55 * mv.air - 1.1 * Math.max(0, y - 0.16) * (1 - mv.air), q.act); }
       const knee = bend(hip, foot, TH, SH, fwd).clone(); seg(hip, knee, fwd, M); this.#put(m.thigh, M, s); seg(knee, foot, fwd, M); this.#put(m.shin, M, s);
-      M.compose(foot, QQ.setFromEuler(E.set(tilt, q.legs - sd * 0.12, 0, 'YXZ')), ONE); this.#put(m.boot, M, s);
+      M.compose(foot, QQ.setFromEuler(E.set(tilt, mv ? -sd * 0.12 : q.legs - sd * 0.12, 0, 'YXZ')), ONE); if (mv) M.premultiply(M2.extractRotation(MB)).setPosition(foot); this.#put(m.boot, M, s);
     }
   }
 
-  #arms(d, q, s, dt, t, reel, sp) {
+  #arms(d, q, s, w, dt, t, reel, sp) {
     const m = this.mesh, armed = d.gun && !reel && !(d.useT > 0), knife = !d.gun && d.slashT > 0, out = v().set(1, 0, 0).transformDirection(MC), fwdC = v().set(0, 0, -1).transformDirection(MC), hands = [v(), v()];
     let dir = null;
     if (armed) { // carry the gun low until there is something to point it at
@@ -144,11 +154,12 @@ export class Divers {
       if (reel) hands[i].set(sd * (0.38 + 0.08 * Math.sin(d.reelT * 6 + i)), 0.28 + 0.2 * Math.sin(d.reelT * 7 + i * 2), -0.12); else if (d.cheer > 0) hands[i].set(sd * 0.3, 0.86 + Math.sin(t * 9 + i) * 0.05, -0.12); else if (d.useT > 0) hands[i].set(sd * 0.07, 0.24 + Math.sin(t * 8 + i * 3) * 0.03, -0.32); else if (knife && !i) { const w = sat(1 - d.slashT / 0.35); hands[i].set(lerp(0.42, -0.2, w), 0.36, -0.46 + Math.abs(w - 0.5) * 0.3); } else hands[i].set(sd * (0.29 + 0.03 * q.mv), 0.0 + Math.abs(sw) * 0.09 * q.mv, -0.06 - sw * (0.1 + Math.min(sp, 8) * 0.032) * q.mv);
       hands[i].applyMatrix4(MC);
       if (q.low > 0.02) { const cy = Math.cos(q.legs), sy = Math.sin(q.legs), fx = sd * 0.2, fz = -0.55 - sw * 0.14 * q.mv; a3.set(d.x + cy * fx + sy * fz, 0, d.z - sy * fx + cy * fz); a3.y = clamp(d.floorAt ? d.floorAt(a3.x, a3.z) : d.y, d.y - 0.3, d.y + 0.35) + 0.07; hands[i].lerp(a3, q.low); }
+      if (q.mvd) hands[i].lerp(a3.fromArray(i ? q.mvd.L : q.mvd.R).applyMatrix4(MC), q.act);
     }
     for (let i = 0; i < 2; i++) {
-      const sd = i ? -1 : 1, sh = v().set(sd * 0.245, 0.385, 0.01).applyMatrix4(MC), pole = v().copy(out).multiplyScalar(sd * (armed ? 0.55 : 0.35)).addScaledVector(fwdC, -0.55); pole.y -= reel || d.cheer > 0 ? 0.1 : 0.75;
+      const sd = i ? -1 : 1, sh = v().set(sd * 0.245, 0.385, 0.01).applyMatrix4(MC), pole = v().copy(out).multiplyScalar(sd * (armed ? 0.55 : 0.35)).addScaledVector(fwdC, -0.55); pole.y -= q.mvd ? lerp(0.75, 0.05, smooth(0.25, 0.6, (i ? q.mvd.L : q.mvd.R)[1])) : reel || d.cheer > 0 ? 0.1 : 0.75;
       const el = bend(sh, hands[i], UA, FA, pole).clone(); seg(sh, el, fwdC, M); this.#put(m.uarm, M, s); seg(el, hands[i], fwdC, M); this.#put(m.farm, M, s);
-      const f = dir || a3.subVectors(hands[i], el).normalize(); a1.subVectors(el, hands[i]).normalize(); Y.copy(a1); if (dir) Y.y += 0.6; Y.normalize(); Z.copy(f).negate(); X.crossVectors(Y, Z); if (X.lengthSq() < 0.02) X.copy(out); X.normalize(); Z.crossVectors(X, Y); M.makeBasis(X, Y, Z).setPosition(hands[i]); if (d.skin) this.#put(m.glove2, M, s, this.hands[d.skin]); else this.#put(m.glove, M, s);
+      const f = dir || a3.subVectors(hands[i], el).normalize(); a1.subVectors(el, hands[i]).normalize(); Y.copy(a1); if (dir) Y.y += 0.6; Y.normalize(); Z.copy(f).negate(); X.crossVectors(Y, Z); if (X.lengthSq() < 0.02) X.copy(out); X.normalize(); Z.crossVectors(X, Y); M.makeBasis(X, Y, Z).setPosition(hands[i]); if (d.skin) this.#put(m.glove2, M, s, this.hands[w || d.skin]); else this.#put(m.glove, M, s);
     }
   }
 }

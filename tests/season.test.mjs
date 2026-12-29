@@ -1,0 +1,38 @@
+// Seasons, points, prizes and the save: rules only. node --import ./reg.mjs season.test.mjs
+const store={}; globalThis.localStorage={ getItem:(k)=>store[k]??null, setItem:(k,v)=>{ store[k]=String(v); }, removeItem:(k)=>{ delete store[k]; } };
+const RealDate=Date; let now=new RealDate(2026,11,28,15,0,0); globalThis.Date=class extends RealDate{ constructor(...a){ if(a.length) super(...a); else super(now.getTime()); } static now(){ return now.getTime(); } };
+const R='../src/', { seasonAt, themeOf, daysLeft, LEVELS, PEARL, levelOf, pearlsAt, stretch, earned, THEMES }=await import(R+'season.js'), { PRIZE, WON, BONUS, SEASONAL, ALL, GUN_IDS, SKINS, SUIT }=await import(R+'data.js'), { Locker, merge }=await import(R+'save.js');
+let bad=0, n=0; const ok=(name,v,want=true)=>{ n++; const a=JSON.stringify(v), b=JSON.stringify(want); if(a!==b){ bad++; console.log('FAIL',name,'got',a,'want',b); } };
+const D=(y,m,d,h=12)=>new RealDate(y,m-1,d,h);
+// ---- the calendar ----
+ok('season 1 starts in December 2026',[seasonAt(D(2026,12,1,0)),seasonAt(D(2026,12,28)),seasonAt(D(2027,2,28,23))],[1,1,1]); ok('then every three months',[D(2027,3,1,0),D(2027,5,31,23),D(2027,6,1,0),D(2027,9,1,0),D(2027,12,1,0),D(2028,3,1,0)].map(seasonAt),[2,2,3,4,5,6]);
+ok('a clock set in the past is still season 1',[seasonAt(D(2020,5,5)),seasonAt(D(2026,11,30))],[1,1]); ok('themes take turns',[1,2,3,4,5,6].map((i)=>themeOf(i).id),['frost','bloom','lagoon','lantern','frost','bloom']);
+ok('days left',[daysLeft(D(2026,12,28)),daysLeft(D(2027,2,28,23)),daysLeft(D(2027,3,1,0)),daysLeft(D(2027,3,1,23)),daysLeft(D(2020,1,1))],[63,1,92,92,92]);
+for(let i=0,p=null;i<900;i++){ const d=new RealDate(2026,11,1+i,3), l=daysLeft(d); if(p!==null&&!(l===p-1||(p===1&&l>=89&&l<=92))) ok(`days count down (${d})`,l,p-1); p=l; }
+// ---- points and levels ----
+ok('levels',[0,39,40,99,100,1509,1510,9999].map(levelOf),[0,0,1,1,2,9,10,10]); ok('pearls after the last',[1510,1709,1710,2110].map(pearlsAt),[0,0,1,3]); ok('way to the next',[stretch(0),stretch(70)].map((s)=>[s.level,s.left,+s.k.toFixed(2)]),[[0,40,0],[1,30,.5]]); ok('way to the next pearl',[stretch(1510),stretch(1760)].map((s)=>[s.level,s.left,s.k]),[[10,200,0],[10,150,.25]]);
+ok('points for a dive',[earned({won:false,outlasted:9,reeled:2}),earned({won:true,outlasted:19,reeled:5}),earned({won:false})],[29,94,10]);
+// ---- the list of prizes ----
+ok('no prize twice',new Set(ALL).size,ALL.length); ok('every one has a name and a place',ALL.every((p)=>PRIZE[p]?.name&&PRIZE[p].of&&PRIZE[p].model)); ok('no name twice',new Set(ALL.map((p)=>PRIZE[p].name)).size,ALL.length); ok('counts',[WON.length,BONUS.length,SEASONAL.length],[14,6,40]); ok('ten levels each',THEMES.every((t)=>t.prizes.length===LEVELS.length)); ok('the old ones keep their places',[WON.slice(0,6),BONUS],[['rainbow',...GUN_IDS],['gilt',...GUN_IDS.map((g)=>'rainbow-'+g)]]);
+ok('every suit has colours',ALL.filter((p)=>PRIZE[p].of==='suit').every((p)=>SUIT[PRIZE[p].finish])); ok('kinds',[...new Set(ALL.map((p)=>PRIZE[p].of))].sort(),['bell','knife','move','suit','wake',...GUN_IDS].sort());
+// ---- an old save opens as it was ----
+const old={owned:['rainbow','marlin','gilt'],on:['marlin','gilt'],wins:2,dives:9,reeled:20,best:1,pending:['grouper'],skin:'reef',shown:1,days:['2026-12-27'],pearls:0,fresh:['gilt'],hide:true,at:5}; store['slackwater.locker']=JSON.stringify(old);
+{ const L=new Locker(), {sn,sp,sw,...d}=L.d; ok('old save',d,old); ok('and starts the season at nothing',[sn,sp,sw,L.season.level,L.season.n,L.season.theme.id],[0,0,0,0,1,'frost']); ok('its choices',[L.knife,L.finish,L.bell,L.wake,L.move],['gilt',{marlin:'gold'},'','','']); }
+store['slackwater.locker']='{"owned":["nonsense",7,null],"on":"x","wins":-3,"sn":"a","sp":-4,"skin":"frost-suit","fresh":["rainbow","frost-suit"]}'; { const L=new Locker(); ok('rubbish is left out',[L.d.owned,L.d.on,L.d.wins,L.d.sn,L.d.sp,L.d.skin,L.d.fresh],[[],[],0,0,0,'',[]]); }
+// ---- a season, dive by dive ----
+delete store['slackwater.locker'];
+{ const L=new Locker(); L.begin(); L.record({won:false,place:12,reeled:2,outlasted:8}); ok('first dive',[L.d.sp,L.run.points,L.run.got,L.season.level],[28,28,[],0]);
+  L.begin(); L.record({won:true,place:1,reeled:5,outlasted:19}); ok('a win reaches two levels',[L.d.sp,L.run.from,L.run.got,L.d.sw,L.season.level],[122,28,['frost-wake','frost-minnow'],1,2]); ok('they are yours at once',[L.has('frost-wake'),L.has('frost-minnow'),L.has('frost-sprat')],[true,true,false]); L.hold(L.offer({marlin:3}));
+  ok('what is waiting',L.waiting.map((w)=>[w.kind,w.p||w.list||w.k.id]),[['prize',['rainbow','marlin']],['season','frost-wake'],['season','frost-minnow'],['skin','reef']]); L.award('marlin'); for(const w of L.waiting) L.seen(w); ok('and put on',[L.wake,L.finish,L.d.skin,L.waiting.length],['frost',{marlin:'gold',minnow:'frost'},'reef',0]);
+  ok('next offers',[L.offer({grouper:1}),(L.award('rainbow'),L.offer({grouper:1})),(L.award('gold-bell'),L.offer({}))],[['rainbow','grouper'],['gold-bell','grouper'],['corkscrew','minnow']]); ok('bell in use',L.bell,'gold');
+  L.begin(); const p=L.daily('2026-12-28','gilt'); ok('a challenge counts',[p,L.run.points,L.d.sp,L.daily('2026-12-28','gilt')],['gilt',30,152,null]); while(L.season.level<10) L.record({won:false,place:9,reeled:3,outlasted:11}); ok('the last level is the suit',[L.has('frost-suit'),THEMES[0].prizes.every((q)=>L.has(q))],[true,true]); for(const w of L.waiting) L.seen(w); ok('worn like a skin',[L.d.skin,L.worn('frost-suit'),L.d.on.includes('frost-suit')],['frost-suit',true,false]); L.wear('frost-suit',false); ok('and taken off',L.d.skin,''); L.dress('reef'); L.dress('frost-suit'); ok('dressed in it',L.d.skin,'frost-suit'); L.dress('lagoon-suit'); ok('not in one you lack',L.d.skin,'frost-suit');
+  const b4=L.d.pearls; L.begin(); L.d.sp=1509; L.record({won:true,place:1,reeled:8,outlasted:19}); L.d.sp=1700; L.record({won:false,place:9,reeled:0,outlasted:0}); ok('pearls after that',L.d.pearls-b4,2);
+  // three months later
+  now=D(2027,3,2); ok('a new season starts at nothing',[L.season.n,L.season.theme.id,L.season.points,L.season.wins,L.season.level],[2,'bloom',0,0,0]); L.record({won:true,place:1,reeled:0,outlasted:19}); ok('and the old prizes stay',[L.d.sn,L.d.sp,L.d.sw,L.has('frost-suit'),L.has('bloom-wake')],[2,69,1,true,true]);
+  now=D(2027,12,5); L.begin(); L.record({won:true,place:1,reeled:0,outlasted:19}); ok('what you have already is a pearl when the season comes back',[L.season.n,L.run.got],[5,['pearl']]); now=D(2026,12,28); }
+// ---- every win prize, one after another ----
+delete store['slackwater.locker']; { const L=new Locker(), seen=[]; for(let i=0;i<20;i++){ const o=L.offer({sprat:1}); if(!o.length) break; if(o.length!==Math.min(2,WON.length-seen.length)) ok('two to choose from',o,2); seen.push(o[i%o.length]); L.award(o[i%o.length]); } ok('all of them can be won',[...seen].sort(),[...WON].sort()); ok('full',L.full); }
+// ---- two browsers, one diver ----
+{ const a={owned:['rainbow'],on:['rainbow'],wins:1,dives:4,sn:1,sp:120,sw:1,at:10}, b={owned:['marlin'],on:['marlin'],wins:2,dives:3,sn:1,sp:60,sw:2,at:20}, m=merge(a,b); ok('same season: the higher',[m.sn,m.sp,m.sw],[1,120,2]); ok('levels come along',m.owned,['rainbow','marlin','frost-wake','frost-minnow']); ok('either way round',merge(b,a),m); const c=merge(a,{...b,sn:2,sp:5,sw:0}); ok('a later season wins',[c.sn,c.sp,c.sw,c.owned.includes('frost-minnow')],[2,5,0,true]); ok('merging again changes nothing',merge(m,m),m); }
+ok('every skin that comes from wins is still there',SKINS.map((k)=>k.need),[0,1,3,5,8,12]);
+console.log(bad?`${bad} of ${n} failed`:`all ${n} ok`); process.exitCode=bad?1:0;

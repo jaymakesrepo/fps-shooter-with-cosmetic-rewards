@@ -1,4 +1,5 @@
 // Numbers and names that define a match. No code lives here.
+import { THEMES } from './season.js';
 
 export const GUNS = {
   minnow: { name: 'Minnow', kind: 'Pistol', ammo: 'light', dmg: 24, head: 1.8, rate: 6.5, mag: 14, reload: 1.3, hip: 0.9, ads: 0.22, bloom: 0.34, auto: false, kick: 1.15, side: 0.3, near: 26, far: 62, low: 0.55, zoom: 1.18, adsT: 0.13, move: 1.0, range: [6, 24], price: 1 },
@@ -69,14 +70,24 @@ export const SUITS = [
 ];
 export const YOU = [0xd98a16, 0xece4d0];
 
-// What you can keep. Winning a dive earns one of WON, the daily challenge earns the next of BONUS.
-// 'of' is what it goes on: only one finish can be in use on each weapon.
+// What you can keep. Winning a dive earns one of WON, the daily challenge earns the next of BONUS, and season levels earn SEASONAL.
+// 'of' is what it goes on: a weapon, your bell, your suit, what you do when you win, or the wake behind your bell. One of each at a time.
+const kind = (of, name, finish) => ({ name, of, model: of, finish }), knife = (name, model, season) => ({ name, of: 'knife', model, season });
 export const PRIZE = {
-  rainbow: { name: 'Rainbow knife', of: 'knife', model: 'rainbow' }, gilt: { name: 'Gold knife', of: 'knife', model: 'gilt' },
-  ...Object.fromEntries(GUN_IDS.flatMap((g) => [[g, { name: `Gold ${GUNS[g].name}`, of: g, model: g, finish: 'gold' }], [`rainbow-${g}`, { name: `Rainbow ${GUNS[g].name}`, of: g, model: g, finish: 'rainbow' }]])),
+  rainbow: knife('Rainbow knife', 'rainbow'), gilt: knife('Gold knife', 'gilt'), cutlass: knife('Pearl cutlass', 'cutlass'),
+  ...Object.fromEntries(GUN_IDS.flatMap((g) => [[g, kind(g, `Gold ${GUNS[g].name}`, 'gold')], [`rainbow-${g}`, kind(g, `Rainbow ${GUNS[g].name}`, 'rainbow')]])),
+  ...Object.fromEntries(['Gold', 'Rainbow'].flatMap((n) => ['bell', 'suit'].map((of) => [`${n.toLowerCase()}-${of}`, kind(of, `${n} ${of}`, n.toLowerCase())]))),
+  corkscrew: kind('move', 'Corkscrew', 'corkscrew'), backflip: kind('move', 'Backflip', 'backflip'), hornpipe: kind('move', 'Hornpipe', 'hornpipe'),
   pearl: { name: 'Pearl', of: 'pearl', model: 'pearl' },
 };
-export const WON = ['rainbow', ...GUN_IDS], BONUS = ['gilt', ...GUN_IDS.map((g) => `rainbow-${g}`)];
+const OWN = { icicle: 'Icicle', branch: 'Coral branch', breaker: 'Breaker', lure: 'Lure', shiver: 'Cold feet', anemone: 'Anemone', float: 'Float', moonrise: 'Moonrise' };
+for (const { id, adj, wake, knife: k, move } of THEMES) Object.assign(PRIZE, Object.fromEntries([...GUN_IDS, 'bell', 'suit'].map((of) => [`${id}-${of}`, { ...kind(of, `${adj} ${GUNS[of]?.name || of}`, id), season: id }])), { [`${id}-wake`]: { ...kind('wake', wake, id), season: id }, [k]: knife(OWN[k], k, id), [move]: { ...kind('move', OWN[move], move), season: id } });
+export const WON = ['rainbow', ...GUN_IDS, 'gold-bell', 'corkscrew', 'cutlass', 'rainbow-bell', 'backflip', 'gold-suit', 'hornpipe', 'rainbow-suit'], BONUS = ['gilt', ...GUN_IDS.map((g) => `rainbow-${g}`)], SEASONAL = THEMES.flatMap((t) => t.prizes);
+export const ALL = [...WON, ...BONUS, ...SEASONAL];
+
+// Suits by finish: cloth, gloves, flag. The helmet and the plates take the finish itself.
+export const SUIT = { gold: [0x23262e, 0xb87a1c, 0xe0a82c], rainbow: [0xe9e5da, 0x8a34e0, 0xff58b4], frost: [0xc2d9e8, 0x2458a0, 0x86bfe8], bloom: [0xf0d6c2, 0xd0405a, 0xf06a50], lagoon: [0xf0e2c4, 0x0c8c94, 0x1ab4b0], lantern: [0x2a2450, 0x4a38a0, 0x3cc8e8] };
+export const suitOf = (skin) => (PRIZE[skin]?.of === 'suit' ? PRIZE[skin].finish : '');   // the finish of a suit, or '' for the octopuses and the brass
 
 // Diver skins, each for more wins than the last.
 export const SKINS = [

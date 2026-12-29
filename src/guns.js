@@ -2,6 +2,7 @@
 // up is +Y, and the origin sits in the palm of the right hand.
 import * as THREE from 'three';
 import { ball, box, cyl, dome, Kit, lathe, LOOK, pill, profile, rbox, ring, tube, xf } from './kit.js';
+import { rng } from './util.js';
 
 const Q = -Math.PI / 2, TAU = Math.PI * 2;
 // Round section along the barrel, from z=a (back) to z=b (front).
@@ -12,7 +13,18 @@ const side = (K, pts, w, x, y, z, o, bevel = 0.004, holes = []) => K.add(profile
 
 // Colours are linear light. Gold swaps every surface for polished or engraved gold, with a little pearl.
 // Rainbow is the winner's knife turned into a gun: shifting enamel, pearl grips, pale gold fittings.
+// The season finishes: a skin (a look of its own), metal for the working parts and the trim, and something pale or dark for the grips.
+const SEASONS = {
+  frost: { steel: 0xb8cfe4, dark: 0x0a1c38, trim: 0xe4f0fc, grip: 0xe6f0f8 }, bloom: { steel: 0xe8b8a4, dark: 0x3a0a1c, trim: 0xf08a62, grip: 0xfae6d4 },
+  lagoon: { steel: 0xc8dcd8, dark: 0x04303c, trim: 0xffc24a, grip: 0xf6eedc }, lantern: { steel: 0x5a5878, dark: 0x0a0818, trim: 0x8a78c0, grip: 0x1c1638 },
+};
+const seasonal = (id) => { const T = SEASONS[id], pale = id !== 'lantern'; return { skin: { color: 0xffffff, look: LOOK[id], rough: 0.12 }, steel: { color: T.steel, metal: 1, rough: 0.18 }, dark: { color: T.dark, metal: 0.7, rough: 0.3 }, trim: { color: T.trim, metal: 1, rough: 0.16 }, grip: pale ? { color: T.grip, rough: 0.24, look: LOOK.pearl } : { color: T.grip, rough: 0.4, look: LOOK.rubber } }; };
+const GOLD = { color: 0xffb23c, metal: 1, rough: 0.2 }, SHINE = { color: 0xffffff, look: LOOK.rainbow, rough: 0.14, metal: 0.5 };
+// What something bigger is made of in a finish: its shell, its fittings and its dark parts. Bells and suits.
+// plain: your own brass-yellow paint, for a bell that nobody is riding in.
+export const coat = (f) => { if (!SEASONS[f]) return { shell: f === 'plain' ? { color: 0xd98a16, rough: 0.34, metal: 0.25, look: LOOK.paint } : f === 'rainbow' ? SHINE : { color: 0xffa01e, metal: 0.88, rough: 0.2 }, trim: f === 'gold' ? { color: 0xffe0a0, metal: 1, rough: 0.12 } : { color: 0xffc865, metal: 1, rough: 0.14 }, dark: { color: 0x0d0f10, metal: 0.6, rough: 0.45 } }; const { skin, trim, dark } = seasonal(f); return { shell: skin, trim, dark }; };
 function paint(finish, enamel) {
+  if (SEASONS[finish]) { const { skin, steel, dark, trim, grip: g } = seasonal(finish); return { steel, dark, brass: trim, enamel: skin, stripe: trim, wood: finish === 'lantern' ? skin : g, rope: trim, leather: g, rubber: dark }; }
   if (finish === 'rainbow') {
     const r = { color: 0xffffff, look: LOOK.rainbow, rough: 0.14, metal: 0.5 }, p = { color: 0xf6f0ea, look: LOOK.pearl, rough: 0.2 }, g = { color: 0xffc865, metal: 1, rough: 0.14 };
     return { steel: { color: 0xd8dcec, metal: 1, rough: 0.15 }, dark: { color: 0x1c1638, metal: 0.8, rough: 0.28 }, brass: g, enamel: r, stripe: g, wood: p, rope: { color: 0xffb23c, metal: 1, rough: 0.3 }, leather: p, rubber: { color: 0x1c1638, metal: 0.6, rough: 0.4 } };
@@ -157,9 +169,39 @@ export const BUILD = {
     K.add(cyl(0.0165, 0.0125, 0.012, 18), xf(0, 0, 0.064, Q, 0, 0), D); K.add(ball(0.0165, 18, 14), xf(0, 0, 0.08), W); for (let i = 0; i < 4; i++) K.add(rbox(0.004, 0.0035, 0.024, 0.0015, 1), xf(Math.cos(i * 1.571 + 0.785) * 0.0148, Math.sin(i * 1.571 + 0.785) * 0.0148, 0.078), S);
     return { muzzle: [0, 0.01, -0.25], len: 0.35, hold: 'knife' };
   },
+
+  // Mother-of-pearl, broad and curved, with a gold bow over the knuckles.
+  cutlass(K) {
+    const G = { color: 0xffc865, metal: 1, rough: 0.14 }, W = { color: 0xf8f2ee, look: LOOK.pearl, rough: 0.14 }, R = { color: 0x5a0610, rough: 0.3, look: LOOK.rubber };
+    edge(K, [[0.05, 0.016], [0.11, 0.021], [0.17, 0.034], [0.225, 0.058], [0.276, 0.098], [0.264, 0.06], [0.24, 0.02], [0.205, -0.011], [0.16, -0.03], [0.11, -0.031], [0.05, -0.016]], W, 0.0095); edge(K, [[0.06, 0.011], [0.12, 0.014], [0.18, 0.028], [0.232, 0.054], [0.18, 0.02], [0.12, 0.006], [0.06, 0.004]], G, 0.0112, 0.0008);
+    hilt(K, G, R); K.add(tube([[0, -0.034, -0.05], [0, -0.052, -0.02], [0, -0.054, 0.02], [0, -0.036, 0.054], [0, -0.004, 0.07]], 0.0042, 26, 8), null, G); return SHANK;
+  },
+  // Cold Current: a splinter of ice.
+  icicle(K) {
+    const { skin, dark, trim, grip: g } = seasonal('frost'); edge(K, [[0.05, 0.016], [0.082, 0.029], [0.1, 0.0235], [0.136, 0.033], [0.151, 0.0255], [0.19, 0.0275], [0.206, 0.0185], [0.276, 0.004], [0.206, -0.0115], [0.187, -0.0205], [0.147, -0.016], [0.129, -0.0275], [0.092, -0.018], [0.072, -0.025], [0.05, -0.014]], skin, 0.012, 0.0052);
+    hilt(K, trim, dark); for (const [y, z, a, l] of [[0.03, -0.044, 0.5, 0.042], [-0.028, -0.042, -0.55, 0.036], [0.021, -0.036, 1.05, 0.026], [-0.02, -0.036, -1.1, 0.024]]) K.add(cyl(0.0068, 0.0004, l, 6), xf(0, y + Math.sin(a) * l * 0.4, z - Math.cos(a) * l * 0.4, Q + a, 0, 0), skin); K.add(ball(0.0125, 6, 4), xf(0, 0, 0.074), skin); K.add(ring(0.0172, 0.0032, 20, 7), xf(0, 0, 0.018), g); return SHANK;
+  },
+  // Coral Bloom: a leaf of coral with its polyps out.
+  branch(K) {
+    const { skin, dark, trim, grip: g } = seasonal('bloom'), up = [], lo = [], n = 26; for (let i = 0; i <= n; i++) { const t = i / n, x = 0.05 + t * 0.212, w = 0.0165 + 0.017 * Math.sin(Math.PI * Math.min(1, t * 1.12)) ** 0.9 * (1 - t * 0.35) - t * 0.016, y = 0.014 * Math.sin(t * 2.6); up.push([x, y + Math.max(0.0012, w + 0.0022 * Math.sin(t * 34))]); lo.unshift([x, y - Math.max(0.0012, w * 0.86 + 0.0026 * Math.sin(t * 41 + 1))]); } edge(K, [...up, ...lo], skin, 0.0105, 0.0044);
+    hilt(K, trim, g); for (const s of [1, -1]) { K.add(tube([[0, s * 0.012, -0.044], [0.004, s * 0.034, -0.05], [-0.004, s * 0.05, -0.068], [0, s * 0.058, -0.09]], (t) => 0.0062 * (1 - t * 0.62), 18, 7), null, skin); K.add(tube([[0, s * 0.036, -0.052], [0.006, s * 0.052, -0.05], [0.004, s * 0.064, -0.058]], (t) => 0.0045 * (1 - t * 0.6), 10, 6), null, skin); } for (let i = 0; i < 5; i++) K.add(ball(0.0058 - i * 0.0006, 9, 7), xf(0, 0.0325 - i * 0.0026 + 0.012 * Math.sin((0.2 + i * 0.13) * 2.6), -0.095 - i * 0.027), { color: 0xffd8b0, rough: 0.3 }); K.add(ball(0.0135, 14, 10), xf(0, 0, 0.074), skin); K.add(ring(0.0165, 0.0026, 18, 6), xf(0, 0, 0.056), dark); return SHANK;
+  },
+  // High Summer: a wave just as it breaks.
+  breaker(K) {
+    const { skin, trim, grip: g } = seasonal('lagoon'); edge(K, [[0.05, 0.017], [0.1, 0.0235], [0.15, 0.036], [0.196, 0.06], [0.23, 0.083], [0.258, 0.088], [0.28, 0.075], [0.285, 0.054], [0.272, 0.042], [0.259, 0.047], [0.257, 0.058], [0.249, 0.061], [0.238, 0.05], [0.226, 0.022], [0.202, -0.004], [0.165, -0.022], [0.11, -0.026], [0.05, -0.016]], skin, 0.0105, 0.0046);
+    for (const [x, y, r] of [[0.268, 0.074, 0.0052], [0.279, 0.067, 0.004], [0.256, 0.079, 0.0045], [0.243, 0.076, 0.0036], [0.281, 0.055, 0.003]]) K.add(ball(r, 10, 8), xf(0, y, -x), { color: 0xffffff, rough: 0.4 }); hilt(K, trim, g); for (const z of [-0.022, 0.0, 0.022, 0.044]) K.add(ring(0.0158, 0.0022, 18, 6), xf(0, 0, z), trim); K.add(ring(0.0135, 0.005, 22, 9), xf(0, 0, 0.082, 0, Math.PI / 2, 0), trim); return SHANK;
+  },
+  // Lantern Night: a black hook, with its own light hanging from the grip.
+  lure(K) {
+    const { skin, dark, trim, grip: g } = seasonal('lantern'), lamp = { color: 0x2ad8ff, rough: 0.1, look: LOOK.lit }; edge(K, [[0.05, 0.016], [0.11, 0.027], [0.17, 0.026], [0.222, 0.008], [0.254, -0.027], [0.262, -0.062], [0.238, -0.034], [0.206, -0.0125], [0.165, -0.003], [0.12, -0.0125], [0.05, -0.014]], skin, 0.0105, 0.0046);
+    hilt(K, trim, g); K.add(tube([[0, 0, 0.066], [0, 0.02, 0.09], [0, 0.03, 0.12], [0, 0.012, 0.142], [0, -0.012, 0.146]], (t) => 0.0042 * (1 - t * 0.5), 20, 7), null, dark); K.add(ball(0.0145, 18, 14), xf(0, -0.024, 0.146), lamp); for (const x of [0.09, 0.13, 0.17]) K.add(ball(0.0035, 9, 7), xf(0, 0.028 - (x - 0.13) ** 2 * 5, -x), lamp); return SHANK;
+  },
 };
-export const KNIVES = ['shucker', 'rainbow', 'gilt'];
-export const ENAMEL = { minnow: 0x02343a, sprat: 0x2d4a38, marlin: 0x03202f, grouper: 0x4a0703, longfin: 0x030a20, shucker: 0x111111, rainbow: 0xffffff, gilt: 0xffffff };
+const SHANK = { muzzle: [0, 0.03, -0.25], len: 0.36, hold: 'knife' };
+const edge = (K, pts, o, w = 0.0092, bevel = 0.0042) => { K.into('body'); side(K, pts, w, 0, 0, 0, o, bevel); };   // a blade, cut from its outline
+function hilt(K, M, W) { side(K, [[0.056, 0.027], [0.05, 0.036], [0.041, 0.028], [0.041, -0.026], [0.05, -0.034], [0.057, -0.024]], 0.017, 0, 0, 0, M, 0.0045); K.add(lathe([[0, -0.045], [0.0125, -0.043], [0.0148, -0.02], [0.0126, 0.0], [0.0152, 0.024], [0.0122, 0.05], [0.013, 0.058], [0, 0.058]], 20), xf(0, 0, 0, Q, 0, 0), W); K.add(cyl(0.0165, 0.0128, 0.012, 18), xf(0, 0, 0.063, Q, 0, 0), M); }
+export const KNIVES = ['shucker', 'rainbow', 'gilt', 'cutlass', 'icicle', 'branch', 'breaker', 'lure'];
+export const ENAMEL = { minnow: 0x02343a, sprat: 0x2d4a38, marlin: 0x03202f, grouper: 0x4a0703, longfin: 0x030a20 };
 
 // What a weapon in a given finish is filed under, here and for its picture.
 export const keyOf = (id, finish) => (finish ? `${id}*${finish}` : id);
@@ -235,13 +277,24 @@ export const PROPS = {
     K.push(xf(0, 0.062, 0, Math.PI, 0, 0, 1, 1, -1)); K.add(g, null, out); K.add(n, null, nacre); K.pop(); K.push(xf(0, 0.064, -0.13, -1.05, 0, 0)); K.push(xf(0, 0, 0.13)); K.add(g, null, out); K.add(n, null, nacre); K.pop(); K.pop();
     K.add(ball(0.062, 28, 20), xf(0, 0.078, 0.035), { color: 0xfff6f2, rough: 0.12, look: LOOK.pearl }); K.add(ball(0.085, 20, 10), xf(0, 0.03, 0.03, 0, 0, 0, 1.3, 0.32, 1.1), { color: 0xc98a90, rough: 0.35, look: LOOK.rubber });
   },
-  // The brass bell each diver rides down in.
-  bell(K) {
-    K.add(lathe([[1.22, 0.0], [1.3, 0.05], [1.3, 0.24], [1.2, 0.3], [1.17, 1.35], [1.1, 1.75], [0.86, 2.14], [0.5, 2.38], [0.24, 2.46], [0.2, 2.62], [0, 2.62]], 28), null, { tint: 1, rough: 0.34, metal: 0.25, look: LOOK.paint });
-    for (const [y, r] of [[0.15, 1.31], [0.32, 1.2], [1.42, 1.17], [1.78, 1.09]]) K.add(ring(r, 0.045, 32, 7), xf(0, y, 0, Math.PI / 2, 0, 0), brass); K.add(ring(0.22, 0.06, 18, 8), xf(0, 2.8, 0), dark);
-    for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU; K.push(xf(Math.sin(a) * 1.175, 0.95, Math.cos(a) * 1.175, -0.03, a, 0)); K.add(ring(0.27, 0.052, 22, 8), null, brass); K.add(cyl(0.25, 0.25, 0.03, 20), xf(0, 0, 0, Math.PI / 2, 0, 0), i % 3 ? { color: 0x0a2c34, rough: 0.05, look: LOOK.glass } : { color: 0xffd98a, glow: 0.4 }); for (let j = 0; j < 6; j++) { const b = (j / 6) * TAU; K.add(ball(0.026, 7, 5), xf(Math.cos(b) * 0.33, Math.sin(b) * 0.33, 0.01), brass); } K.pop(); }
-    for (let i = 0; i < 12; i++) { const a = ((i + 0.5) / 12) * TAU; K.add(ball(0.034, 7, 5), xf(Math.sin(a) * 1.31, 0.15, Math.cos(a) * 1.31), brass); }
+  // A small bell and what streams out behind it: how a wake is shown when it is standing still.
+  wake(K, f) {
+    K.push(xf(0, -0.62, -1.28, -0.42, 0, 0, 0.52, 0.52, 0.52)); PROPS.bell(K, 'plain'); K.pop(); const r = rng(7), N = f === 'lantern' ? 50 : 66, hue = { frost: [0xffffff, 0x7cc8ff, 0x2f96ff], bloom: [0xe81c40, 0xff5a2c, 0xff8c98], lagoon: [0x04a8a4, 0x86f0e0, 0xffa818], lantern: [0x00a8ff, 0x7a10ff, 0x08ffa4] }[f];
+    for (let i = 0; i < N; i++) {
+      const s = (i + r()) / N, a = r() * TAU, w = (0.5 + s * 0.16) * Math.sqrt(r()), at = [Math.cos(a) * w, 0.02 + s * 0.5 + Math.sin(a) * w, -0.72 + s * 2.75], k = (0.165 - s * 0.075) * (0.7 + r() * 0.6), o = { color: hue[i % 3], rough: 0.25 }, m = xf(...at, r() * 6, r() * 6, r() * 6);
+      if (f === 'frost') for (let j = 0; j < 3; j++) K.add(rbox(k * 2, k * 0.3, k * 0.16, k * 0.05, 1), m.clone().multiply(xf(0, 0, 0, 0, 0, (j * Math.PI) / 3)), { ...o, glow: 0.12 }); else if (f === 'bloom') K.add(ball(k, 9, 7), m.clone().multiply(xf(0, 0, 0, 0, 0, 0, 0.62, 1.15, 0.16)), o); else K.add(ball(k * (f === 'lantern' ? 0.72 : 0.9), 12, 9), xf(...at), f === 'lantern' ? { ...o, glow: 0.2 } : { ...o, rough: 0.05, look: LOOK.glass });
+    }
+  },
+  // The brass bell each diver rides down in. A finish repaints it.
+  bell(K, finish = '') {
+    const { shell: hull, trim, dark: top } = finish ? coat(finish) : { shell: { tint: 1, rough: 0.34, metal: 0.25, look: LOOK.paint }, trim: brass, dark };
+    const lamp = finish === 'lantern' ? { color: 0x6af0ff, glow: 0.6 } : { color: 0xffd98a, glow: 0.4 }, pane = { color: 0x0a2c34, rough: 0.05, look: LOOK.glass };
+    K.add(lathe([[1.22, 0.0], [1.3, 0.05], [1.3, 0.24], [1.2, 0.3], [1.17, 1.35], [1.1, 1.75], [0.86, 2.14], [0.5, 2.38], [0.24, 2.46], [0.2, 2.62], [0, 2.62]], finish ? 44 : 28), null, hull); if (finish === 'gold') K.add(lathe([[1.196, 0.4], [1.204, 0.41], [1.2, 0.6], [1.19, 0.61]], 44), null, { color: 0xffb23c, metal: 1, look: LOOK.gold });
+    for (const [y, r] of [[0.15, 1.31], [0.32, 1.2], [1.42, 1.17], [1.78, 1.09]]) K.add(ring(r, 0.045, finish ? 44 : 32, 7), xf(0, y, 0, Math.PI / 2, 0, 0), trim); K.add(ring(0.22, 0.06, 18, 8), xf(0, 2.8, 0), top);
+    for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU; K.push(xf(Math.sin(a) * 1.175, 0.95, Math.cos(a) * 1.175, -0.03, a, 0)); K.add(ring(0.27, 0.052, 22, 8), null, trim); K.add(cyl(0.25, 0.25, 0.03, 20), xf(0, 0, 0, Math.PI / 2, 0, 0), finish !== 'lantern' && i % 3 ? pane : lamp); for (let j = 0; j < 6; j++) { const b = (j / 6) * TAU; K.add(ball(0.026, 7, 5), xf(Math.cos(b) * 0.33, Math.sin(b) * 0.33, 0.01), trim); } K.pop(); }
+    for (let i = 0; i < 12; i++) { const a = ((i + 0.5) / 12) * TAU; K.add(ball(0.034, 7, 5), xf(Math.sin(a) * 1.31, 0.15, Math.cos(a) * 1.31), trim); }
+    if (finish === 'frost') for (let i = 0; i < 22; i++) { const a = (i / 22) * TAU, l = 0.16 + ((i * 7) % 5) * 0.06; K.add(cyl(0.0, 0.036 + (i % 3) * 0.008, l, 6), xf(Math.sin(a) * 1.3, 0.1 - l / 2, Math.cos(a) * 1.3), hull); }   // icicles round the rim
   },
 };
 const props = new Map();
-export function prop(id) { if (!props.has(id)) { const K = new Kit(); PROPS[id](K); props.set(id, K.geometry()); } return props.get(id); }
+export function prop(id) { if (!props.has(id)) { const K = new Kit(), [name, finish] = id.split('*'); PROPS[name](K, finish); props.set(id, K.geometry()); } return props.get(id); }
