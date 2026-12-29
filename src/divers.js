@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { personOf, SUIT, suitOf, SUITS, TIERS, YOU } from './data.js';
 import { coat, gunGeometry, keyOf, prop } from './guns.js';
 import { ball, cyl, Kit, lathe, LOOK, pill, rbox, ring, tube, xf } from './kit.js';
-import { material } from './materials.js';
+import { material, SUN } from './materials.js';
 import { MOVES } from './moves.js';
 import { KIND, Octo } from './octo.js';
 import * as PEOPLE from './people.js';
@@ -56,6 +56,7 @@ const UA = 0.29, FA = 0.27, TH = 0.42, SH = 0.40, LEGS = [TH, SH], THEIRS = [PEO
 const AS = { hips: ['hips'], torso: ['chest'], helmet: ['head'], uarm: ['uarm0', 'uarm1'], farm: ['farm0', 'farm1'], glove: ['hand0', 'hand1'], thigh: ['thigh0', 'thigh1'], shin: ['shin0', 'shin1'], boot: ['foot0', 'foot1'] }; for (const k in AS) AS[k] = AS[k].map((b) => PEOPLE.BONE[b]);
 const FIST = [-0.012, -0.086, 0];   // the middle of a person's closed hand, from the wrist
 
+const FRUSTUM = new THREE.Frustum(), REACH = 1.9, SHADE = 14;   // how far somebody reaches from their middle, and how far off their shadow may fall
 const v = () => new THREE.Vector3(), a1 = v(), a2 = v(), a3 = v(), X = v(), Y = v(), Z = v(), M = new THREE.Matrix4(), M2 = new THREE.Matrix4(), MB = new THREE.Matrix4(), MC = new THREE.Matrix4(), MG = new THREE.Matrix4(), E = new THREE.Euler(), QQ = new THREE.Quaternion(), P = v(), ONE = new THREE.Vector3(1, 1, 1), BIG = new THREE.Vector3(1.18, 1.18, 1.18), joint = v();
 // Matrix with its -Y axis running from a to b and -Z leaning toward `front`.
 function seg(a, b, front, out) {
@@ -98,13 +99,19 @@ export class Divers {
   // An octopus is made the first time somebody wears it. Only you ever do, so there is one of each.
   wear(id, h) { if (!this.octo.has(id)) this.octo.set(id, new Octo(this.scene, id, h)); return this.octo.get(id); }
 
-  // list: actors to draw. skip: the one whose eyes we are looking through.
-  update(dt, t, list, skip) {
+  // Everybody's bones, sent before a picture is begun. Sent while it is being drawn, each would make an iPad put the picture away and take it out again.
+  send(r) { for (const l of this.people.values()) for (const p of l) if (p.mesh.visible) r.initTexture(p.mesh.skeleton.boneTexture); }
+  // Is any of them in the picture, or any of their shadow?
+  #seen(d) { for (const { normal: n, constant: c } of FRUSTUM.planes) { const at = n.x * d.x + n.y * (d.y + 1) + n.z * d.z + c; if (Math.max(at, at - n.dot(SUN) * SHADE) < -REACH) return false; } return true; }
+
+  // list: actors to draw. skip: the one whose eyes we are looking through. cam: where from, to leave out whoever cannot be seen.
+  update(dt, t, list, skip, cam = null) {
+    if (cam) { cam.updateMatrixWorld(); FRUSTUM.setFromProjectionMatrix(M.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); }
     for (const k in this.mesh) this.mesh[k].count = 0; for (const m of this.guns.values()) m.count = 0; for (const m of this.more.values()) m.count = 0; this.bells.count = 0; this.cable.count = 0; for (const o of this.octo.values()) o.used = false; for (const l of this.people.values()) l.n = 0;
     for (const d of list) {
       const w = suitOf(d.skin), who = personOf(d.skin), s = d.skin && !who ? this.plain + this.wears.indexOf(w || d.skin) : d.suitId % this.plain;
       if (d.bell) { const b = d.bell; M.compose(P.set(b.x, b.y, b.z), QQ.setFromEuler(E.set(b.tx || 0, b.yaw || 0, b.tz || 0)), ONE); this.#put(d.dome ? this.#fine('bell', d.dome) : this.bells, M, s); if (b.falling) this.#wire(P.set(b.x, b.y + 2.8, b.z), 0.05); }
-      if (d === skip || d.state === 'bell' || d.state === 'gone') continue;
+      if (d === skip || d.state === 'bell' || d.state === 'gone' || (cam && !this.#seen(d))) continue;
       this.who = who ? this.person(d.skin, this.people.get(d.skin)?.n || 0) : null; if (who) this.people.get(d.skin).n++; this.#pose(d, s, w, dt, t); if (who) this.who.finish(dt, d.cheer > 0 ? 0.4 : 0);
     }
     for (const l of this.people.values()) l.forEach((p, i) => { if (!(p.mesh.visible = i < l.n)) p.at = null; });
@@ -115,7 +122,7 @@ export class Divers {
 
   // s: which colours. w: the finish of a suit, if it is wearing one of those.
   #pose(d, s, w, dt, t) {
-    let q = this.st.get(d.id); if (!q || q.d !== d) this.st.set(d.id, (q = { d, ph: Math.random() * 6, legs: d.yaw, hip: 0.88, aim: 0, lean: 0, roll: 0, mv: 0, dead: 0, low: 0 }));
+    let q = this.st.get(d.id); if (!q || q.d !== d) this.st.set(d.id, (q = { d, ph: Math.random() * 6, legs: d.yaw, hip: 0.88, aim: 0, lean: 0, roll: 0, mv: 0, dead: 0, low: 0 })); const real = dt; if (t - q.t > 0.25) dt = 1; q.t = t;   // back in the picture: settled at once
     const m = this.mesh, sp = Math.hypot(d.vx, d.vz), reel = d.state === 'reel', slide = d.slideT > 0 ? 1 : 0, air = d.ground || reel ? 0 : 1, crouch = sat((1.75 - d.h) / 0.6);
     q.mv = damp(q.mv, d.ground ? sat(sp / 3) : 0, 10, dt); q.aim = damp(q.aim, d.aimT > 0 && d.gun ? 1 : 0, 9, dt); q.slide = damp(q.slide || 0, slide, 10, dt); q.air = damp(q.air || 0, air, 9, dt); q.low = damp(q.low, d.state === 'felled' ? 1 : 0, 8, dt); q.flinch = Math.max(0, (d.flinch || 0));
     // Legs follow the way they walk; the body follows the way they look.
@@ -131,7 +138,7 @@ export class Divers {
     M.compose(P.set(0, 0.03, 0), QQ.setFromEuler(E.set(-q.lean + nod * 0.22 * q.aim - q.flinch * 0.25 - (mv ? mv.lean * k : 0), twist * 0.85 + (mv ? mv.twist * k : 0), Math.sin(q.ph) * 0.04 * q.mv + (mv ? mv.side * k : 0), 'YXZ')), ONE); MC.multiplyMatrices(MB, M); this.#part('torso', 0, MC, s, w); const oct = d.skin && !w && !this.who;
     if (!oct && (!this.who || d.mates?.length)) { this.#put(this.who ? m.mast : m.pole, MC, s); M.compose(this.who ? P.set(0.305, 0.862, 0.194) : P.set(0.125, 0.86, 0.285), QQ.setFromEuler(E.set(0, -1.2 + Math.sin(t * 5 + d.id) * 0.25 - Math.min(1.1, sp * 0.1), Math.sin(t * 7 + d.id) * 0.08, 'YXZ')), ONE); M2.multiplyMatrices(MC, M); this.#put(m.flag, M2, s); }
     // Helmet looks where they look.
-    a3.set(0, 0.475, 0).applyMatrix4(MC); M.compose(a3, QQ.setFromEuler(E.set(nod * 0.8 + (reel ? Math.sin(d.reelT * 3) * 0.15 : 0), d.yaw + (reel ? rz : 0), 0, 'YXZ')), ONE); if (mv) M.multiplyMatrices(MC, M2.compose(P.set(0, 0.475, 0), QQ.setFromEuler(E.set(mv.nod * k, mv.look * k, 0, 'YXZ')), ONE)); if (oct) { const o = this.wear(d.skin); o.used = true; o.update(dt, t, M, MC, { cheer: d.cheer > 0 && !mv?.air ? 1 : 0, loose: reel ? 1 : 0 }); } else this.#part('helmet', 0, M, s, w); this.head.copy(a3);
+    a3.set(0, 0.475, 0).applyMatrix4(MC); M.compose(a3, QQ.setFromEuler(E.set(nod * 0.8 + (reel ? Math.sin(d.reelT * 3) * 0.15 : 0), d.yaw + (reel ? rz : 0), 0, 'YXZ')), ONE); if (mv) M.multiplyMatrices(MC, M2.compose(P.set(0, 0.475, 0), QQ.setFromEuler(E.set(mv.nod * k, mv.look * k, 0, 'YXZ')), ONE)); if (oct) { const o = this.wear(d.skin); o.used = true; o.update(real, t, M, MC, { cheer: d.cheer > 0 && !mv?.air ? 1 : 0, loose: reel ? 1 : 0 }); } else this.#part('helmet', 0, M, s, w); this.head.copy(a3);
     if (reel) this.#wire(P.set(a3.x, a3.y + 0.42, a3.z), 0.013);
     this.#legs(d, q, s, reel); this.#arms(d, q, s, w, dt, t, reel, sp);
   }

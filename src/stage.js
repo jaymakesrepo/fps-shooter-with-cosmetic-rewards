@@ -159,6 +159,6 @@ export class Stage {
   at(i) { const o = this.items[i], v = o.spin.getWorldPosition(new THREE.Vector3()), b = v.clone(); b.y -= o.tall / 2; v.project(this.cam); b.project(this.cam); return [v.x * 0.5 + 0.5, 0.5 - v.y * 0.5, 0.5 - b.y * 0.5]; }
 
   render(post, t) {
-    const keep = U.uTide.value.z, amb = U.uAmb.value.clone(), ao = post.ao; U.uTide.value.z = 1e4; U.uAmb.value.set(1, 1, 1); U.uTime.value = t; post.ao = false; post.render(this.scene, this.cam, t); post.ao = ao; U.uTide.value.z = keep; U.uAmb.value.copy(amb);
+    const keep = U.uTide.value.z, amb = U.uAmb.value.clone(), ao = post.ao; U.uTide.value.z = 1e4; U.uAmb.value.set(1, 1, 1); U.uTime.value = t; post.ao = false; this.crew?.send(this.r); post.render(this.scene, this.cam, t); post.ao = ao; U.uTide.value.z = keep; U.uAmb.value.copy(amb);
   }
 }

@@ -15,16 +15,18 @@ export function bit(id, fine) { const k = key(id, fine); if (made.has(k)) return
 export const forget = (id, fine) => { const k = key(id, fine); made.get(k)?.geometry.dispose(); made.delete(k); begun.delete(k); };
 // Bones that turn half as far as another: [bone, what it hangs from, what it follows].
 const HALF = [[BONE.sho0, BONE.chest, BONE.uarm0], [BONE.sho1, BONE.chest, BONE.uarm1], [BONE.but0, BONE.hips, BONE.thigh0], [BONE.but1, BONE.hips, BONE.thigh1]];
+// The bones go to the graphics chip as a small picture. There are a few, used in turn: written into while the chip still draws from it, one of them would stop an iPad until it had finished.
+const TURNS = 4;
 const LEGS = [[BONE.thigh0, BONE.shin0, 'thigh'], [BONE.thigh1, BONE.shin1, 'thigh'], [BONE.shin0, BONE.foot0, 'shin'], [BONE.shin1, BONE.foot1, 'shin']];
 
 export class Person {
   constructor(parent, id, fine) {
-    const s = shape(id, fine), n = LEAD + s.chains.reduce((k, c) => k + c.pts.length - 1, 0), size = Math.max(4, Math.ceil(Math.sqrt(n * 4) / 4) * 4), data = new Float32Array(size * size * 4), tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat, THREE.FloatType);
-    this.id = id; this.s = s; this.P = s.P; this.data = data; this.w = Array.from({ length: LEAD }, () => new THREE.Matrix4()); this.at = null; this.blink = 1 + Math.random() * 3; this.shut = 0;
+    const s = shape(id, fine), n = LEAD + s.chains.reduce((k, c) => k + c.pts.length - 1, 0), size = Math.max(4, Math.ceil(Math.sqrt(n * 4) / 4) * 4), tex = (this.tex = Array.from({ length: TURNS }, () => new THREE.DataTexture(new Float32Array(size * size * 4), size, size, THREE.RGBAFormat, THREE.FloatType)));
+    this.id = id; this.s = s; this.P = s.P; this.turn = 0; this.w = Array.from({ length: LEAD }, () => new THREE.Matrix4()); this.at = null; this.blink = 1 + Math.random() * 3; this.shut = 0;
     this.chains = s.chains.map((c) => ({ ...c, pts: c.pts.map((p) => new THREE.Vector3(...p)), way: c.out && new THREE.Vector3(...c.out), f: V(), d: c.pts.map(V), p: c.pts.map(V), q: c.pts.map(V), len: c.pts.map((p, i) => (i ? Math.hypot(p[0] - c.pts[i - 1][0], p[1] - c.pts[i - 1][1], p[2] - c.pts[i - 1][2]) : 0)) }));
     // Cloth is strings side by side, each holding its neighbour's hand: [one, the next, how far apart they hang at each step down].
     this.cloth = this.chains.flatMap((c) => (c.next === undefined ? [] : [[c, this.chains[c.next], c.pts.map((p, i) => p.distanceTo(this.chains[c.next].pts[i]))]]));
-    const m = (this.mesh = new THREE.SkinnedMesh(s.geometry, material('person'))); m.bindMode = 'detached'; m.skeleton = { bones: [], boneMatrices: data, boneTexture: tex, update() { tex.needsUpdate = true; }, dispose() { tex.dispose(); } }; m.boundingSphere = new THREE.Sphere(V(), 1.7); m.castShadow = m.receiveShadow = true; m.visible = false; parent.add(m); this.parent = parent; this.used = false;
+    const m = (this.mesh = new THREE.SkinnedMesh(s.geometry, material('person'))); m.bindMode = 'detached'; m.skeleton = { bones: [], boneTexture: tex[0], update() {}, dispose() { for (const x of tex) x.dispose(); } }; m.boundingSphere = new THREE.Sphere(V(), 1.7); m.castShadow = m.receiveShadow = true; m.visible = false; parent.add(m); this.parent = parent; this.used = false;
   }
   free() { this.parent.remove(this.mesh); this.mesh.skeleton.dispose(); }
   set(bone, m) { this.w[bone].copy(m); }
@@ -33,7 +35,7 @@ export class Person {
 
   // Once every bone is in its place: the rest of the body follows. eyes: how far shut, 0 to 1.
   finish(dt, eyes = 0) {
-    const { w, s, data } = this, h = w[BONE.hips].elements, sphere = this.mesh.boundingSphere;
+    const { w, s } = this, h = w[BONE.hips].elements, sphere = this.mesh.boundingSphere, tex = this.tex[(this.turn = (this.turn + 1) % TURNS)], data = (this.data = tex.image.data); tex.needsUpdate = true; this.mesh.skeleton.boneTexture = tex;
     for (const [i, a, b] of HALF) { T.setFromMatrixPosition(w[b]); Q.setFromRotationMatrix(M.extractRotation(B.multiplyMatrices(w[a], M.multiplyMatrices(s.inv[a], s.R[i])))); Q2.setFromRotationMatrix(M.extractRotation(w[b])); w[i].compose(T, Q.slerp(Q2, 0.5), ONE); }
     this.blink -= dt; if (this.blink < 0) this.blink = 1.6 + Math.random() * 4.2; const lid = Math.max(eyes, this.blink < 0.17 ? Math.sin((this.blink / 0.17) * Math.PI) : 0); this.shut += (lid - this.shut) * Math.min(1, dt * 40);
     w[BONE.lids].multiplyMatrices(w[BONE.head], M.makeRotationX(-s.close * this.shut).setPosition(0, this.P.eye[0], this.P.eye[1]));
