@@ -1,11 +1,11 @@
 // What you keep between dives: prizes, what is equipped, records and settings.
-// Everything is written to this browser first. Where the page can also reach your own
-// private record on claude.ai, the two are merged, so a prize is never lost by either side.
+// Everything is written to this browser first. While you are signed in it also goes to a private
+// record on your own Claude account, and the two are merged, so a prize is never lost by either side.
 import { isDay } from './daily.js';
 import { ALL, BONUS, GUN_IDS, PRIZE, SKINS, WON } from './data.js';
 import { earned, levelOf, pearlsAt, POINTS, seasonAt, stretch, themeOf } from './season.js';
 
-const LOCKER = 'slackwater.locker', SETTINGS = 'slackwater.settings';
+const LOCKER = 'slackwater.locker', OWNER = 'slackwater.owner', SETTINGS = 'slackwater.settings';
 const read = (k) => { try { const v = JSON.parse(localStorage.getItem(k)); return v && typeof v === 'object' ? v : null; } catch { return null; } };
 const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private window: keep it in memory */ } };
 const num = (v) => (Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
@@ -36,7 +36,7 @@ export function merge(a, b) {
 }
 
 export class Locker {
-  constructor() { this.d = clean(read(LOCKER)); this.run = null; this.doc = null; this.busy = false; this.dirty = false; this.onchange = () => {}; this.onsaved = () => {}; }   // onsaved: only for what you did here, not for what arrived
+  constructor() { this.d = clean(read(LOCKER)); this.run = null; this.doc = null; this.busy = false; this.dirty = false; this.onchange = () => {}; this.onsaved = () => {}; this.cloud = 'off'; this.oncloud = () => {}; }   // onsaved: only for what you did here, not for what arrived
   has(p) { return this.d.owned.includes(p); }
   worn(p) { return isSuit(p) ? this.d.skin === p : this.d.on.includes(p); }
   #in(of) { const p = this.d.on.find((q) => PRIZE[q].of === of); return p && PRIZE[p].finish; }
@@ -93,17 +93,26 @@ export class Locker {
 
   save() { this.d.at = Date.now(); write(LOCKER, this.d); this.onchange(); this.#push(); this.onsaved(); }
 
-  // Your own private record, if this view offers one. Never blocks play.
-  async connect({ id, db }) { try { if (!id || !db) return; this.doc = db.doc(`data/users/${id}/locker`); await this.#push(true); } catch { /* stay local */ } }
+  // ---- your account ----
+  // Whose progress this browser holds: an account's id, or '' if nobody has signed in here.
+  get owner() { const o = read(OWNER); return typeof o?.id === 'string' ? o.id : ''; }
+  // Somebody else signs in: what is here is put by for the one it belongs to, and the newcomer's own comes out.
+  #hand(id) { const was = this.owner; if (was === id) return; if (was) { write(`${LOCKER}@${was}`, this.d); this.d = clean(read(`${LOCKER}@${id}`)); this.run = null; write(LOCKER, this.d); this.onchange(); } write(OWNER, { id }); }
+  // Your own private record. Never blocks play.
+  async connect({ id, db }) { try { this.#hand(id); this.doc = db.doc(`data/users/${id}/locker`); await this.#push(true); } catch { /* stay local */ } }
+  leave() { this.doc = null; this.#tell('off'); }
+  // cloud: off (not signed in), busy, ok (your account has all of it), late (no answer: the next change or the next look tries again), no (this view may not save)
+  #tell(s) { if (this.cloud !== s) { this.cloud = s; this.oncloud(); } }
+  retry() { if (this.cloud === 'late') this.#push(); }
   // Read, merge, and write back only if something changed.
   async #push(first = false) {
-    if (!this.doc) return; if (this.busy) { this.dirty = true; return; } this.busy = true;
+    if (!this.doc) return; if (this.busy) { this.dirty = true; return; } this.busy = true; const doc = this.doc, still = () => this.doc === doc, slow = setTimeout(() => still() && this.#tell('late'), 10000); this.#tell('busy');
     try {
-      const snap = await this.doc.get(), known = !snap.metadata?.fromCache, there = snap.exists ? clean(snap.data()) : null;
+      const snap = await doc.get(); if (!still()) throw 0; const known = !snap.metadata?.fromCache, there = snap.exists ? clean(snap.data()) : null;
       if (there) { const m = merge(this.d, there); if (JSON.stringify(m) !== JSON.stringify(this.d)) { this.d = m; write(LOCKER, m); this.onchange(); } }
-      if ((there || known) && this.d.at && JSON.stringify(there) !== JSON.stringify(clean(this.d))) await this.doc.set({ ...this.d });
-    } catch { /* offline or refused: this browser still has it, and the next change tries again */ }
-    this.busy = false; if (this.dirty && !first) { this.dirty = false; this.#push(); } else if (this.dirty) { this.dirty = false; await this.#push(); }
+      if ((there || known) && this.d.at && JSON.stringify(there) !== JSON.stringify(clean(this.d))) await doc.set({ ...this.d }); if (still()) this.#tell(there || known ? 'ok' : 'late');
+    } catch (e) { if (still()) this.#tell(e?.code === 'invalid_argument' || e?.code === 'not_granted' ? 'no' : 'late'); }   // this browser still has it
+    clearTimeout(slow); this.busy = false; if (this.dirty && !first) { this.dirty = false; this.#push(); } else if (this.dirty) { this.dirty = false; await this.#push(); }
   }
 }
 

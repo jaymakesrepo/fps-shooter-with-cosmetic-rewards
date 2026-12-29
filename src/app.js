@@ -1,6 +1,7 @@
 // The director: loads the bay, runs dives, moves the camera, and answers the menus.
 import * as THREE from 'three';
 import { SunLight } from '../vendor/SunLight.js';
+import { Account, accountView } from './account.js';
 import { Sound } from './audio.js';
 import { Board, boardView } from './board.js';
 import { dayOf, goalOf, progress } from './daily.js';
@@ -33,7 +34,7 @@ import { World } from './world.js';
 
 const V3 = THREE.Vector3, QUALITY = { low: { px: 1, msaa: 0, ao: false, bloom: false, shadow: 1024 }, medium: { px: 1.25, msaa: 2, ao: false, bloom: true, shadow: 1536 }, high: { px: 1.75, msaa: 4, ao: true, bloom: true, shadow: 2048 } };
 const rest = () => new Promise((r) => { let d = false; const go = () => { if (!d) { d = true; r(); } }; requestAnimationFrame(() => setTimeout(go)); setTimeout(go, 60); });
-const SHEETS = ['settings', 'controls', 'board', 'season'];   // cards that open over whatever you were doing
+const SHEETS = ['settings', 'controls', 'board', 'season', 'account'];   // cards that open over whatever you were doing
 
 // Views behind the title: where the camera drifts from and to, and what it looks at.
 const SHOTS = [
@@ -87,7 +88,7 @@ export async function start(show01, fail, opening) {
   function pause() { if (over || (mode !== 'play' && mode !== 'drop')) return; over = 'pause'; score(); sound.pause(true); show(); }
   function resume() { over = null; sound.pause(false); show(); input.lock(); last = performance.now(); }
   function open(what) { S.under = over; S.from = document.activeElement; over = what; show(); }
-  function back() { over = S.under || null; S.under = null; show(); S.from?.focus?.({ preventScroll: true }); }
+  function back() { over = S.under || null; S.under = null; if (over === 'board') wins.draw(); show(); S.from?.focus?.({ preventScroll: true }); }
   function card(c) { S.card = c; show(); }
 
   // ---- menus --------------------------------------------------------------------------------
@@ -108,13 +109,14 @@ export async function start(show01, fail, opening) {
   }
 
   // ---- winning, prizes, today's challenge and the board --------------------------------------
-  const board = new Board(locker), wins = boardView({ board, locker, thumbs, keyFor, faceOf }), enter = (m) => { mode = m; over = null; if (g?.you && g.over) you = null; show(); };
+  const board = new Board(locker), account = new Account({ locker, board }), wins = boardView({ board, locker, account, thumbs, keyFor, faceOf }), enter = (m) => { mode = m; over = null; if (g?.you && g.over) you = null; show(); };
   // One line for the score card: where you stand among the others, or, the first time, that they can see you now.
   const standing = () => { const m = board.mine; return board.first ? 'You are on the wins board now. Everyone who can open this game sees your name, wins, prizes and skin there.' : m && board.rows.length > 1 ? `Wins board: ${nth(m.place)} of ${board.rows.length}.` : ''; };
-  const gifts = rewards({ locker, stage, sound, thumbs, enter, swap, click, standing });
+  const keep = () => (account.state === 'off' && !account.left ? 'Kept in this browser. Sign in with Claude on the first screen to have it on every device.' : ''), gifts = rewards({ locker, stage, sound, thumbs, enter, swap, click, standing: () => standing() || keep() });
   // The season: on the title, on its own card, and on the score card. Tapping a prize on the card shows it in the locker.
   const season = seasonView({ locker, thumbs, keyFor, pick: (p) => { click(); over = S.under = null; swap(() => gifts.rack(p)); } }), front = () => { gifts.side(); season.strip(); document.body.classList.toggle('dived', locker.d.dives > 0); };
   locker.onchange = () => { if (mode === 'locker') gifts.text(); if (mode === 'title') front(); if (over === 'season') season.card(); }; locker.onsaved = () => board.sync(); board.onchange = () => { if (over === 'board') wins.draw(); if (mode === 'out') score(); gifts.again(); };
+  const self = accountView({ account, locker, click }), mine = () => { self.card(); locker.retry(); open('account'); }; account.onchange = () => { self.button(); if (over === 'account') self.card(); if (over === 'board') wins.draw(); }; self.button(); for (const b of [...document.querySelectorAll('.sign'), $('b-in')]) b.addEventListener('click', () => { click(); mine(); });
   // The bonus is yours the moment you have earned it, whatever happens to you afterwards.
   function check() {
     if (!S.goal || S.got || !you) return; const p = progress(S.goal, you); hud.goal(S.goal, p); if (p.done) { S.got = locker.daily(S.day, S.goal.prize); if (mode === 'play') { hud.shout('Challenge done', S.got === 'pearl' ? 'A pearl is waiting on the surface' : `The ${PRIZE[S.got].name} is yours. It is waiting on the surface.`, 4.5); sound.play('chest', { gain: 0.8, wet: 0.3 }); } if (mode === 'out') score(); }
@@ -317,13 +319,9 @@ export async function start(show01, fail, opening) {
   function spread() { const px = innerHeight / 2 / Math.tan((cam.fov * Math.PI) / 360); return you?.slot ? 3 + Math.tan((g.spread(you) * Math.PI) / 180) * px : 6; }
 
   // ---- ready ------------------------------------------------------------------------------------------------------------------
-  // Your own two records, private and shared, if this view has them. The game never waits for either.
-  async function online() {
-    try { const c = window.claude, [user, db] = c?.use ? await Promise.all([c.use('user'), c.use('db')]) : []; if (!user || !db) { board.none(); return; } const id = await user.id(); await locker.connect({ id, db }); await board.connect({ id, db, user }); } catch { board.none(); }
-  }
   await step(0.95, 'Opening the hatch'); fit(); title(); document.body.dataset.at = 'load'; while (thumbs.tick()) await step(0.95); stage.freeThumbs(); camera(0); sea.update(0, 0.016, g.tide, cam.position); divers.update(0.016, 0, g.actors, null); things.update(g, cam.position, null); fx.update(0.016); divers.wear('reef', 0.06).show(true); try { await Promise.race([r.compileAsync(scene, cam), new Promise((q) => setTimeout(q, 6000))]); } catch { /* it will compile as it goes */ } divers.drop('reef');
-  await step(1); await opening; $('intro').remove(); fadeTo = 0; fade = 1; document.body.classList.add('ready', 'first'); setTimeout(() => document.body.classList.remove('first'), 2600); show(); last = performance.now(); requestAnimationFrame(frame); online();
-  if (location.hostname === 'localhost') window.app = { THREE, S, sea, set, locker, pace, post, scene, cam, view, sound, input, hud, fx, stage, nav, T, W, r, sun, title, dive, gifts, board, wins, check, resume, pause, fit, KNIFE, get g() { return g; }, get you() { return you; }, get mode() { return mode; }, get t() { return t; }, SHOTS, step: (n, dt) => { for (let i = 0; i < n; i++) world(dt); }, draw: () => post.render(scene, cam, t) };
+  await step(1); await opening; $('intro').remove(); fadeTo = 0; fade = 1; document.body.classList.add('ready', 'first'); setTimeout(() => document.body.classList.remove('first'), 2600); show(); last = performance.now(); requestAnimationFrame(frame); account.find(window.claude);
+  if (location.hostname === 'localhost') window.app = { THREE, S, sea, set, locker, account, pace, post, scene, cam, view, sound, input, hud, fx, stage, nav, T, W, r, sun, title, dive, gifts, board, wins, check, resume, pause, fit, KNIFE, get g() { return g; }, get you() { return you; }, get mode() { return mode; }, get t() { return t; }, SHOTS, step: (n, dt) => { for (let i = 0; i < n; i++) world(dt); }, draw: () => post.render(scene, cam, t) };
 }
 
 // Where the bell will come down: a ring on the ground and a thin column of light.

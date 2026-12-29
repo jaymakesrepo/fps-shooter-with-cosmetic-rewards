@@ -6,7 +6,9 @@ Your bag holds ten things: a knife, guns, small and big shields, kelp wraps, med
 
 Dive solo against 19 rivals, or in a crew of four against four other crews. In a crew, a diver who runs out of health goes down first, and a crewmate can still help them up. Every diver but you is a bot, your crewmates included.
 
-Win a dive and you keep a rainbow knife or a gold gun. More wins unlock octopus diver skins, and a new challenge every day earns a bonus prize. All of it is for looks only: no prize makes you stronger.
+Win a dive and you choose a prize, such as a rainbow knife or a gold gun. There are sixty to collect: painted guns and knives, bells, suits, trails and victory moves. More wins unlock octopus diver skins, and a new challenge every day earns a bonus prize.
+
+Every three months a new season brings its own light, weather and ten prizes. Every dive earns points towards them. All prizes are for looks only: none makes you stronger, and there is nothing to buy.
 
 Made with Claude Code.
 
@@ -20,7 +22,11 @@ python3 -m http.server 8000
 
 Then go to http://localhost:8000. You need a browser with WebGL 2. The lettering comes from Google Fonts.
 
-The shared wins board only works when the game runs as an artifact on claude.ai. Anywhere else you see just your own line, and your prizes are kept in your browser.
+## Sign in with Claude
+
+When the game runs as an artifact on claude.ai, the title has a "Sign in with Claude" button. Say yes, and your prizes, wins and season are saved to your Claude account, so you have them on every device. You also get a line on the shared wins board, which you can hide.
+
+The game never asks for a password and never sees your email. Until you sign in, and anywhere outside Claude, your progress stays in your browser and the board shows only your own line.
 
 ## Controls
 
@@ -48,6 +54,8 @@ Touch screens and gamepads work too.
 | `src/nav.js`, `src/snags.js` | Where bots can walk, and the spots where they have to climb |
 | `src/data.js` | Weapons, prizes, skins, crews and difficulty |
 | `src/daily.js`, `src/board.js`, `src/rewards.js`, `src/save.js` | Daily challenge, wins board, prize screens and saved progress |
+| `src/season.js`, `src/levels.js`, `src/weather.js`, `src/drift.js` | Seasons: their prizes and levels, and how the bay looks in each |
+| `src/account.js` | Signing in with Claude |
 | `src/terrain.js`, `src/world.js`, `src/sea.js`, `src/growth.js` | The seabed, wrecks, water and plants |
 | `src/guns.js`, `src/divers.js`, `src/octo.js`, `src/view.js` | Weapons, divers, octopus skins and your own hands |
 | `src/audio.js` | All sound and music, made in code |
@@ -62,6 +70,7 @@ cd tests
 node --import ./reg.mjs match.test.mjs 3
 node --import ./reg.mjs crew.test.mjs 1 3
 node --import ./reg.mjs bag.test.mjs
+node --import ./reg.mjs season.test.mjs
 ```
 
 `links.mjs` walks every path the bots use and writes `src/snags.js`. Run it with `write` after changing the seabed or the wrecks.
@@ -78,4 +87,4 @@ and run any of them in another, for example a whole win and loss on a tablet-siz
 cd tests && node full.mjs tablet 1180 745 1
 ```
 
-`crew.mjs` plays a dive with a crew step by step, `soak.mjs` plays whole dives by itself, `keys.mjs`, `pad.mjs` and `touch.mjs` cover the controls, `messages.mjs`, `title.mjs` and `opening.mjs` the layout, `prizes.mjs`, `board.mjs` and `midnight.mjs` the rewards. Pictures go to `tests/out/`.
+`crew.mjs` plays a dive with a crew step by step, `soak.mjs` plays whole dives by itself, `keys.mjs`, `pad.mjs` and `touch.mjs` cover the controls, `messages.mjs`, `title.mjs` and `opening.mjs` the layout, `prizes.mjs`, `board.mjs` and `midnight.mjs` the rewards, `signin.mjs` signing in with Claude. Pictures go to `tests/out/`.

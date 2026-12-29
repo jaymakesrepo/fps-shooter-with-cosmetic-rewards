@@ -27,13 +27,17 @@ export class Board {
   #turn(s) { this.state = s; clearTimeout(this.late); this.onchange(); }
   none() { this.#turn('none'); }
 
-  async connect({ id, db, user }) {
+  // Reading takes nothing but being able to open the game.
+  async connect({ db, user }) {
     try {
-      this.user = user; this.id = id; this.row = id ? db.doc(`board/${id}`) : null; if (!id) this.can = false; const ask = async (f) => { try { return await f(); } catch { return null; } };
+      this.user = user; this.db = db; const ask = async (f) => { try { return await f(); } catch { return null; } };
       db.collection('board').orderBy('wins', 'desc').limit(SHOW).onSnapshot((s) => { this.rows = rank(s.docs.map((d) => ({ id: d.id, ...tidy(d.data()) })).filter((r) => r.dives)); this.#turn('on'); this.call(); }, () => this.#turn(this.rows.length ? 'on' : 'lost'));
-      if (id) this.can = await ask(() => user.can('data.write')); this.owner = (await ask(() => user.isOwner())) === true; this.onchange(); if (this.wanted) this.sync();
+      this.can = await ask(() => user.can('data.write')); this.owner = (await ask(() => user.isOwner())) === true; this.onchange();
     } catch { this.#turn('lost'); }
   }
+  // Signed in: from now on this is you, and your line is kept up to date. Signed out: it stays as it is.
+  join(id) { this.id = id; this.row = this.db.doc(`board/${id}`); this.have = undefined; this.onchange(); if (this.wanted) this.sync(); }
+  leave() { this.id = this.row = null; this.have = undefined; this.wanted = this.first = false; this.onchange(); }
   // What to call people. Asked for afresh every time, because names belong to them and can change.
   async call() { try { const ids = this.rows.map((r) => r.id), p = await this.user.profiles(ids), n = Object.fromEntries(ids.map((i) => [i, p[i]?.name || ''])); if (JSON.stringify(n) !== JSON.stringify(this.names)) { this.names = n; this.onchange(); } } catch { /* they stay 'A diver' */ } }
 
@@ -51,7 +55,7 @@ export class Board {
 
 // ---- drawing it ----------------------------------------------------------------------------------------
 const COLS = 6, MOST = COLS * 2, CW = 100, CH = 40, times = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
-export function boardView({ board, locker, thumbs, keyFor, faceOf }) {
+export function boardView({ board, locker, account, thumbs, keyFor, faceOf }) {
   const rows = new Map(), say = (e, s) => { if (e.textContent !== s) e.textContent = s; }; let season = false;
   function rowFor(id) {
     if (rows.has(id)) return rows.get(id); const li = document.createElement('li'), n = make('b', li, { className: 'n' }), face = make('canvas', li, { className: 'face', width: 128, height: 128 }), who = make('div', li, { className: 'who' }), name = make('b', who), more = make('span', who), haul = make('div', li, { className: 'haul' }), w = make('p', li, { className: 'w' }), wn = make('b', w), wt = make('span', w); haul.setAttribute('role', 'img'); face.setAttribute('role', 'img');
@@ -69,8 +73,8 @@ export function boardView({ board, locker, thumbs, keyFor, faceOf }) {
     const { state, id } = board, d = locker.d, n = season ? seasonAt() : 0, mine = board.mine, out = state !== 'on', self = { id: 'you', place: 0, ...lineOf(d) }, here = d.dives && (!n || d.sn === n); let list = out ? (here ? [self] : []) : rank(board.rows, n);
     if (!out && !mine && here) { if (d.hide || !board.row || board.can === false) list.push(self); else list = rank([...board.rows, self], n); }   // yours is on its way: show it where it will be
     $('b-rows').replaceChildren(...list.map(fill)); const others = !out && list.some((r) => r.id !== id && r.id !== 'you'); [...$('b-when').children].forEach((b, i) => b.setAttribute('aria-pressed', !!i === season));
-    say($('b-say'), state === 'wait' ? 'Fetching the board' : state === 'none' ? 'The shared board is not available in this view, so this is only your own line.' : state === 'lost' ? 'The board is not answering right now. Your own wins are safe.' : board.can === false ? 'You can look at the board but not add to it. Whoever shared the game with you can change that.' : d.hide ? 'You are not on the board. Only you can see your own line here.' : !list.length ? (season ? 'Nobody has finished a dive this season yet.' : 'Nobody has finished a dive yet.') : others ? '' : board.owner ? 'Only you so far. Share the game with people who can edit or contribute, and they join you here after their first dive.' : 'Only you so far.'); $('b-say').hidden = !$('b-say').textContent;
-    const may = !out && !!board.row && board.can !== false; $('b-mine').hidden = !may; $('b-show').checked = !d.hide;
+    say($('b-say'), state === 'wait' ? 'Fetching the board' : state === 'none' ? 'The shared board is not available in this view, so this is only your own line.' : state === 'lost' ? 'The board is not answering right now. Your own wins are safe.' : board.can === false ? 'You can look at the board but not add to it. Whoever shared the game with you can change that.' : !board.row ? (account.state === 'wait' ? '' : `${locker.d.dives ? 'Only you can see your own line here. ' : ''}${account.state === 'off' ? 'Sign in with Claude' : 'Sign in to Claude itself'} to put it on the board.`.replace(/^(Sign.*) it /, '$1 your own wins ')) : d.hide ? 'You are not on the board. Only you can see your own line here.' : !list.length ? (season ? 'Nobody has finished a dive this season yet.' : 'Nobody has finished a dive yet.') : others ? '' : board.owner ? 'Only you so far. Share the game with people who can edit or contribute, and they join you here after their first dive.' : 'Only you so far.'); $('b-say').hidden = !$('b-say').textContent;
+    const may = !out && !!board.row && board.can !== false; $('b-mine').hidden = !may; $('b-in').hidden = account.state !== 'off'; $('b-show').checked = !d.hide;
   }
   ['All time', 'This season'].forEach((s, i) => make('button', $('b-when'), { type: 'button', textContent: s }).addEventListener('click', () => { season = !!i; draw(); }));
   $('b-show').addEventListener('change', () => { locker.d.hide = !$('b-show').checked; locker.save(); draw(); });
