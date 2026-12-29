@@ -10,7 +10,7 @@ const words = (e, s) => { if (e.textContent !== s) e.textContent = s; e.hidden =
 
 // pic(): the picture. changed(k): a setting has a new value.
 export function options({ set, changed, locker, pic }) {
-  const v = set.v, put = (k, x) => { set.set(k, x); changed(k); }, page = {}, picks = {}, ticks = {}; let tab = TABS[0], seen = '';
+  const v = set.v, put = (k, x) => { set.set(k, x); changed(k); }, page = {}, picks = {}, ticks = {}; let tab = TABS[0], seen = '', slow = false;
   for (const name of TABS) { const b = make('button', $('o-tabs'), { type: 'button', textContent: name }), box = make('div', $('opts'), { className: 'grid', id: `o-${name.toLowerCase()}` }); page[name] = { b, box }; b.addEventListener('click', () => turn(name)); }
 
   const range = (box, k, label, a, b, step, show) => { const l = make('label', box, { className: 'opt' }); make('span', l, { textContent: label }); const o = make('output', l, { textContent: show(v[k]) }), i = make('input', l, { type: 'range', id: `o-${k}`, min: a, max: b, step, value: v[k] }); i.addEventListener('input', () => { put(k, +i.value); o.textContent = show(+i.value); }); };
@@ -42,13 +42,16 @@ export function options({ set, changed, locker, pic }) {
   // What is chosen now, whoever chose it: you, Automatic, or your other device.
   function paint() {
     const p = pic(), q = p.mix(), most = p.most(); seen = p.pace.level; choose('quality', v.own ? 'own' : v.quality); choose('lines', v.lines); choose('limit', v.limit); choose('shadows', q.shadows); for (const [x, i] of picks.edges.all) i.disabled = x > most; choose('edges', Math.min(q.edges, most)); for (const k of ['glow', 'corners', 'air', 'plants']) ticks[k].checked = q[k];
-    choose('region', locker.d.rg); choose('data', v.data); words(picks.quality.note, GRAPHICS[v.own ? 'own' : v.quality]); words(picks.edges.note, most < 4 ? `At this Quality, ${most ? '4×' : '2× or 4×'} would need too much memory.` : '');
+    choose('region', locker.d.rg); choose('data', v.data); words(picks.edges.note, most < 4 ? `At this Quality, ${most ? '4×' : '2× or 4×'} would need too much memory.` : '');
     words(picks.data.note, v.data === 'low' ? 'The wins board is only fetched when you open it.' : 'The wins board keeps itself up to date.'); const n = sum(); words(load, `${n > 5e4 ? `Loaded this time: ${(n / 1e6).toFixed(1)} MB. ` : ''}Diving needs no internet: your device draws the picture instead of streaming it, so there is no bitrate to set.`); tell();
   }
   // The numbers that move while you look.
   function tell() {
     const p = pic(); if (tab !== 'Graphics') return; if (seen !== p.pace.level) { paint(); return; } const [w, h] = p.now(), [W, H] = p.screen(), { hz } = p.pace;
-    words(picks.lines.note, `Drawing ${w} × ${h} now. Your screen shows ${W} × ${H} here${v.lines > Math.min(W, H) ? ', so more than that only smooths the edges' : ''}.`);
+    // Something you picked yourself is never turned down for you, so say so when it is too much.
+    const goal = Math.min(v.limit || 60, hz), { fps } = p.pace; if (fps > 0) slow = fps < goal * (slow ? 0.8 : 0.6); const mine = v.own || v.quality !== 'auto', tip = 'That is more than this device can keep smooth, so try';
+    words(picks.quality.note, `${GRAPHICS[v.own ? 'own' : v.quality]}${slow && mine && !v.lines ? ` ${tip} Automatic.` : ''}`);
+    words(picks.lines.note, `Drawing ${w} × ${h} now.${slow && v.lines ? ` ${tip} a lower Quality or Automatic.` : ''} Your screen shows ${W} × ${H} here${v.lines > Math.min(W, H) ? ', so more than that only smooths the edges' : ''}.`);
     words(picks.limit.note, hz <= 30 ? `This screen only shows ${hz} a second right now. Low Power Mode does that.` : !v.limit ? `As many as this screen can show, which is ${hz} a second.` : v.limit > hz ? `This screen shows ${hz} a second at most, so that is what you get.` : v.limit < hz ? `This screen can show ${hz} a second. A lower limit saves battery.` : '');
   }
   function turn(name) { tab = name; for (const [k, q] of Object.entries(page)) { q.b.setAttribute('aria-pressed', k === name); q.box.hidden = k !== name; } $('settings').classList.toggle('look', name === 'Graphics'); if (name === 'Graphics') pic().time(); paint(); $('settings').firstElementChild.scrollTop = 0; }
