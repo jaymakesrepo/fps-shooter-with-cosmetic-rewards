@@ -6,11 +6,15 @@ Your bag holds ten things: a knife, guns, small and big shields, kelp wraps, med
 
 Dive solo against 19 rivals, or in a crew of four against four other crews. In a crew, a diver who runs out of health goes down first, and a crewmate can still help them up. Every diver but you is a bot, your crewmates included.
 
-Win a dive and you choose a prize, such as a rainbow knife or a gold gun. There are sixty to collect: painted guns and knives, bells, suits, trails and victory moves. A new challenge every day earns a bonus prize.
+Win a dive and you choose a prize, such as a rainbow knife or a gold gun. There are a hundred prizes in all: painted guns and knives, bells, suits, trails and victory moves. A new challenge every day earns a bonus prize.
 
-You can also choose who you are. Juno Reef and Wick are there from the start, and six more people join you as you dive, win and finish daily challenges, each with a face, hair and clothes of their own. Wins unlock five octopus skins too.
+You can also choose who you are. Juno Reef and Wick are there from the start, and six more people join you as you dive, win and finish daily challenges, each with a face, hair and clothes of their own. Eight more come with the seasons, one with each. Wins unlock five octopus skins too.
 
-Every three months a new season brings its own light, weather and ten prizes. Every dive earns points towards them. All prizes are for looks only: none makes you stronger, and there is nothing to buy.
+A new season begins every month, with its own light and weather. Every dive earns points for its Diver Pass, which has ten prizes. The pass is free, and everybody has it. Each season also has eight challenges of its own: finish any six and its diver is yours to play as. There are eight seasons and they take turns, so whatever you miss comes round again.
+
+All prizes are for looks only: none makes you stronger, and there is nothing to buy.
+
+Made for ages 10 and up: cartoon action, no blood. That is a description, not an official rating.
 
 Made with Claude Code.
 
@@ -62,12 +66,14 @@ Touch screens and gamepads work too.
 | `src/nav.js`, `src/snags.js` | Where bots can walk, and the spots where they have to climb |
 | `src/data.js` | Weapons, prizes, skins, crews and difficulty |
 | `src/daily.js`, `src/board.js`, `src/rewards.js`, `src/save.js` | Daily challenge, wins board, prize screens and saved progress |
-| `src/season.js`, `src/levels.js`, `src/weather.js`, `src/drift.js` | Seasons: their prizes and levels, and how the bay looks in each |
+| `src/season.js`, `src/challenges.js`, `src/levels.js` | Seasons: their prizes, points, levels and challenges, and the card that shows them |
+| `src/weather.js`, `src/drift.js` | How the bay looks in each season |
 | `src/account.js` | Signing in with Claude |
 | `src/options.js`, `src/picture.js`, `src/post.js` | The settings, how much is drawn and how often, and the finishing touches on the picture |
 | `src/terrain.js`, `src/world.js`, `src/sea.js`, `src/growth.js` | The seabed, wrecks, water and plants |
 | `src/guns.js`, `src/divers.js`, `src/octo.js`, `src/view.js` | Weapons, divers, octopus skins and what you hold in front of you |
-| `src/cast.js`, `src/people.js`, `src/person.js`, `src/hands.js` | The people: what each one wears, bodies and faces, how hair and cloth move, and their hands |
+| `src/cast.js`, `src/guests.js`, `src/wardrobe.js` | The people and what each one wears: the first eight, the eight who come with the seasons, and clothes they share |
+| `src/people.js`, `src/person.js`, `src/hands.js` | Bodies and faces, how hair and cloth move, and hands |
 | `src/clay.js`, `src/tailor.js` | Soft shapes and cloth, which the people are made of |
 | `src/audio.js` | All sound and music, made in code |
 | `vendor/` | [three.js](https://threejs.org) and its licence |
