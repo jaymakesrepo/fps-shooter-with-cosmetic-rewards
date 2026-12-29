@@ -74,7 +74,7 @@ export const tend = () => { for (const f of fields) f(); };
 // Drawn into a map of shadows only if its own can fall where you see that map. ball: the part that throws it. top: how high that reaches, if it stays where it is.
 export function spare(m, ball = m.boundingSphere, top = null) {
   m.intersectsFrustum = (f) => {
-    if (!f.intersectsObject(m)) return false; const s = on && sight.sun.shadow, k = !s ? 0 : f === s.getFrustum(0) ? 2 : f === s.getFrustum(1) ? 4 : 0;
+    if (!on && !sight.off) return true; if (!f.intersectsObject(m)) return false; const s = on && sight.sun.shadow, k = !s ? 0 : f === s.getFrustum(0) ? 2 : f === s.getFrustum(1) ? 4 : 0;
     if (!k) return true; const { center: c, radius: r } = ball; return (where(c.x, c.y, c.z, r, fall(top ?? c.y + r)) & k) > 0;
   }; return m;
 }
@@ -85,8 +85,8 @@ const E1 = new THREE.Vector3(), E2 = new THREE.Vector3();
 export function still(m) {
   const g = m.geometry, p = g.attributes.position, all = g.index, ix = all.array, both = m.material.side === THREE.DoubleSide, l = both ? ix : [];
   if (!both) for (let i = 0; i < ix.length; i += 3) { C.fromBufferAttribute(p, ix[i]); E1.fromBufferAttribute(p, ix[i + 1]).sub(C); E2.fromBufferAttribute(p, ix[i + 2]).sub(C); E1.cross(E2); if (E1.dot(SUN) < 1e-3 * E1.length()) l.push(ix[i], ix[i + 1], ix[i + 2]); }
-  m.castShadow = l.length > 0; if (!m.castShadow) return m;
-  const [box, ball] = hold(g, l); if (!both) { const dark = new THREE.BufferAttribute(new ix.constructor(l), 1); m.onBeforeShadow = () => { if (on) g.index = dark; }; m.onAfterShadow = () => { g.index = all; }; }
+  m.castShadow = l.length > 0; if (!m.castShadow) return spare(m);
+  const [box, ball] = hold(g, l); if (!both) { const dark = new THREE.BufferAttribute(new ix.constructor(l), 1); m.onBeforeShadow = () => { if (!sight.off) g.index = dark; }; m.onAfterShadow = () => { g.index = all; }; }
   return spare(m, ball, box.max.y);
 }
 // A mesh that goes all over the bay, cut into squares of the map so that the far ones can be left out. They share its points.
