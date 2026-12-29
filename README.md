@@ -105,4 +105,4 @@ and run any of them in another, for example a whole win and loss on a tablet-siz
 cd tests && node full.mjs tablet 1180 745 1
 ```
 
-`crew.mjs` plays a dive with a crew step by step, `soak.mjs` plays whole dives by itself, `keys.mjs`, `pad.mjs` and `touch.mjs` cover the controls, `messages.mjs`, `title.mjs` and `opening.mjs` the layout, `people.mjs` choosing who you are, `prizes.mjs`, `board.mjs` and `midnight.mjs` the rewards, `signin.mjs` signing in with Claude, `settings.mjs` every setting. Pictures go to `tests/out/`.
+`crew.mjs` plays a dive with a crew step by step, `soak.mjs` plays whole dives by itself, `keys.mjs`, `pad.mjs` and `touch.mjs` cover the controls, `messages.mjs`, `title.mjs` and `opening.mjs` the layout, `people.mjs` choosing who you are, `seasons.mjs` the season, its challenges and its diver, `prizes.mjs`, `board.mjs` and `midnight.mjs` the other rewards, `signin.mjs` signing in with Claude, `settings.mjs` every setting. Pictures go to `tests/out/`.
