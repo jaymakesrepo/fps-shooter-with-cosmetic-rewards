@@ -1,42 +1,14 @@
 // The octopus skins. A live one sits on the helmet with its arms down over the suit.
 // The head is grown once from soft shapes melted together; the eight arms bend every frame.
 import * as THREE from 'three';
+import { cut, egg, grow, L3, limb, melt, orb } from './clay.js';
 import { ball, Kit, lathe, LOOK, ring, xf } from './kit.js';
 import { material } from './materials.js';
 import { clamp, lerp, rng, sat, smooth, TAU } from './util.js';
 
-const L3 = (x, y, z) => Math.sqrt(x * x + y * y + z * z);
 // Colours are picked by eye and stored as linear light, like everything else that goes through the kit.
 const lin = (hex) => { const f = (s) => Math.round(255 * ((hex >> s & 255) / 255) ** 2.2); return (f(16) << 16) | (f(8) << 8) | f(0); };
 const BRASS = { color: 0xd9a548, metal: 1, rough: 0.24 }, DARK = { color: 0x0e1112, metal: 0.4, rough: 0.5 }, GLASS = { color: 0x061a20, rough: 0.04, look: LOOK.glass }, GOLD = { color: 0xffb23c, metal: 1, rough: 0.2, look: LOOK.gold };
-
-// ---- soft shapes: distance to a surface, negative inside -----------------------------------
-const orb = (a, b, c, r) => (x, y, z) => L3(x - a, y - b, z - c) - r;
-const egg = (a, b, c, p, q, r, tilt = 0) => { const s = Math.sin(tilt), k = Math.cos(tilt); return (x, y, z) => { x -= a; y -= b; z -= c; const Y = y * k + z * s, Z = z * k - y * s, m = L3(x / p, Y / q, Z / r), n = L3(x / (p * p), Y / (q * q), Z / (r * r)); return n > 1e-6 ? (m * (m - 1)) / n : -Math.min(p, q, r); }; };
-const limb = (A, B, ra, rb) => { const u = B[0] - A[0], v = B[1] - A[1], w = B[2] - A[2], n = u * u + v * v + w * w; return (x, y, z) => { x -= A[0]; y -= A[1]; z -= A[2]; const t = clamp((x * u + y * v + z * w) / n, 0, 1); return L3(x - u * t, y - v * t, z - w * t) - lerp(ra, rb, t); }; };
-const melt = (a, b, k) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k * 0.25; };
-const cut = (a, b, k) => -melt(-a, b, k);
-const both = (f) => (x, y, z) => f(Math.abs(x), y, z);
-
-// Skin over a field: one point in every cell the surface crosses, then pulled exactly onto it.
-function grow(f, lo, hi, h) {
-  const B = 4, n = [0, 1, 2].map((i) => Math.ceil((hi[i] - lo[i]) / h / B) * B + 1), [nx, ny, nz] = n, at = (i, j, k) => (k * ny + j) * nx + i, v = new Float32Array(nx * ny * nz), done = new Uint8Array(v.length), near = [];
-  for (let k = 0; k < nz; k += B) for (let j = 0; j < ny; j += B) for (let i = 0; i < nx; i += B) { const c = f(lo[0] + (i + B / 2) * h, lo[1] + (j + B / 2) * h, lo[2] + (k + B / 2) * h); if (Math.abs(c) < B * h * 0.95) near.push(i, j, k); for (let c2 = k; c2 < Math.min(nz, k + B); c2++) for (let b = j; b < Math.min(ny, j + B); b++) for (let a = i; a < Math.min(nx, i + B); a++) v[at(a, b, c2)] = c; }
-  for (let q = 0; q < near.length; q += 3) for (let k = near[q + 2]; k <= Math.min(nz - 1, near[q + 2] + B); k++) for (let j = near[q + 1]; j <= Math.min(ny - 1, near[q + 1] + B); j++) for (let i = near[q]; i <= Math.min(nx - 1, near[q] + B); i++) { const o = at(i, j, k); if (!done[o]) { done[o] = 1; v[o] = f(lo[0] + i * h, lo[1] + j * h, lo[2] + k * h); } }
-  const id = new Int32Array(v.length).fill(-1), p = [], ix = [], E = [[0, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 1, 1, 0], [1, 0, 0, 0], [1, 1, 0, 0], [1, 0, 0, 1], [1, 1, 0, 1], [2, 0, 0, 0], [2, 1, 0, 0], [2, 0, 1, 0], [2, 1, 1, 0]];
-  for (let q = 0; q < near.length; q += 3) for (let k = near[q + 2]; k < Math.min(nz - 1, near[q + 2] + B); k++) for (let j = near[q + 1]; j < Math.min(ny - 1, near[q + 1] + B); j++) for (let i = near[q]; i < Math.min(nx - 1, near[q] + B); i++) {
-    let s = 0, x = 0, y = 0, z = 0; for (const [ax, a, b, c] of E) { const e = ax === 0 ? [i, j + a, k + b] : ax === 1 ? [i + a, j, k + c] : [i + a, j + b, k], g = v[at(...e)], u = v[at(e[0] + (ax === 0), e[1] + (ax === 1), e[2] + (ax === 2))]; if (g < 0 === u < 0) continue; const t = g / (g - u); s++; x += e[0] + (ax === 0 ? t : 0); y += e[1] + (ax === 1 ? t : 0); z += e[2] + (ax === 2 ? t : 0); }
-    if (s) { id[at(i, j, k)] = p.length / 3; p.push(lo[0] + (x / s) * h, lo[1] + (y / s) * h, lo[2] + (z / s) * h); }
-  }
-  const quad = (a, b, c, d, flip) => { if (a < 0 || b < 0 || c < 0 || d < 0) return; if (flip) ix.push(a, c, b, a, d, c); else ix.push(a, b, c, a, c, d); };
-  for (let q = 0; q < near.length; q += 3) for (let k = Math.max(1, near[q + 2]); k < Math.min(nz - 1, near[q + 2] + B); k++) for (let j = Math.max(1, near[q + 1]); j < Math.min(ny - 1, near[q + 1] + B); j++) for (let i = Math.max(1, near[q]); i < Math.min(nx - 1, near[q] + B); i++) {
-    const a = v[at(i, j, k)] < 0; if (a !== v[at(i + 1, j, k)] < 0) quad(id[at(i, j - 1, k - 1)], id[at(i, j, k - 1)], id[at(i, j, k)], id[at(i, j - 1, k)], !a);
-    if (a !== v[at(i, j + 1, k)] < 0) quad(id[at(i - 1, j, k - 1)], id[at(i - 1, j, k)], id[at(i, j, k)], id[at(i, j, k - 1)], !a); if (a !== v[at(i, j, k + 1)] < 0) quad(id[at(i - 1, j - 1, k)], id[at(i, j - 1, k)], id[at(i, j, k)], id[at(i - 1, j, k)], !a);
-  }
-  const e = h * 0.3, N = new Float32Array(p.length), G = (x, y, z, o) => { o[0] = f(x + e, y, z) - f(x - e, y, z); o[1] = f(x, y + e, z) - f(x, y - e, z); o[2] = f(x, y, z + e) - f(x, y, z - e); const l = L3(...o) || 1; o[0] /= l; o[1] /= l; o[2] /= l; return l / (2 * e); }, g = [0, 0, 0];
-  for (let i = 0; i < p.length; i += 3) { const s = Math.max(0.3, G(p[i], p[i + 1], p[i + 2], g)); for (let q = 0; q < 2; q++) { const d = clamp(f(p[i], p[i + 1], p[i + 2]) / s, -h * 0.6, h * 0.6); for (let c = 0; c < 3; c++) p[i + c] -= g[c] * d; } G(p[i], p[i + 1], p[i + 2], g); N.set(g, i); }
-  const o = new THREE.BufferGeometry(); o.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); o.setAttribute('normal', new THREE.BufferAttribute(N, 3)); o.setIndex(ix); return o;
-}
 
 // ---- the five kinds ----------------------------------------------------------------------------
 // top, low: skin from crown to rim. cup: suckers. suit: helmet parts and cloth, as in SUITS. hand: gloves.

@@ -1,48 +1,16 @@
-// What you hold: gun or knife, gloved hands, and all the movement that sells their weight.
+// What you hold: gun or knife, your hands (see hands.js), and all the movement that sells their weight.
 // Everything hangs off the camera at a third of real size, so it never pokes through walls.
 import * as THREE from 'three';
-import { GUNS, ITEM_IDS, SUIT, suitOf, TIERS } from './data.js';
-import { coat, gun, keyOf, KNIVES, prop } from './guns.js';
-import { ball, Kit, lathe, LOOK, rbox, ring, tube, xf } from './kit.js';
+import { GUNS, ITEM_IDS, TIERS } from './data.js';
+import { gun, keyOf, KNIVES, prop } from './guns.js';
+import { hand, HOLDS } from './hands.js';
+import { Kit } from './kit.js';
 import { material, U } from './materials.js';
-import { coil, gloves } from './octo.js';
 import { clamp, damp, easeInOut, easeOut, lerp, sat } from './util.js';
 
 const S = 0.34;
-const PLAIN = { glove: { color: 0x9c2003, rough: 0.46, look: LOOK.rubber }, seam: { color: 0x5a1002, rough: 0.55, look: LOOK.rubber }, cloth: { color: 0x7a4206, rough: 0.85, look: LOOK.rubber } };
-const KNIT = { color: 0xcfc4a4, rough: 0.95, look: LOOK.rubber }, BRASS = { color: 0xd9a548, metal: 1, rough: 0.24 };
-let GLOVE = PLAIN.glove, SEAM = PLAIN.seam, CLOTH = PLAIN.cloth, SEAL = BRASS, CUFF = KNIT, SKIN = '';   // what the hands being built are wearing
-// The hands of a suit: gloves and sleeves in its colours, with the finish itself round the wrist.
-const suited = (finish) => { const dim = (hex, m) => { const f = (v) => Math.round(255 * Math.min(1, (((hex >> v) & 255) / 255) ** 2.2 * m)); return (f(16) << 16) | (f(8) << 8) | f(0); }, [cloth, hand] = SUIT[finish], { shell, trim } = coat(finish); return { glove: { color: dim(hand, 1), rough: 0.46, look: LOOK.rubber }, seam: { ...trim }, cloth: { color: dim(cloth, 0.95), rough: 0.85, look: LOOK.rubber }, seal: shell, cuff: shell }; };
 // The streak a blade leaves in the air, from the back edge to the point.
 const STREAK = { gilt: [[1.3, 0.52, 0.05], [1.6, 1.2, 0.5]], cutlass: [[0.5, 0.36, 0.62], [1.15, 1.05, 1.25]], icicle: [[0.04, 0.34, 0.95], [0.8, 1.3, 1.6]], branch: [[1.1, 0.14, 0.2], [1.7, 0.72, 0.42]], breaker: [[0.0, 0.5, 0.56], [0.95, 1.6, 1.3]], lure: [[0.42, 0.08, 1.2], [0.08, 1.2, 1.5]] }, FAINT = [[0.19, 0.26, 0.28], [0.19, 0.26, 0.28]];
-
-const finger = (K, pts, r) => { const o = GLOVE; K.add(tube(pts, (t) => r * (1.04 - 0.16 * t), 14, 9), null, o); K.add(ball(r * 0.88, 9, 7), xf(...pts[pts.length - 1]), o); K.add(ball(r * 1.05, 9, 7), xf(...pts[0]), o); };
-// Gauntlet, wrist seal and sleeve running from the wrist back to the elbow.
-function arm(K, wrist, elbow, left = false) {
-  const a = new THREE.Vector3(...wrist), b = new THREE.Vector3(...elbow), d = b.clone().sub(a), L = d.length(), m = new THREE.Matrix4().compose(a, new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()), new THREE.Vector3(1, 1, 1));
-  K.push(m);
-  K.add(lathe([[0.024, -0.035], [0.029, -0.01], [0.0315, 0.02], [0.036, 0.055], [0.0415, 0.088], [0.044, 0.094], [0.0415, 0.099], [0.036, 0.097]], 20), null, GLOVE);
-  for (const y of [0.062, 0.073]) K.add(ring(0.0385 + (y - 0.062) * 0.35, 0.0022, 22, 6), xf(0, y, 0, Math.PI / 2, 0, 0), SEAM);
-  K.add(lathe([[0.035, 0.09], [0.038, 0.098], [0.0375, 0.125], [0.039, 0.133]], 18), null, CUFF); K.add(ring(0.0415, 0.0062, 26, 9), xf(0, 0.138, 0, Math.PI / 2, 0, 0), SEAL); for (let i = 0; i < 6; i++) K.add(ball(0.0042, 7, 5), xf(Math.cos(i * 1.047) * 0.0475, 0.138, Math.sin(i * 1.047) * 0.0475), SEAL);
-  K.add(lathe([[0.039, 0.142], [0.047, 0.152], [0.0455, 0.175], [0.051, 0.2], [0.0495, 0.23], [0.057, 0.26], [0.056, L]], 18), null, CLOTH);
-  if (SKIN) coil(K, SKIN, (y) => (y < 0.09 ? lerp(0.031, 0.044, sat(y / 0.09)) : lerp(0.046, 0.057, sat((y - 0.12) / 0.14))), L - 0.01, 0.022, left ? -2.6 : 2.6, left ? 0.9 : 2.2);
-  K.pop();
-}
-// Right hand closed round an upright grip, first finger on the trigger.
-function fist(K, trig) {
-  const lean = (y) => -y * 0.3;
-  K.add(rbox(0.026, 0.078, 0.062, 0.0125, 3), xf(0.0245, -0.026, 0.021, 0.3, -0.22, 0.03), GLOVE); K.add(rbox(0.05, 0.05, 0.03, 0.0135, 3), xf(0.004, -0.006, 0.043, 0.3, 0, 0), GLOVE); K.add(rbox(0.045, 0.07, 0.03, 0.0135, 3), xf(0.009, -0.04, 0.052, 0.35, -0.12, 0), GLOVE);
-  [-0.017, -0.0405, -0.063].forEach((y, i) => { const z = lean(y), r = [0.0128, 0.0126, 0.0114][i]; finger(K, [[0.033, y + 0.004, 0.008 + z], [0.036, y, -0.02 + z], [0.026, y - 0.002, -0.043 + z], [0.004, y - 0.003, -0.05 + z], [-0.018, y - 0.003, -0.043 + z], [-0.0275, y - 0.002, -0.022 + z], [-0.0245, y - 0.001, -0.004 + z]], r); });
-  if (trig) finger(K, [[0.032, 0.006, 0.006], [0.036, 0.011, -0.022], [0.031, 0.011, -0.044], [0.016, 0.008, -0.056], [0.002, 0.006, -0.055]], 0.0118); else finger(K, [[0.032, 0.006, 0.002], [0.035, 0.005, -0.024], [0.024, 0.003, -0.047], [0.002, 0.002, -0.053], [-0.018, 0.002, -0.046], [-0.0265, 0.003, -0.026], [-0.024, 0.003, -0.006]], 0.0124);
-  finger(K, trig ? [[0.01, 0.018, 0.04], [-0.012, 0.024, 0.028], [-0.027, 0.02, 0.004], [-0.0295, 0.015, -0.024], [-0.027, 0.012, -0.043]] : [[0.008, 0.016, 0.04], [-0.014, 0.022, 0.024], [-0.028, 0.012, 0.0], [-0.03, -0.004, -0.024], [-0.022, -0.012, -0.044]], 0.0132);
-}
-// Left hand cupped under a fore-end lying along the barrel.
-function cup(K) {
-  K.add(rbox(0.05, 0.024, 0.086, 0.0115, 3), xf(-0.008, -0.036, 0.004, 0, 0, -0.34), GLOVE); K.add(rbox(0.04, 0.036, 0.05, 0.015, 3), xf(-0.022, -0.045, 0.04, 0.3, 0.25, -0.4), GLOVE);
-  [-0.036, -0.0125, 0.0115, 0.034].forEach((z, i) => finger(K, [[0.004, -0.036, z], [0.024, -0.034, z - 0.002], [0.0375, -0.016, z - 0.003], [0.0365, 0.006, z - 0.003], [0.026, 0.021, z - 0.002]], [0.0116, 0.0122, 0.0122, 0.011][i]));
-  finger(K, [[-0.03, -0.036, 0.036], [-0.04, -0.018, 0.016], [-0.0385, 0.004, -0.008], [-0.03, 0.016, -0.03]], 0.0126);
-}
 
 class Spring { // damped spring; one number
   constructor(k = 170, c = 17) { this.k = k; this.c = c; this.x = 0; this.v = 0; }
@@ -67,13 +35,14 @@ export class View {
     this.#flash(); this.#trail();
   }
 
-  // Gloves and sleeves for a skin: right hand on a grip, right round a knife, left under a fore-end, left round a pistol.
+  // The hands of a skin, each made the first time it is wanted.
+  #hand(skin, k) { let w = this.wardrobe.get(skin); if (!w) this.wardrobe.set(skin, (w = {})); if (!w[k]) { const m = (w[k] = new THREE.Mesh(hand(skin, k), material('view'))); m.receiveShadow = true; m.frustumCulled = false; m.visible = false; } return w[k]; }
+  // Make one of them ahead of time, so that a dive does not have to wait for all four. Says whether there was one to make.
+  sew(skin) { const w = this.wardrobe.get(skin), k = HOLDS.find((h) => !w?.[h]); if (k) this.#hand(skin, k); return !!k; }
   dress(skin) {
-    if (this.skin === skin) return; this.skin = skin; if (!this.wardrobe.has(skin)) {
-      const s = suitOf(skin), c = s ? suited(s) : skin ? gloves(skin) : PLAIN; GLOVE = c.glove; SEAM = c.seam; CLOTH = c.cloth; SEAL = c.seal || BRASS; CUFF = c.cuff || KNIT; SKIN = s ? '' : skin; const mk = (f) => { const K = new Kit(); f(K); const m = new THREE.Mesh(K.geometry(), material('view')); m.receiveShadow = true; m.frustumCulled = false; m.visible = false; return m; };
-      this.wardrobe.set(skin, { right: mk((K) => { fist(K, true); arm(K, [0.018, -0.028, 0.07], [0.06, -0.17, 0.44]); }), rightK: mk((K) => { fist(K, false); arm(K, [0.018, -0.028, 0.07], [0.05, -0.12, 0.46]); }), left: mk((K) => { cup(K); arm(K, [-0.032, -0.056, 0.058], [-0.17, -0.25, 0.36], true); }), leftF: mk((K) => { K.push(xf(0, 0, 0, 0, 0, 0, -1.09, 1.09, 1.09)); fist(K, false); K.pop(); arm(K, [-0.02, -0.03, 0.076], [-0.11, -0.2, 0.42], true); }) });
-    }
-    const w = this.wardrobe.get(skin); for (const k of ['right', 'rightK', 'left', 'leftF']) { const old = this[k], on = old?.visible; old?.removeFromParent(); this[k] = w[k]; w[k].visible = !!on; if (old) { w[k].position.copy(old.position); w[k].rotation.copy(old.rotation); } } this.gunG.add(this.right, this.rightK); this.sway.add(this.left, this.leftF);
+    if (this.skin === skin) return; this.skin = skin;
+    for (const k of HOLDS) { const m = this.#hand(skin, k), old = this[k], on = old?.visible; old?.removeFromParent(); this[k] = m; m.visible = !!on; if (old) { m.position.copy(old.position); m.rotation.copy(old.rotation); } } this.gunG.add(this.right, this.rightK); this.sway.add(this.left, this.leftF);
+    for (const [id, w] of this.wardrobe) if (this.wardrobe.size > 3 && id !== skin) { for (const m of Object.values(w)) m.geometry.dispose(); this.wardrobe.delete(id); }   // no need to keep everything anybody ever tried on
   }
 
   #flash() {

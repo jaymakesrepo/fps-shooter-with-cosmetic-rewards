@@ -2,7 +2,7 @@
 // Everything is written to this browser first. While you are signed in it also goes to a private
 // record on your own Claude account, and the two are merged, so a prize is never lost by either side.
 import { isDay } from './daily.js';
-import { ALL, BONUS, GUN_IDS, PRIZE, regionOf, SKINS, WON } from './data.js';
+import { ALL, BONUS, GUN_IDS, PEOPLE, PRIZE, regionOf, skinOf, SKINS, toGo, WON } from './data.js';
 import { earned, levelOf, pearlsAt, POINTS, seasonAt, stretch, themeOf } from './season.js';
 
 const LOCKER = 'slackwater.locker', OWNER = 'slackwater.owner', SETTINGS = 'slackwater.settings';
@@ -15,14 +15,14 @@ const isSuit = (p) => PRIZE[p]?.of === 'suit';           // a suit is something 
 
 // Accept only what we understand, whatever is stored. Older saves simply lack the later fields.
 const clean = (d) => {
-  const wins = num(d?.wins), taken = new Set(), sn = num(d?.sn), sp = sn ? num(d?.sp) : 0;
+  const wins = num(d?.wins), dives = num(d?.dives), days = Array.isArray(d?.days) ? [...new Set(d.days.filter(isDay))].sort().slice(-DAYS) : [], taken = new Set(), sn = num(d?.sn), sp = sn ? num(d?.sp) : 0, may = (k) => !toGo(k, { wins, dives, days: days.length }), k = skinOf(d?.skin);
   const owned = some(ALL, [...(Array.isArray(d?.owned) ? d.owned : []), ...(sn ? themeOf(sn).prizes.slice(0, levelOf(sp)) : [])]);   // a level reached is a prize owned
   return {
     owned, on: some(ALL, d?.on).filter((p) => !isSuit(p) && !taken.has(PRIZE[p].of) && taken.add(PRIZE[p].of)),
-    wins, dives: num(d?.dives), reeled: num(d?.reeled), best: wins ? 1 : num(d?.best),
+    wins, dives, reeled: num(d?.reeled), best: wins ? 1 : num(d?.best),
     pending: Array.isArray(d?.pending) ? d.pending.filter((p) => WON.includes(p)).slice(0, 2) : [],
-    skin: SKINS.some((k) => k.id && k.id === d?.skin && k.need <= wins) || (isSuit(d?.skin) && owned.includes(d.skin)) ? d.skin : '', shown: Math.min(wins, num(d?.shown)),
-    days: Array.isArray(d?.days) ? [...new Set(d.days.filter(isDay))].sort().slice(-DAYS) : [], pearls: num(d?.pearls),
+    skin: (k && may(k)) || (isSuit(d?.skin) && owned.includes(d.skin)) ? d.skin : '', shown: Math.min(wins, num(d?.shown)), met: some(PEOPLE.filter((p) => p.need && may(p)).map((p) => p.id), d?.met), look: Math.min(PEOPLE.length, num(d?.look)),   // shown, met: the octopuses and the people you have been told about; look: how many people there were when you last opened the locker
+    days, pearls: num(d?.pearls),
     fresh: Array.isArray(d?.fresh) ? [...new Set(d.fresh)].filter((p) => p === 'pearl' || (ALL.includes(p) && !WON.includes(p) && owned.includes(p))).slice(0, 12) : [],
     sn, sp, sw: sn ? Math.min(wins, num(d?.sw)) : 0,      // the season you last dived in, your points in it and your wins in it
     hide: d?.hide === true, rg: regionOf(d?.rg), at: num(d?.at),
@@ -32,7 +32,7 @@ const clean = (d) => {
 // Points and wins in a season only ever grow, so the later season counts, and in the same one the higher number.
 export function merge(a, b) {
   a = clean(a); b = clean(b); const n = a.at >= b.at ? a : b, owned = [...a.owned, ...b.owned], top = (k) => Math.max(a[k], b[k]), sn = top('sn'), late = (k) => Math.max(a.sn === sn ? a[k] : 0, b.sn === sn ? b[k] : 0);
-  return clean({ ...n, owned, on: n.on.filter((p) => owned.includes(p)), wins: top('wins'), dives: top('dives'), reeled: top('reeled'), best: a.best && b.best ? Math.min(a.best, b.best) : a.best || b.best, shown: top('shown'), days: [...a.days, ...b.days], pearls: top('pearls'), sn, sp: late('sp'), sw: late('sw') });
+  return clean({ ...n, owned, on: n.on.filter((p) => owned.includes(p)), wins: top('wins'), dives: top('dives'), reeled: top('reeled'), best: a.best && b.best ? Math.min(a.best, b.best) : a.best || b.best, shown: top('shown'), met: [...a.met, ...b.met], look: top('look'), days: [...a.days, ...b.days], pearls: top('pearls'), sn, sp: late('sp'), sw: late('sw') });
 }
 
 export class Locker {
@@ -53,7 +53,7 @@ export class Locker {
 
   #put(p, on) { if (isSuit(p)) { if (on) this.d.skin = p; else if (this.d.skin === p) this.d.skin = ''; return; } this.d.on = ALL.filter((q) => (q === p ? on : this.worn(q) && !(on && PRIZE[q].of === PRIZE[p].of))); }
   wear(p, on) { if (!this.has(p)) return; this.#put(p, on); this.save(); }
-  award(p) { if (WON.includes(p) && !this.has(p)) this.d.owned = ALL.filter((q) => q === p || this.has(q)); this.d.pending = []; this.wear(p, true); }
+  award(p) { if (WON.includes(p) && !this.has(p)) this.d.owned = ALL.filter((q) => q === p || this.has(q)); this.d.pending = []; if (isSuit(p) && this.someone) this.save(); else this.wear(p, true); }
   // Two things to choose between after a win: the gold gun you used most, and the next of the rest, which starts with the rainbow knife.
   offer(killsBy = {}, by = {}) {
     const guns = [...GUN_IDS].sort((a, b) => (killsBy[b] || 0) - (killsBy[a] || 0) || (by[b] || 0) - (by[a] || 0)).filter((g) => !this.has(g)), rest = WON.filter((p) => !GUN_IDS.includes(p) && !this.has(p));
@@ -82,14 +82,20 @@ export class Locker {
   // Yours from this moment, even if the chest is never opened.
   daily(day, like) { if (this.did(day)) return null; const p = this.bonus(like), d = this.d; d.days = [...d.days, day].sort().slice(-DAYS); this.#grant(p); this.#gain(POINTS.day); this.save(); return p; }
 
-  // ---- skins, unlocked by the number of wins ----
-  can(id) { return SKINS.some((k) => k.id === id && k.need <= this.d.wins) || (isSuit(id) && this.has(id)); }
+  // ---- skins, unlocked by wins, by dives or by daily challenges ----
+  left(k) { return toGo(k, { ...this.d, days: this.d.days.length }); }
+  can(id) { const k = skinOf(id); return k ? !this.left(k) : isSuit(id) && this.has(id); }
+  get news() { return this.d.look < PEOPLE.length; }
+  look() { if (this.news) { this.d.look = PEOPLE.length; this.save(); } }
+  // Do you play as one of the people? Then that is who you stay: a new skin or suit waits in the locker until you put it on yourself.
+  get someone() { return !!skinOf(this.d.skin)?.by; }
   dress(id) { if (this.can(id) && this.d.skin !== id) { this.d.skin = id; this.save(); } }
-  get next() { return SKINS.find((k) => k.need > this.d.wins) || null; }
+  // The one you are nearest to. A win takes about three dives, and there is one challenge a day.
+  get next() { const far = (k) => this.left(k) * ({ dives: 1, days: 2.5 }[k.by] || 3); return [...PEOPLE, ...SKINS].filter((k) => this.left(k)).sort((a, b) => far(a) - far(b))[0] || null; }
 
   // Everything won and not yet seen, in the order to show it.
-  get waiting() { const d = this.d; return [...(d.pending.length ? [{ kind: 'prize', list: d.pending }] : []), ...d.fresh.map((p) => ({ kind: PRIZE[p].season ? 'season' : 'bonus', p })), ...SKINS.filter((k) => k.need > d.shown && k.need <= d.wins).map((k) => ({ kind: 'skin', k }))]; }
-  seen(w) { const d = this.d; if (w.p) { d.fresh = d.fresh.filter((p) => p !== w.p); if (w.p !== 'pearl') this.#put(w.p, true); } if (w.kind === 'skin') { d.shown = Math.max(d.shown, w.k.need); d.skin = w.k.id; } this.save(); }
+  get waiting() { const d = this.d; return [...(d.pending.length ? [{ kind: 'prize', list: d.pending }] : []), ...d.fresh.map((p) => ({ kind: PRIZE[p].season ? 'season' : 'bonus', p })), ...[...PEOPLE.filter((k) => k.need && !this.left(k) && !d.met.includes(k.id)), ...SKINS.filter((k) => k.need > d.shown && !this.left(k))].map((k) => ({ kind: 'skin', k }))]; }
+  seen(w) { const d = this.d; if (w.p) { d.fresh = d.fresh.filter((p) => p !== w.p); if (w.p !== 'pearl' && !(isSuit(w.p) && this.someone)) this.#put(w.p, true); } if (w.kind === 'skin') { if (w.k.by) d.met = [...d.met, w.k.id]; else d.shown = Math.max(d.shown, w.k.need); if (!this.someone) d.skin = w.k.id; } this.save(); }
 
   save() { this.d.at = Date.now(); write(LOCKER, this.d); this.onchange(); this.#push(); this.onsaved(); }
 

@@ -89,6 +89,18 @@ export const ALL = [...WON, ...BONUS, ...SEASONAL];
 export const SUIT = { gold: [0x23262e, 0xb87a1c, 0xe0a82c], rainbow: [0xe9e5da, 0x8a34e0, 0xff58b4], frost: [0xc2d9e8, 0x2458a0, 0x86bfe8], bloom: [0xf0d6c2, 0xd0405a, 0xf06a50], lagoon: [0xf0e2c4, 0x0c8c94, 0x1ab4b0], lantern: [0x2a2450, 0x4a38a0, 0x3cc8e8] };
 export const suitOf = (skin) => (PRIZE[skin]?.of === 'suit' ? PRIZE[skin].finish : '');   // the finish of a suit, or '' for the octopuses and the brass
 
+// The people: divers with a face, a body and clothes of their own (see cast.js). A rival who goes by one of these names looks like this too.
+// by: what unlocks them. dives, wins, or days, which are daily challenges done. need: how many. The first two are free.
+export const PEOPLE = [
+  { id: 'juno', name: 'Juno Reef', by: 'dives', need: 0, what: 'Grew up on the reef. Quicker in the water than out of it.' },
+  { id: 'wick', name: 'Wick', by: 'dives', need: 0, what: 'Keeps the light. Has never once done his coat up.' },
+  { id: 'dogfish', name: 'Dogfish', by: 'dives', need: 3, what: 'Bites. Mostly sandwiches.' },
+  { id: 'tansy', name: 'Mrs. Tansy', by: 'days', need: 3, what: 'Knits. Has never missed.' },
+  { id: 'bea', name: 'Bosun Bea', by: 'dives', need: 10, what: 'Can lift the boat. Has lifted the boat.' },
+  { id: 'nim', name: 'Captain Nim', by: 'wins', need: 2, what: 'Has retired four times so far.' },
+  { id: 'kettle', name: 'Old Kettle', by: 'dives', need: 20, what: 'Went down with a ship in 1911 and walked home.' },
+  { id: 'oona', name: 'Oona', by: 'wins', need: 4, what: 'Nobody saw her arrive. Hums.' },
+];
 // Diver skins, each for more wins than the last.
 export const SKINS = [
   { id: '', name: 'Brass and canvas', need: 0, what: 'The suit you came in.' },
@@ -98,6 +110,9 @@ export const SKINS = [
   { id: 'blanket', name: 'Blanket octopus', need: 8, what: 'Trails a cape the colours of oil on water.' },
   { id: 'kraken', name: 'Kraken', need: 12, what: 'Gold bands, lit suckers and a crown of spines.' },
 ];
+export const personOf = (skin) => PEOPLE.find((p) => p.id === skin), isOcto = (skin) => !!skin && SKINS.some((k) => k.id === skin), skinOf = (skin) => personOf(skin) || SKINS.find((k) => k.id === skin);
+// How many more wins, dives or daily challenges it takes to wear one of these, for somebody who has done this many.
+export const toGo = (k, { wins, dives, days }) => Math.max(0, k.need - ({ dives, days }[k.by] ?? wins));
 
 // Measured over 60 solo matches each with a stand-in player: an ordinary one wins about 8 in 10 calm dives, 3 in 10 choppy ones and
 // 1 in 25 in a gale; a beginner about 8 in 10 calm ones and 1 or 2 in 10 choppy ones. 'open' and 'first' are the gentler first minute.

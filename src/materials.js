@@ -221,6 +221,9 @@ const UBER_SURF = /* glsl */`
 #else
   vec4 a1=tri(uDetA, vLP*DETAIL, aw), a2=a1, a3=a1;
 #endif
+#ifdef CLOTHES
+  vec2 fu=fwidth(vUv2);
+#endif
   float streak=texture2D(uDetB, vec2((aw.x>aw.z?vLP.z:vLP.x)*.16, vLP.y*.05)).a, big0=texture2D(uDetA,vUv2*.31).b;
   if(ty<.5){ base*=.93+.14*a1.b; }
   else if(ty<1.5){ // rock
@@ -261,6 +264,20 @@ const UBER_SURF = /* glsl */`
     vec4 big=tri(uDetA, vLP*DETAIL*.21+vec3(0.,uTime*.0045,0.), aw), fine=tri(uDetA, vLP*DETAIL*.9, aw); float vd=1.-max(dot(normalize(vNormal),normalize(vViewPosition)),0.);
     float mot=smoothstep(.36,.62,big.b+(a1.b-.5)*.35), peb=smoothstep(0.,.85,fine.a); base*=mix(.46,1.16,mot)*mix(.80,1.08,peb); base=mix(base,min(base*1.9+.03,vec3(1.)),smoothstep(.70,.86,a1.b)*.5); base*=1.+vd*vd*.9; rough=mix(.50,.33,peb); lump=peb*.0012+a1.b*.0018; }
   else if(ty<15.5){ float p=.5+.5*sin(uTime*2.1-vUv2.x*6.28318); totalEmissiveRadiance+=base*(.30+2.3*p*p*p); base*=.35; rough=.25; metal=0.; }
+#ifdef CLOTHES
+  else if(ty>19.5){ // people. Patterns are laid on in metres along the cloth, and fade out before they are too fine to draw
+    vec3 vn=normalize(vNormal); float vd=1.-max(dot(vn,normalize(vViewPosition)),0.), px=max(fu.x,fu.y); metal*=step(23.5,ty);
+    if(ty<20.5){ base*=.94+.12*a1.b; base=mix(base,base*vec3(1.08,.78,.70),vd*vd*.5); totalEmissiveRadiance+=base*vec3(.15,.04,.02); rough=clamp(rough+(a1.b-.5)*.14,.3,1.); }
+    else if(ty<21.5){ float w=sin(vUv2.x*900.)*sin(vUv2.y*900.)*smoothstep(.0026,.0009,px); base*=(.86+.28*a1.b)*(1.+.12*w); base=mix(base,min(base*1.6+.015,vec3(1.)),vd*vd*vd*.4); rough=max(rough,.8); lump=a1.b*.0024; }
+    else if(ty<22.5){ // stocking stitch: columns of little Vs
+      vec2 q=vUv2/vec2(.0125,.0095); float c=abs(fract(q.x)-.5)*2., r=fract(q.y+c*.62), k=smoothstep(.0075,.0025,px), s=(1.-c*c)*(.35+.65*sin(r*3.14159)); base*=mix(.92,.62+.62*s,k); base*=.9+.2*a1.b; base=mix(base,min(base*1.7+.02,vec3(1.)),vd*vd*.35); rough=.95; lump=s*.0026*k; }
+    else if(ty<23.5){ // hair: strands along the lock, and a band of light round the head
+      float s=texture2D(uDetB,vec2(vUv2.x,vUv2.y*.9)).a, b=smoothstep(.20,.0,abs(vn.y-.60-(s-.5)*.30)); base*=.58+.84*s; base=mix(base,min(base*2.3+.035,vec3(1.)),b*.42); rough=mix(.62,.40,s); lump=s*.0020; }
+    else if(ty<24.5){ // checked: broad bars both ways, with a fine bright line between them
+      vec2 q=vUv2/.060, f=fract(q), on=smoothstep(.02,.05,f)*smoothstep(.52,.49,f), l=smoothstep(.035,.015,abs(f-.75)); base*=.55+.36*(on.x+on.y); base=mix(base,vec3(.85,.62,.22),max(l.x,l.y)*.7); base*=1.+.16*sin((vUv2.x+vUv2.y)*760.)*smoothstep(.0028,.001,px); base*=.88+.24*a1.b; rough=.9; metal=0.; lump=a1.b*.002; }
+    else { float p=.5+.5*sin(uTime*1.7+vLP.y*5.); base*=.82+.3*a1.b; totalEmissiveRadiance+=base*(.10+.10*p)+vec3(.55,.75,1.)*pow(vd,2.6)*(.55+.35*p); rough=.12; metal=0.; }
+  }
+#endif
   else { // the four seasons
     vec4 f=tri(uDetA, vLP*DETAIL*.42+.21, aw); float vd=1.-max(dot(normalize(vNormal),normalize(vViewPosition)),0.); metal=0.;
     if(ty<16.5){ // ice: cloudy blue with white veins and a cold rim
@@ -295,7 +312,7 @@ const UBER_SURF = /* glsl */`
   normal=normalize((viewMatrix*vec4(wn,0.)).xyz);
 #else
   // Skin has a height, in metres, and no map: tilt the surface by how that height changes across the screen.
-  if(ty>13.5&&ty<14.5){ vec3 q0=dFdx(vViewPosition),q1=dFdy(vViewPosition),r1=cross(q1,normal),r2=cross(normal,q0); float dt=dot(q0,r1); vec3 gr=sign(dt)*(dFdx(lump)*r1+dFdy(lump)*r2); normal=normalize(abs(dt)*normal+gr*.6*smoothstep(3.2,.4,length(vViewPosition))); }
+  if((ty>13.5&&ty<14.5)||ty>19.5){ vec3 q0=dFdx(vViewPosition),q1=dFdy(vViewPosition),r1=cross(q1,normal),r2=cross(normal,q0); float dt=dot(q0,r1); vec3 gr=sign(dt)*(dFdx(lump)*r1+dFdy(lump)*r2); normal=normalize(abs(dt)*normal+gr*.6*smoothstep(3.2,.4,length(vViewPosition))); }
 #endif
   diffuseColor.rgb=base; roughnessFactor=clamp(rough,.04,1.); metalnessFactor=metal; totalEmissiveRadiance+=vColor.rgb*glow*glow*9.;
 }
@@ -303,14 +320,14 @@ const UBER_SURF = /* glsl */`
 
 const uber = {};
 // kind: 'static' (merged world), 'prop' (moving things), 'diver' (moving, with two team colours), 'view' (gun in hand),
-// 'octopus' (bends every frame, so its pattern is laid on from where each point sits at rest)
+// 'octopus' (bends every frame, so its pattern is laid on from where each point sits at rest), 'person' (hung on bones)
 export function material(kind) {
   if (uber[kind]) return uber[kind];
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, side: kind === 'static' || kind === 'octopus' ? THREE.DoubleSide : THREE.FrontSide });
-  m.defines = { ...m.defines, USE_COLOR_ALPHA: '', DETAIL: { view: '5.', octopus: '5.5' }[kind] || '1.6', HG: kind === 'static' ? 'hg' : '9.' };
+  m.defines = { ...m.defines, USE_COLOR_ALPHA: '', DETAIL: { view: '5.', octopus: '5.5', person: '2.6' }[kind] || '1.6', HG: kind === 'static' ? 'hg' : '9.' };
   if (kind === 'static') m.defines.STATIC = '';
   if (kind === 'diver') m.defines.TINTED = '';
-  if (kind === 'octopus') m.defines.REST = '';
+  if (kind === 'octopus') m.defines.REST = ''; if (kind === 'person' || kind === 'view') m.defines.CLOTHES = '';
   return (uber[kind] = wet(m, { vpars: UBER_VPARS, vmain: UBER_VMAIN, pars: UBER_PARS, surface: UBER_SURF, key: 'uber' + kind }));
 }
 

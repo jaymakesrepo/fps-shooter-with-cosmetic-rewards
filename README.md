@@ -6,7 +6,9 @@ Your bag holds ten things: a knife, guns, small and big shields, kelp wraps, med
 
 Dive solo against 19 rivals, or in a crew of four against four other crews. In a crew, a diver who runs out of health goes down first, and a crewmate can still help them up. Every diver but you is a bot, your crewmates included.
 
-Win a dive and you choose a prize, such as a rainbow knife or a gold gun. There are sixty to collect: painted guns and knives, bells, suits, trails and victory moves. More wins unlock octopus diver skins, and a new challenge every day earns a bonus prize.
+Win a dive and you choose a prize, such as a rainbow knife or a gold gun. There are sixty to collect: painted guns and knives, bells, suits, trails and victory moves. A new challenge every day earns a bonus prize.
+
+You can also choose who you are. Juno Reef and Wick are there from the start, and six more people join you as you dive, win and finish daily challenges, each with a face, hair and clothes of their own. Wins unlock five octopus skins too.
 
 Every three months a new season brings its own light, weather and ten prizes. Every dive earns points towards them. All prizes are for looks only: none makes you stronger, and there is nothing to buy.
 
@@ -64,7 +66,9 @@ Touch screens and gamepads work too.
 | `src/account.js` | Signing in with Claude |
 | `src/options.js`, `src/picture.js`, `src/post.js` | The settings, how much is drawn and how often, and the finishing touches on the picture |
 | `src/terrain.js`, `src/world.js`, `src/sea.js`, `src/growth.js` | The seabed, wrecks, water and plants |
-| `src/guns.js`, `src/divers.js`, `src/octo.js`, `src/view.js` | Weapons, divers, octopus skins and your own hands |
+| `src/guns.js`, `src/divers.js`, `src/octo.js`, `src/view.js` | Weapons, divers, octopus skins and what you hold in front of you |
+| `src/cast.js`, `src/people.js`, `src/person.js`, `src/hands.js` | The people: what each one wears, bodies and faces, how hair and cloth move, and their hands |
+| `src/clay.js`, `src/tailor.js` | Soft shapes and cloth, which the people are made of |
 | `src/audio.js` | All sound and music, made in code |
 | `vendor/` | [three.js](https://threejs.org) and its licence |
 
@@ -78,6 +82,7 @@ node --import ./reg.mjs match.test.mjs 3
 node --import ./reg.mjs crew.test.mjs 1 3
 node --import ./reg.mjs bag.test.mjs
 node --import ./reg.mjs season.test.mjs
+node --import ./reg.mjs people.test.mjs
 ```
 
 `links.mjs` walks every path the bots use and writes `src/snags.js`. Run it with `write` after changing the seabed or the wrecks.
@@ -94,4 +99,4 @@ and run any of them in another, for example a whole win and loss on a tablet-siz
 cd tests && node full.mjs tablet 1180 745 1
 ```
 
-`crew.mjs` plays a dive with a crew step by step, `soak.mjs` plays whole dives by itself, `keys.mjs`, `pad.mjs` and `touch.mjs` cover the controls, `messages.mjs`, `title.mjs` and `opening.mjs` the layout, `prizes.mjs`, `board.mjs` and `midnight.mjs` the rewards, `signin.mjs` signing in with Claude, `settings.mjs` every setting. Pictures go to `tests/out/`.
+`crew.mjs` plays a dive with a crew step by step, `soak.mjs` plays whole dives by itself, `keys.mjs`, `pad.mjs` and `touch.mjs` cover the controls, `messages.mjs`, `title.mjs` and `opening.mjs` the layout, `people.mjs` choosing who you are, `prizes.mjs`, `board.mjs` and `midnight.mjs` the rewards, `signin.mjs` signing in with Claude, `settings.mjs` every setting. Pictures go to `tests/out/`.

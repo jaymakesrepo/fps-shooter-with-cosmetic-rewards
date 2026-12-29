@@ -1,7 +1,7 @@
 // The rules of a match: moving, shooting, looting, the closing sea, and who is left.
 // Nothing here draws or makes noise. It reports what happened through `events`.
 import { R, segTri } from './bvh.js';
-import { AMMO, AMMO_IDS, BAG, CHARGE, CREW, GUNS, GUN_IDS, HEALS, ITEMS, ITEM_IDS, KNIFE, NAMES, PLAYERS, RINGS, SKILL, TIDE, TIERS, WALL } from './data.js';
+import { AMMO, AMMO_IDS, BAG, CHARGE, CREW, GUNS, GUN_IDS, HEALS, ITEMS, ITEM_IDS, KNIFE, NAMES, PEOPLE, personOf, PLAYERS, RINGS, SKILL, TIDE, TIERS, WALL } from './data.js';
 import { Brain } from './bots.js';
 import { R0 } from './terrain.js';
 import { angDiff, clamp, damp, hyp, lerp, rng, sat, TAU } from './util.js';
@@ -16,7 +16,7 @@ const HIT = { t: 0, nx: 0, ny: 0, nz: 0, surf: 0 }, N3 = { x: 0, y: 0, z: 0 };
 
 export class Actor {
   constructor(id, name, suitId) {
-    Object.assign(this, { id, name, suitId, you: false, alive: true, state: 'bell', x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, h: STAND, ground: true, surf: 0, crouch: false, slideT: 0, slideCool: 0, hp: 100, suit: 50 });
+    Object.assign(this, { id, name, suitId, skin: '', you: false, alive: true, state: 'bell', x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, h: STAND, ground: true, surf: 0, crouch: false, slideT: 0, slideCool: 0, hp: 100, suit: 50 });
     Object.assign(this, { bag: Array(BAG.size).fill(null), cur: 0, ammo: Object.fromEntries(AMMO_IDS.map((k) => [k, 0])), cool: 0, reloadT: 0, equipT: 0, bloom: 0, ads: 0, shotT: 9, aimT: 0, slashT: 0, hitAt: -1, use: null, useT: 0, throwT: 0, mantle: null, coyote: 0, jumpBuf: 0, walked: 0, flinch: 0, reelT: 0, cheer: 0 });
     this.in = { mx: 0, mz: 0, jump: false, hold: false, crouch: false, sprint: false, fire: false, press: false, ads: false, reload: false };
     for (const k in BAG.start) this.bag[BAG.home[k]] = { kind: k, n: BAG.start[k] };
@@ -34,13 +34,14 @@ export class Actor {
 }
 
 export class Game {
-  constructor({ T, W, nav, seed = (Math.random() * 1e9) | 0, skill = 'choppy', you = true, finish = {}, landed = false, crews = false }) {
+  constructor({ T, W, nav, seed = (Math.random() * 1e9) | 0, skill = 'choppy', you = true, finish = {}, landed = false, crews = false, skin = '' }) {
     Object.assign(this, { T, W, nav, b: W.bvh, r: rng(seed), skill: SKILL[skill] || SKILL.choppy, t: 0, clock: 0, over: false, overT: 0, ahead: 0, eager: 0, events: [], loot: [], chests: [], solids: [], throws: [], lootId: 1, finish, damageScale: 1 });
     nav.unblockAll(); this.#landable();
-    const names = this.r.shuffle([...NAMES]), n = PLAYERS; this.actors = []; this.you = null;
-    if (you) { const a = new Actor(0, 'You', 19); a.you = true; this.you = a; this.actors.push(a); }
+    // Whoever you are, nobody else goes by that name. The rest look the way they are called.
+    const names = this.r.shuffle(NAMES.filter((k) => k !== personOf(skin)?.name)), n = PLAYERS; this.actors = []; this.you = null;
+    if (you) { const a = new Actor(0, 'You', 19); a.you = true; a.skin = skin; this.you = a; this.actors.push(a); }
     const suits = this.r.shuffle([...Array(19).keys()]);
-    while (this.actors.length < n) { const i = this.actors.length, a = new Actor(i, names[i % names.length], suits[i % 19]); a.brain = new Brain(this, a); this.actors.push(a); }
+    while (this.actors.length < n) { const i = this.actors.length, a = new Actor(i, names[i % names.length], suits[i % 19]); a.skin = PEOPLE.find((p) => p.name === a.name)?.id || ''; a.brain = new Brain(this, a); this.actors.push(a); }
     this.alive = n; this.crews = crews ? n / CREW.size : 0; this.left = this.crews || n; this.order = null;   // left: crews still in it, or divers when everybody is alone
     if (crews) for (const a of this.actors) { a.crew = Math.floor(a.id / CREW.size); a.suitId = CREW.suits[a.crew]; } for (const a of this.actors) a.mates = this.actors.filter((o) => o !== a && o.crew === a.crew);
     const c = this.r() * TAU, d = this.r() * 6; this.tide = { x: 0, z: 0, r: R0, phase: 0, mode: 'hold', left: TIDE[0].hold, from: { x: 0, z: 0, r: R0 }, to: this.#nextRing(Math.cos(c) * d, Math.sin(c) * d, R0, TIDE[0].r) };

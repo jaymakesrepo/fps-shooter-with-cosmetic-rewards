@@ -2,16 +2,18 @@
 // the prize-giving, and the small pictures of each weapon and each diver.
 import * as THREE from 'three';
 import { Divers } from './divers.js';
-import { suitOf } from './data.js';
+import { isOcto, personOf } from './data.js';
 import { gun, keyOf, prop } from './guns.js';
 import { Kit } from './kit.js';
 import { material, SEA_GLSL, U } from './materials.js';
 import { MOVES } from './moves.js';
+import { forget } from './person.js';
 import { clamp, damp, easeInOut, easeOut, lerp, sat } from './util.js';
 
 const HOME = new THREE.Vector3(0, 0, 500);   // the bay it is lit for
 const PROPS = { small: 'small', big: 'big', wrap: 'wrap', med: 'med', charge: 'charge', wall: 'wallkit', pearl: 'pearl', bell: 'bell', wake: 'wake' }, TALL = { suit: 1, move: 1 };   // things shown as themselves, and things shown on a diver
 const POSE = { pearl: [0, 1.25, -0.3], bell: [0.04, 0.3, -0.12], wake: [0, 0.3, 0], wall: [0.1, 1, -0.42] }, ANGLE = [0.1, 0.75, -0.42];
+const HEAD = { juno: [-0.155, 1.3], wick: [-0.16, 1.3], dogfish: [-0.165, 1.32], tansy: [-0.15, 1.36], bea: [-0.175, 1.28], nim: [-0.17, 1.4], kettle: [-0.15, 1.52], oona: [-0.17, 1.4] };   // for the pictures of people: how far their middle is from an octopus's, and how close to stand
 const figure = (skin) => ({ id: 0, x: HOME.x, y: HOME.y, z: HOME.z, yaw: Math.PI + 0.45, pitch: 0, vx: 0, vz: 0, h: 1.75, ground: true, state: 'live', suitId: 19, skin, cheer: 0, aimT: 0, slashT: 0, useT: 0, shotT: 9, reloadT: 0, slideT: 0, gun: null, finish: '', tier: 0 });
 
 export class Stage {
@@ -87,10 +89,10 @@ export class Stage {
   // Head and shoulders of a diver in one of the skins. Taken with a roughly grown octopus, which is plenty at this size.
   // On a wider picture, more of the diver; with a move, all of it, caught in the middle of the act.
   portrait(skin, w = 128, h = w, move = null) {
-    const oct = skin && !suitOf(skin), whole = w !== h; this.#studio(w, h); this.crew ||= new Divers(this.scene, 1); const { crew, scene, cam } = this, hide = [this.room, this.floor, this.chest, ...this.items.map((i) => i.spin)], was = hide.map((o) => o.visible); for (const o of hide) o.visible = false; if (oct) crew.wear(skin, 0.026);
+    const oct = isOcto(skin), who = personOf(skin), whole = w !== h; this.#studio(w, h); this.crew ||= new Divers(this.scene, 1); const { crew, scene, cam } = this, hide = [this.room, this.floor, this.chest, ...this.items.map((i) => i.spin)], was = hide.map((o) => o.visible); for (const o of hide) o.visible = false; if (oct) crew.wear(skin, 0.026);
     const d = figure(skin), M = move && MOVES[move]; d.yaw = Math.PI + 0.5; if (M) Object.assign(d, { cheer: 1, move, yaw: Math.PI + 0.7 }); for (let i = 0; i < 24; i++) { d.moveT = M ? Math.max(0, M.at - (23 - i) / 20) : 0; crew.update(1 / 20, 3 + i / 20, [d], null); }
-    const up = oct ? { flapjack: -0.06, ring: -0.03, blanket: 0.05, kraken: 0.03 }[skin] || 0 : -0.17, mid = M ? 0.96 + M.pose(M.at).y : whole ? 1.28 : 1.72 + up, far = M ? 5.1 * (M.near || 1) : whole ? 3.5 : oct ? 2.62 : 2.07; cam.clearViewOffset(); cam.fov = 24; cam.aspect = w / h; cam.position.set(0, mid + (whole ? 0.12 : 0.08), far).add(HOME); cam.lookAt(HOME.x, HOME.y + mid, HOME.z); cam.updateProjectionMatrix();
-    const c = this.#snap(scene, cam); crew.update(0, 0, [], null); hide.forEach((o, i) => (o.visible = was[i])); if (oct) crew.drop(skin); return c;
+    const [up, near] = oct ? [{ flapjack: -0.06, ring: -0.03, blanket: 0.05, kraken: 0.03 }[skin] || 0, 2.62] : HEAD[skin] || [-0.17, 2.07], mid = M ? 0.96 + M.pose(M.at).y : whole ? 1.28 : 1.72 + up, far = M ? 5.1 * (M.near || 1) : whole ? 3.5 : near; cam.clearViewOffset(); cam.fov = 24; cam.aspect = w / h; cam.position.set(0, mid + (whole ? 0.12 : 0.08), far).add(HOME); cam.lookAt(HOME.x, HOME.y + mid, HOME.z); cam.updateProjectionMatrix();
+    const c = this.#snap(scene, cam); crew.update(0, 0, [], null); hide.forEach((o, i) => (o.visible = was[i])); if (oct || who) crew.drop(skin); return c;
   }
   // Somewhere to take pictures: a double-size buffer, and a pass that shrinks it and gives it the same tones as the game.
   #studio(w, h) {
@@ -110,8 +112,8 @@ export class Stage {
   }
   freeThumbs() { if (this.tq) { this.tq.rt.dispose(); this.tq.out.dispose(); this.tq.mat.dispose(); this.tq = null; } }
 
-  // A whole diver, standing on the sea floor, in place of the weapons. happy: arms up for a moment. move: a victory move, over and over.
-  dress(skin, happy = false, move = null) { const yaw = this.who?.yaw; this.show([]); this.crew ||= new Divers(this.scene, 1); this.who = figure(skin); if (move) Object.assign(this.who, { move, moveT: 0 }); if (yaw !== undefined) this.who.yaw = yaw; this.joy = move ? 1e9 : happy ? 2.2 : 0; }
+  // A whole diver, standing on the sea floor, in place of the weapons. Somebody new starts out facing you, and people toward the light. happy: arms up for a moment. move: a victory move, over and over.
+  dress(skin, happy = false, move = null) { const yaw = this.who?.skin === skin ? this.who.yaw : undefined; this.show([]); this.crew ||= new Divers(this.scene, 1); this.who = figure(skin); if (personOf(skin)) { this.who.yaw = Math.PI - 0.5; this.sharp = [skin, ...(this.sharp || []).filter((id) => id !== skin)]; for (const id of this.sharp.splice(2)) { this.crew.drop(id); forget(id, 1); } } if (move) Object.assign(this.who, { move, moveT: 0 }); if (yaw !== undefined) this.who.yaw = yaw; this.joy = move ? 1e9 : happy ? 2.2 : 0; }
   // list: [{id, finish}]. chest: rise up out of an opening chest first.
   show(list, { chest = false } = {}) {
     if (this.who) { this.who = null; this.crew.update(0, 0, [], null); } for (const i of this.items) { i.m.userData.tick?.(0, 0, false); this.root.remove(i.spin); }
@@ -125,12 +127,12 @@ export class Stage {
   }
 
   // focus: index of the item under the pointer. wide: more than one side by side.
-  update(t, dt, { focus = -1, chosen = -1, aspect = 1.6, lift = 0, drag = 0, small = 1 } = {}) {
+  update(t, dt, { focus = -1, chosen = -1, aspect = 1.6, lift = 0, drag = 0, small = 1, room = null } = {}) {
     if (this.t0 < 0) this.t0 = t;
     const e = t - this.t0, n = this.items.length, open = this.useChest ? easeInOut(sat((e - 0.35) / 0.9)) : 1, tall = aspect < 1;
     if (this.useChest) { this.lid.rotation.x = -open * 1.85; this.chest.position.set(0, (1 - easeOut(sat(e / 0.5))) * -0.5, -0.75); }
     this.warm.intensity = this.useChest ? open * 3.2 : 0; this.floor.material.uniforms.uGlow.value = this.useChest ? open : 0.25;
-    if (this.who) { this.#portray(t, dt, { aspect, lift, drag, small }); return; }
+    if (this.who) { this.#portray(t, dt, { aspect, lift, drag, small, room }); return; }
     const dist = tall ? 3.3 : 2.1 * Math.max(1, (n > 1 ? 1.8 : 1.45) / aspect), cy = this.useChest ? 0.86 : 0.55;
     this.cam.aspect = aspect; this.cam.fov = 34; this.cam.position.set(Math.sin(t * 0.13) * 0.09, cy + 0.12 + Math.sin(t * 0.21) * 0.02, dist).add(HOME); this.cam.lookAt(HOME.x, HOME.y + cy - 0.06, HOME.z);
     this.cam.setViewOffset(1000, 1000 / aspect, 0, (lift * 1000) / aspect, 1000, 1000 / aspect);
@@ -142,10 +144,13 @@ export class Stage {
       o.spin.rotation.set(0.10 + Math.sin(t * 0.7) * 0.04, Math.sin(o.yaw * 0.6) * 0.75 + drag, -0.10); o.spin.scale.setScalar((0.35 + 0.65 * up) * (1 + o.hot * 0.07 + o.in * grow) * room * (1 - o.out) * (tall ? 0.95 * (doll && n > 1 ? lerp(0.7, 1, o.in) : 1) : doll ? small * 0.84 : small));
     });
   }
-  // The diver turns slowly on the spot, or as fast as you drag.
-  #portray(t, dt, { aspect, lift, drag, small }) {
-    const d = this.who, tall = aspect < 1, D = (tall ? 6.3 : 4.4 / small) * (d.move ? 1.16 : 1), mid = d.move ? 1.28 : 1.2; this.joy = Math.max(0, this.joy - dt); d.cheer = this.joy > 0 ? 1 : 0; if (d.move) d.moveT += dt; d.yaw += dt * 0.32 * (d.cheer ? (d.move ? 0.4 : 0) : 1) + drag * 0.9; this.warm.intensity = 0; this.floor.material.uniforms.uGlow.value = 0.25;
-    this.cam.aspect = aspect; this.cam.fov = 34; this.cam.position.set(Math.sin(t * 0.13) * 0.09, mid + 0.16 + Math.sin(t * 0.21) * 0.02, D).add(HOME); this.cam.lookAt(HOME.x, HOME.y + mid, HOME.z); this.cam.setViewOffset(1000, 1000 / aspect, 0, (lift * 1000) / aspect, 1000, 1000 / aspect); this.crew.update(dt, t, [d], null);
+  // The diver turns slowly on the spot, or as fast as you drag. People are cut closer here than they are in a dive; the last two stay that way.
+  // room: the part of the screen it has to itself, from 0 at the top to 1. It fills that, give or take its feet.
+  #portray(t, dt, { aspect, lift, drag, small, room }) {
+    const d = this.who, tall = aspect < 1, mid = d.move ? 1.28 : personOf(d.skin) ? 1.13 : 1.2; let D = (tall ? 6.3 : 4.4 / small) * (d.move ? 1.16 : 1);
+    if (room) { const free = room[1] - room[0] - 0.012, high = clamp(free / room[2], 0.42, room[3]), a = high / (d.move ? 2.4 : personOf(d.skin) ? this.crew.person(d.skin).s.tall + 0.03 : isOcto(d.skin) ? 2.28 : 2.1), foot = room[0] + 0.012 + Math.max(0, free - high) / 2 + high, f = (this.fit ||= [a, foot]); f[0] = damp(f[0], a, 9, dt); f[1] = damp(f[1], foot, 9, dt); D = 1 / (2 * Math.tan(0.2967) * f[0]); lift = 0.5 + mid * f[0] - f[1]; } else this.fit = null;
+    this.joy = Math.max(0, this.joy - dt); d.cheer = this.joy > 0 ? 1 : 0; if (d.move) d.moveT += dt; d.yaw += dt * 0.32 * (d.cheer ? (d.move ? 0.4 : 0) : 1) + drag * 0.9; this.warm.intensity = 0; this.floor.material.uniforms.uGlow.value = 0.25;
+    this.cam.aspect = aspect; this.cam.fov = 34; this.cam.position.set(Math.sin(t * 0.13) * 0.09, mid + 0.16 + Math.sin(t * 0.21) * 0.02, D).add(HOME); this.cam.lookAt(HOME.x, HOME.y + mid, HOME.z); this.cam.setViewOffset(1000, 1000 / aspect, 0, (lift * 1000) / aspect, 1000, 1000 / aspect); this.crew.update(dt, t, [d], null); if (personOf(d.skin)) this.crew.sharpen(d.skin);
   }
   // Where item i sits on screen, in 0..1.
   // Also how far down it reaches.
