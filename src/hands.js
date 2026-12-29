@@ -1,14 +1,14 @@
 // The hands in front of you. A brass diver has gauntlets, an octopus has an arm wound round the sleeve, a suit its own colours;
 // people have hands sculpted in one piece, and the sleeves they came in. All of them hold things the same four ways.
 import * as THREE from 'three';
-import { BRASS as SHINE, cloth, gloss, knit, metal, rubber, skinOf } from './cast.js';
-import { grow, L3, limb, melt } from './clay.js';
+import { cut, egg, grow, L3, limb, melt } from './clay.js';
 import { personOf, SUIT, suitOf } from './data.js';
 import { coat } from './guns.js';
-import { ball, cyl, Kit, lathe, LOOK, profile, rbox, ring, tube, xf } from './kit.js';
+import { ball, box, cyl, Kit, lathe, LOOK, profile, rbox, ring, tube, xf } from './kit.js';
 import { coil, gloves } from './octo.js';
 import { lin, loft, sheet } from './tailor.js';
 import { lerp, sat, TAU } from './util.js';
+import { BRASS as SHINE, cloth, fur, gloss, hairy, knit, metal, rubber, skinOf } from './wardrobe.js';
 
 // ---- the grips ------------------------------------------------------------------------------------------
 // palm: rounded blocks, [size, how round, where]. fingers: [the way each goes, how thick], the thumb last.
@@ -92,6 +92,38 @@ const WEAR = {
   oona: { hand: skinOf(0xf0c4a4), nail: { color: lin(0x7ff4ff), glow: 0.35, rough: 0.2 }, thin: 0.86, arm(A) {
     const SUIT_ = { color: lin(0x5b4a9c), rough: 0.4, look: LOOK.rubber }, SILK = { color: lin(0xd9cdf2), rough: 0.35, look: LOOK.pearl }, VEIL = { color: lin(0x8fd8f0), rough: 0.2, look: LOOK.jelly }, GLOW = { color: lin(0x7ff4ff), glow: 0.55, rough: 0.3 };
     A.tube([[0.026, 0.0272], [0.034, 0.03], [0.1, 0.0335], [0.2, 0.04], [A.L, 0.046]], SUIT_, 0.0008); A.hem(0.06, 0.074, 0.0312, SILK); const frill = (y, r0, r1, l, n) => A.K.add(sheet((u, v) => { const a = u * TAU, r = lerp(r0, r1, v ** 0.8) * (1 + 0.1 * v * Math.sin(a * n)); return [Math.sin(a) * r, y - l * v + 0.007 * v * Math.cos(a * n), -Math.cos(a) * r]; }, n * 7, 5, { two: true }), null, VEIL); frill(0.05, 0.03, 0.056, 0.05, 9); A.hem(0.046, 0.055, 0.0305, SILK); for (let i = 0; i < 4; i++) A.K.add(ball(0.0046 - i * 0.0005, 10, 7), A.at(0.1 + i * 0.034, 0.0335 + i * 0.0022, [-0.1, 0.9, 0.4]), GLOW);
+  } },
+  // Those who come with the seasons.
+  tollan: { hand: knit(0xffb41e), thin: 1.08, arm(A) {
+    const SHELL = cloth(0xf2632a), FLEECE = [hairy(0xf6eedf), hairy(0xe6d8c0), hairy(0xfffaf0)]; A.tube(Array.from({ length: 15 }, (_, i) => [lerp(0.074, A.L, i / 14), lerp(0.05, 0.061, i / 14) + (i % 2 ? 0.0055 : -0.003)]), SHELL, 0.0012); fur(A, (t) => [Math.sin(t * TAU) * 0.043, 0.066, -Math.cos(t * TAU) * 0.043], (t) => [Math.sin(t * TAU), -0.3, -Math.cos(t * TAU)], FLEECE, { r: 0.0165, n: 150, l: 0.0125, w: 0.0036, seed: 5, nu: 60, wild: 0.9 });
+  } },
+  pickle: { hand: skinOf(0x945f40), nail: gloss(0x36d0a4, 0.18), thin: 0.86, arm(A) {
+    const CREAM = cloth(0xfff4e4), HOT = gloss(0xf0325f, 0.16), ICING = gloss(0xfff2e2, 0.18), JADE = gloss(0x2cc79a, 0.16); A.tube([[0.084, 0.04], [0.096, 0.0445], [0.15, 0.0445], [0.22, 0.047], [0.3, 0.051], [A.L, 0.053]], CREAM, 0.0026); A.hem(0.046, 0.094, 0.039, cloth(0x4fcfa8), 0.0042); A.mouth(0.048, 0.0395); for (let i = 0; i < 13; i++) { const a = (i / 13) * TAU; A.K.add(ball(0.0066, 11, 8), xf(Math.sin(a) * 0.0295, 0.026 + 0.003 * Math.sin(a), Math.cos(a) * 0.0295), [HOT, ICING, JADE][i % 3]); }   // a bracelet of sweets
+  } },
+  sprocket: { hand: rubber(0xffc61a, 0.36), thin: 1.03, arm(A) {
+    const GLOVE = rubber(0xffc61a, 0.36), BLACK = rubber(0x14171b, 0.5), SHIRT = cloth(0xd6e8e0); A.tube([[0.036, 0.031], [0.07, 0.0365], [0.13, 0.0435], [0.2, 0.0525], [0.222, 0.058]], GLOVE, 0.0014); A.hem(0.05, 0.064, 0.0342, BLACK, 0.0034); A.hem(0.216, 0.23, 0.0585, BLACK, 0.004); A.mouth(0.214, 0.056); A.tube([[0.205, 0.049], [0.24, 0.052], [0.3, 0.055], [A.L, 0.057]], SHIRT, 0.003);
+    const q = [[0.1, 0.5], [-0.27, -0.05], [-0.03, -0.05], [-0.13, -0.5], [0.27, 0.1], [0.05, 0.1], [0.24, 0.5]].map(([x, y]) => [x * 0.05, y * 0.05]); A.K.add(profile(q, 0.0035, 0.0012), A.at(0.142, 0.0472, [-0.15, 0.85, 0.5]).multiply(xf(0, 0, 0, 0, -Math.PI / 2, 0)), BLACK);
+  } },
+  moss: { hand: cloth(0xf2809a), thin: 1.04, arm(A) {
+    const SKIN = skinOf(0x6b4430), LINEN = cloth(0xe9dcb8), CORAL = { color: lin(0xff6f61), rough: 0.6 }, TIP = { color: lin(0xffe28a), glow: 0.4, rough: 0.4 }; A.tube([[0.07, 0.032], [0.12, 0.0365], [0.2, 0.0435], [0.27, 0.0455], [A.L, 0.044]], SKIN); A.hem(0.04, 0.086, 0.0358, cloth(0xf2809a), 0.0046); A.mouth(0.082, 0.0365); A.tube([[0.292, 0.0565], [0.305, 0.0605], [0.34, 0.061], [Math.max(0.37, A.L), 0.062]], LINEN, 0.002);
+    A.K.push(A.at(A.left ? 0.15 : 0.2, 0.0385, A.left ? [-0.5, 0.8, 0.3] : [0.7, 0.75, 0.2]).multiply(xf(0, 0, 0, Math.PI / 2, 0, 0))); for (const [a, b, c, r] of [[[0, -0.004, 0], [0.002, 0.012, 0.002], [0, 0.026, 0], 0.0062], [[0, 0.024, 0], [0.012, 0.036, 0.002], [0.017, 0.054, 0.006], 0.0044], [[0, 0.024, 0], [-0.01, 0.038, -0.004], [-0.012, 0.06, -0.002], 0.0046], [[0, 0.02, 0], [0.002, 0.032, 0.012], [0.004, 0.044, 0.02], 0.004]]) { A.K.add(tube([a, b, c], (t) => r * (1 - 0.25 * t), 8, 8), null, CORAL); if (r < 0.006) A.K.add(ball(r * 0.88, 10, 7), xf(...c), TIP); } A.K.pop();
+  } },
+  quill: { hand: skinOf(0x5a3626), nail: skinOf(0x8a5a44), thin: 0.89, arm(A) {
+    const NAVY = cloth(0x1f2f7a), GOLD = { color: lin(0xffcf5c), rough: 0.35, metal: 0.55 }, CREAM = cloth(0xf4ead2); A.tube([[0.03, 0.034], [0.036, 0.037], [0.06, 0.038]], CREAM, 0.001); A.mouth(0.028, 0.0335); A.tube([[0.15, 0.047], [0.2, 0.0485], [0.29, 0.0545], [A.L, 0.057]], NAVY, 0.0024); A.hem(0.058, 0.156, 0.0485, cloth(0x141c4c), 0.0036); A.mouth(0.06, 0.0485); for (const y of [0.062, 0.151]) A.hem(y - 0.0045, y + 0.0045, 0.0522, GOLD, 0.0024);
+    A.K.push(A.at(0.106, 0.0528, [-0.2, 0.85, 0.5])); for (const [x, y, r] of [[0, 0, 0.0135], [0.026, 0.018, 0.0075], [-0.024, -0.016, 0.0085], [-0.022, 0.02, 0.0055]]) A.K.add(profile(Array.from({ length: 10 }, (_, i) => { const a = TAU / 4 + (i / 5) * Math.PI, k = i % 2 ? r * 0.44 : r; return [Math.cos(a) * k, Math.sin(a) * k]; }), 0.0034, 0.0014), xf(x, y, 0, 0, -Math.PI / 2, 0), metal(0xffc648, 0.22)); A.K.pop();
+  } },
+  marlow: { hand: skinOf(0xb5713f), nail: skinOf(0xd69a70), thin: 0.96, arm(A) {
+    A.tube([[0.05, 0.029], [0.11, 0.034], [0.19, 0.0425], [0.26, 0.0455], [A.L, 0.044]], this.hand); if (A.left) for (const [y, o] of [[0.044, cloth(0xff6b4d)], [0.0535, cloth(0xffcb3d)], [0.063, cloth(0x17a2a6)], [0.0725, cloth(0xfff3da)]]) A.K.add(ring(0.0295 + (y - 0.044) * 0.09, 0.0042, 28, 7), xf(0, y, 0, Math.PI / 2 + 0.08, 0, 0), o);
+    else { A.hem(0.036, 0.064, 0.0292, rubber(0x1d2b36)); A.K.push(A.at(0.05, 0.0325, [0.2, 0.85, 0.5])); A.K.add(cyl(0.0175, 0.0185, 0.01, 24), xf(0, 0, 0.004, Math.PI / 2, 0, 0), gloss(0xff6b4d, 0.25)); A.K.add(cyl(0.0145, 0.0145, 0.002, 22), xf(0, 0, 0.0095, Math.PI / 2, 0, 0), gloss(0xfff6e4, 0.2)); for (const [r, l] of [[0.5, 0.0085], [-1.5, 0.0115]]) A.K.add(box(0.0018, l, 0.001), xf(-Math.sin(r) * l * 0.45, Math.cos(r) * l * 0.45, 0.0112, 0, 0, r), rubber(0x1d2b36)); A.K.pop(); }
+  } },
+  cobble: { hand: { color: lin(0x9a908c), rough: 0.94, look: LOOK.rock }, metal: true, arm(A) {
+    const HOT = { color: 0xffffff, look: LOOK.ember, rough: 0.8 }, LAVA = { color: lin(0xff5a0a), glow: 0.31, rough: 0.5 }; A.K.add(cyl(0.027, 0.03, 0.15, 16), xf(0, 0.055, 0), LAVA); A.K.add(cyl(0.036, 0.04, 0.14, 16), xf(0, 0.27, 0), LAVA);
+    let s = A.left ? 5 : 11; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647), rock = (c, r, n, o, h) => { const e = egg(...c, ...r), P = Array.from({ length: n }, (_, i) => { const y = 1 - (2 * (i + 0.5)) / n, a = i * 2.39996 + rnd() * 0.7, w = Math.sqrt(1 - y * y), d = [Math.cos(a) * w, y, Math.sin(a) * w]; return [...d, Math.hypot(d[0] * r[0], d[1] * r[1], d[2] * r[2]) * (1 - 0.2 * (0.55 + 0.9 * rnd())) + d[0] * c[0] + d[1] * c[1] + d[2] * c[2]]; }), pad = (k) => c.map((v, i) => v + k * (r[i] + h)); A.K.add(grow((x, y, z) => { let d = e(x, y, z); for (const p of P) { const q = p[3] - x * p[0] - y * p[1] - z * p[2]; if (q < 0.013 - d || q < 0.0065) d = cut(d, q, 0.0065); } return d; }, pad(-1), pad(1), h), null, o); };
+    rock([0, 0.16, 0], [0.066, 0.108, 0.066], 15, HOT, 0.0075); rock([0.004, 0.335, 0.002], [0.074, 0.085, 0.074], 13, this.hand, 0.0095); rock([0, 0.034, 0], [0.047, 0.031, 0.046], 9, this.hand, 0.0065);
+  } },
+  hob: { hand: rubber(0x231a4a, 0.62), thin: 0.98, arm(A) {
+    const CLOAK = cloth(0x4b3b9e), HEM = cloth(0x2b2170), WRAP = cloth(0x9c8cc4), THREAD = { color: lin(0xf2d48a), rough: 0.7 }; A.K.add(loft([[0.11, 0.0385], [0.1, 0.0385], [0.03, 0.0315], [0.02, 0.029]], 26, 22, { fold: (u, v) => 0.0032 * Math.abs(Math.sin(v * 14 + u * Math.PI)) ** 0.5 }), null, WRAP); A.K.add(sheet((u, v) => { const a = u * TAU, r = lerp(0.052, 0.063, v), y = lerp(0.2, 0.088 - 0.014 * (Math.abs(((u * 9) % 1) * 2 - 1) - 0.5), v); return [Math.sin(a) * r, y, -Math.cos(a) * r]; }, 54, 8, { uv: [0.36, 0.11], two: true }), null, CLOAK); A.tube([[0.19, 0.0525], [0.24, 0.0545], [0.3, 0.058], [A.L, 0.06]], CLOAK, 0.003); A.K.add(cyl(0.05, 0.05, 0.002, 20), xf(0, 0.17, 0), { color: 0x060708, rough: 0.95 }); A.hem(0.186, 0.198, 0.0522, HEM, 0.0026);
+    A.K.push(A.at(0.142, 0.0575, [-0.1, 0.85, 0.5]).multiply(xf(0, 0, 0, 0, 0, 0.12))); A.K.add(rbox(0.036, 0.034, 0.003, 0.0014, 1), null, cloth(A.left ? 0x2f9a94 : 0xc25a86)); for (let i = 0; i < 4; i++) for (const k of [-0.5, 0.5]) A.K.add(box(i % 2 ? 0.009 : 0.0018, i % 2 ? 0.0018 : 0.009, 0.0016), xf(i === 1 ? 0.018 : i === 3 ? -0.018 : k * 0.018, i === 0 ? 0.017 : i === 2 ? -0.017 : k * 0.017, 0.0018), THREAD); A.K.pop();
   } },
 };
 // The tools they are drawn with, in arm space.

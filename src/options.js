@@ -4,7 +4,7 @@ import { $, make, seg } from './menu.js';
 import { LIMITS, LINES, PARTS } from './save.js';
 import { NOW } from './weather.js';
 
-const TABS = ['Game', 'Graphics', 'Online'], AIR = { frost: 'Snow in the air', bloom: 'Coral spawn in the air', lagoon: 'Dust in the air', lantern: 'Glowing specks in the air' };
+const TABS = ['Game', 'Graphics', 'Online'], AIR = { frost: 'Snow in the air', bloom: 'Coral spawn in the air', lagoon: 'Dust in the air', lantern: 'Glowing specks in the air', taffy: 'Sprinkles in the air', thunder: 'Rain', starfall: 'Falling stars', ember: 'Sparks in the air' };
 const GRAPHICS = { auto: 'Turns itself up and down to keep the game smooth.', low: 'Fewer effects, for the highest FPS.', medium: 'Most effects, for most devices.', high: 'Every effect, for fast devices.', own: 'Your own mix of the choices below.' };
 const words = (e, s) => { if (e.textContent !== s) e.textContent = s; e.hidden = !s; };
 

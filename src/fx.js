@@ -6,10 +6,11 @@ import { material, SEA_GLSL, U } from './materials.js';
 import { sat, TAU } from './util.js';
 
 const CAP = 1100, TR = 56, DC = 180, CS = 40;
-const P = { puff: 0, spark: 1, drop: 2, bubble: 3, flag: 4, glow: 5, chip: 6, star: 7, jet: 8, petal: 9, flake: 10 };
+const P = { puff: 0, spark: 1, drop: 2, bubble: 3, flag: 4, glow: 5, chip: 6, star: 7, jet: 8, petal: 9, flake: 10, sprinkle: 11, gold: 12 };
 const rnd = (a = 1, b) => (b === undefined ? (Math.random() * 2 - 1) * a : a + Math.random() * (b - a));
 // What streams out behind a bell: which particle, how many a second, how big, how much of the bell's speed it keeps, and its colours.
-const WAKE = { frost: ['flake', 130, 0.1, 0.27, 0.62, [[1.7, 1.8, 1.9], [0.5, 1.05, 1.75], [1.2, 1.55, 1.8]]], bloom: ['petal', 130, 0.1, 0.22, 0.62, [[1.3, 0.22, 0.36], [1.45, 0.5, 0.3], [1.5, 0.95, 0.95]]], lagoon: ['bubble', 130, 0.06, 0.2, 0.66, [[0.25, 1.1, 1.05], [0.9, 1.4, 1.3], [1.5, 1.05, 0.4]]], lantern: ['glow', 110, 0.09, 0.26, 0.62, [[0.08, 0.7, 1], [0.55, 0.16, 1], [0.15, 1, 0.75]]] };
+const WAKE = { frost: ['flake', 130, 0.1, 0.27, 0.62, [[1.7, 1.8, 1.9], [0.5, 1.05, 1.75], [1.2, 1.55, 1.8]]], bloom: ['petal', 130, 0.1, 0.22, 0.62, [[1.3, 0.22, 0.36], [1.45, 0.5, 0.3], [1.5, 0.95, 0.95]]], lagoon: ['bubble', 130, 0.06, 0.2, 0.66, [[0.25, 1.1, 1.05], [0.9, 1.4, 1.3], [1.5, 1.05, 0.4]]], lantern: ['glow', 110, 0.09, 0.26, 0.62, [[0.08, 0.7, 1], [0.55, 0.16, 1], [0.15, 1, 0.75]]],
+  taffy: ['sprinkle', 140, 0.09, 0.17, 0.62, [[1.45, 0.24, 0.55], [0.25, 1.25, 0.9], [1.6, 1.35, 0.7]]], thunder: ['spark', 120, 0.10, 0.26, 0.40, [[1, 0.72, 0.2], [1, 0.95, 0.75], [0.5, 0.75, 1]]], starfall: ['gold', 120, 0.1, 0.24, 0.62, [[1.7, 1.05, 0.28], [1.7, 1.5, 1.05], [0.55, 0.8, 1.7]]], ember: ['glow', 170, 0.05, 0.17, 0.66, [[1, 0.28, 0.03], [1, 0.55, 0.1], [0.9, 0.1, 0.02]]] };
 // Dust and chip colours by surface: sand, rock, metal, wood, bone, coral, water, wall.
 const DUST = [[0.62, 0.46, 0.33], [0.42, 0.40, 0.42], [0.30, 0.32, 0.33], [0.42, 0.27, 0.15], [0.72, 0.64, 0.5], [0.85, 0.4, 0.35], [0.55, 0.72, 0.74], [0.5, 0.3, 0.16]];
 
@@ -36,6 +37,8 @@ export class FX {
           else if(vK<4.5){ float id=floor(vR*3.2); vec2 q=(vec2(mod(id,8.),3.-floor(id/8.))+(u*.47+.5))*vec2(.125,.25); c=texture2D(flags,q).rgb*vC.rgb*(gl_FrontFacing?1.15:.75); a=vC.a; }
           else if(vK<5.5){ a=pow(max(1.-r,0.),2.2)*vC.a; c*=3.2; add=1.; }
           else if(vK<6.5){ a=step(max(abs(u.x),abs(u.y)),.8)*vC.a; c*=.7+.5*u.y; }
+          else if(vK>11.5){ float q=abs(mod(atan(u.x,u.y)+.6283,1.2566)-.6283); a=step(r*(cos(q)+2.3*sin(q)),1.)*vC.a; c*=(gl_FrontFacing?1.15:.75)*(1.25-.4*r); }
+          else if(vK>10.5){ float d=length(vec2(u.x,max(abs(u.y)-.62,0.))); a=step(d,.34)*vC.a; c*=.62+.55*smoothstep(.34,.0,length(vec2(u.x+.10,max(abs(u.y)-.62,0.)))); }
           else if(vK>9.5){ float t=atan(u.y,u.x), m=abs(cos(t*3.)), k=abs(sin(t*3.)); a=max(step(abs(k)*r,.21)*step(r,.98),step(m*r,.62)*step(.44,m*r)*step(.5,m))*vC.a; c*=.85+.4*step(r,.4); }
           else if(vK>8.5){ float w=.62*sqrt(max(1.-u.y*u.y,0.))*(1.-.35*u.y); a=step(abs(u.x),w)*vC.a; c*=(.55+.45*smoothstep(-1.,.6,u.y))*(gl_FrontFacing?1.1:.8)*(1.-.25*smoothstep(.07,.0,abs(u.x))); }
           else if(vK>7.5){ float n=texture2D(uDetA,u*vec2(.21,.13)+vR*.37).b; a=smoothstep(1.,.35,abs(u.x)+(n-.5)*.9)*smoothstep(1.,.4,abs(u.y)+(n-.5)*.7)*vC.a; c*=.7+.6*n-u.x*.15; }

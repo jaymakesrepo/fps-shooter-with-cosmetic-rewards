@@ -23,7 +23,7 @@ import { Nav } from './nav.js';
 import { options } from './options.js';
 import { picture } from './picture.js';
 import { Post } from './post.js';
-import { faceOf, keyFor, rewards, tell } from './rewards.js';
+import { faceOf, fullOf, keyFor, rewards, tell } from './rewards.js';
 import { Locker, PARTS, Settings } from './save.js';
 import { Sea } from './sea.js';
 import { Stage } from './stage.js';
@@ -31,7 +31,8 @@ import { Terrain } from './terrain.js';
 import { Things } from './things.js';
 import { angDiff, clamp, damp, dampAng, easeInOut, easeOut, hyp, lerp, sat, smooth, TAU } from './util.js';
 import { View } from './view.js';
-import { LIGHT } from './weather.js';
+import { POINTS } from './season.js';
+import { LIGHT, NOW } from './weather.js';
 import { World } from './world.js';
 
 const V3 = THREE.Vector3;
@@ -64,7 +65,7 @@ export async function start(show01, fail, opening) {
   await step(0.77, 'Tuning the squeezebox'); for (let q = 0, t = performance.now(); q < 1;) { q = sound.prepare(); if (performance.now() - t > 45) { await step(0.77 + q * 0.1); t = performance.now(); } }
   await step(0.88, 'Polishing the brass'); const chart = drawChart(T, W), thumbs = new Gallery(stage); hud.setup({ chart, thumbs }); for (const id of [...GUN_IDS, 'shucker', ...ITEM_IDS]) { thumbs.get(id); if (thumbs.done.size % 3 === 0) await step(0.88 + thumbs.done.size * 0.002); }
   await step(0.91, 'Dressing the octopuses'); for (const [i, k] of SKINS.entries()) { thumbs.get(faceOf(k.id)); await step(0.91 + i * 0.003); }
-  for (const [i, k] of PEOPLE.entries()) { await step(0.93 + i * 0.0025, `Waking ${k.name}`); thumbs.get(faceOf(k.id)); }
+  for (const [i, k] of PEOPLE.filter((p) => p.by !== 'season' || p.id === NOW.diver || p.id === locker.d.skin).entries()) { await step(0.93 + i * 0.002, `Waking ${k.name}`); thumbs.get(faceOf(k.id)); }   // everybody you can meet in a dive. The other season divers wait until you look for them
 
   // ---- the picture ----------------------------------------------------------------------
   const note = (words) => { const e = $('note'); e.textContent = words; e.classList.add('on'); clearTimeout(S.noteT); S.noteT = setTimeout(() => e.classList.remove('on'), 9000); };
@@ -88,10 +89,10 @@ export async function start(show01, fail, opening) {
 
   // What you have put on and can meet with in a dive: its pictures and its shapes, all made before the dive starts.
   function pack() { for (const [id, f] of Object.entries(locker.finish)) { thumbs.get(keyOf(id, f)); view.warm(id, f); } for (const k of locker.knives) thumbs.get(k); stage.freeThumbs(); }
-  function title() { pic.time(); mode = 'title'; over = null; watch = null; S.goal = null; g = new Game({ T, W, nav, skill: 'choppy', you: false, landed: true }); you = null; fx.clear(); S.shotT = 0; S.shot = (S.shot + 1) % SHOTS.length; sound.setMusic('menu'); front(); show(); }
+  function title() { pic.time(); mode = 'title'; over = null; watch = null; S.goal = null; g = new Game({ T, W, nav, skill: 'choppy', you: false, landed: true, guest: NOW.diver }); you = null; fx.clear(); S.shotT = 0; S.shot = (S.shot + 1) % SHOTS.length; sound.setMusic('menu'); front(); show(); }
   function dive() {
     quit(); board.first = false; speak(); input.clear(); swap(() => {
-      pic.time(); pack(); locker.begin(); g = new Game({ T, W, nav, skill: set.v.skill, you: true, finish: locker.finish, crews: set.v.mode === 'crew', skin: locker.d.skin }); you = g.you; Object.assign(you, { dome: locker.bell, move: locker.move, moveT: 0 }); S.wake = locker.wake; if (isOcto(you.skin)) divers.wear(you.skin); view.dress(you.skin); fx.clear(); mode = 'drop'; over = null; watch = null; S.knife = locker.knife; hud.reset(g, S.knife); view.set(S.knife); Object.assign(S, { dropPitch: -0.95, land: null, kick: 0, rec: 0, shake: 0, hurt: 0, quick: null, big: false, wonT: 0, outT: 0, foe: false, wasWet: false, conf: 0, use: null, handT: 0, told: false, tip: false, star: null }); S.day = dayOf(); Object.assign(S, { goal: locker.did(S.day) ? null : goalOf(S.day), got: null, missed: false }); hud.goal(null); S.c = new V3(you.x + Math.sin(you.yaw) * 9, you.y + 9, you.z + Math.cos(you.yaw) * 9); sound.setMusic('calm'); show(); hud.shout('Pick your spot', { touch: 'Steer with your left thumb, push far to fall faster', pad: 'Steer with the left stick, press it in to fall faster' }[input.kind] || 'Steer with W A S D, hold Shift to fall faster', 4.5);
+      pic.time(); pack(); locker.begin(); g = new Game({ T, W, nav, skill: set.v.skill, you: true, finish: locker.finish, crews: set.v.mode === 'crew', skin: locker.d.skin, guest: NOW.diver }); you = g.you; Object.assign(you, { dome: locker.bell, move: locker.move, moveT: 0 }); S.wake = locker.wake; if (isOcto(you.skin)) divers.wear(you.skin); view.dress(you.skin); fx.clear(); mode = 'drop'; over = null; watch = null; S.knife = locker.knife; hud.reset(g, S.knife); view.set(S.knife); Object.assign(S, { dropPitch: -0.95, land: null, kick: 0, rec: 0, shake: 0, hurt: 0, quick: null, big: false, wonT: 0, outT: 0, foe: false, wasWet: false, conf: 0, use: null, handT: 0, told: false, tip: false, star: null }); S.day = dayOf(); Object.assign(S, { goal: locker.did(S.day) ? null : goalOf(S.day), got: null, missed: false, did: 0 }); hud.goal(null); S.c = new V3(you.x + Math.sin(you.yaw) * 9, you.y + 9, you.z + Math.cos(you.yaw) * 9); sound.setMusic('calm'); show(); hud.shout('Pick your spot', { touch: 'Steer with your left thumb, push far to fall faster', pad: 'Steer with the left stick, press it in to fall faster' }[input.kind] || 'Steer with W A S D, hold Shift to fall faster', 4.5);
     }); input.lock();
   }
   function pause() { if (over || (mode !== 'play' && mode !== 'drop')) return; over = 'pause'; score(); sound.pause(true); show(); }
@@ -102,8 +103,8 @@ export async function start(show01, fail, opening) {
 
   // ---- menus --------------------------------------------------------------------------------
   const press = (id, f) => $(id).addEventListener('click', (e) => { click(); f(e); });
-  press('dive', dive); press('again', dive); press('z-again', dive); press('z-more', () => swap(gifts.reveal)); press('e-gift', () => swap(gifts.reveal)); press('resume', resume); press('leave', () => { sound.pause(false); over = null; swap(title); show(); }); press('e-title', () => { quit(); swap(title); }); press('watch', () => card('watching')); press('w-done', () => card('end')); press('w-next', () => { const L = waiting() ? pals() : g.actors.filter((a) => a.alive && a.state === 'live'); if (L.length) { watch = L[(L.indexOf(watch) + 1) % L.length]; S.cut = true; } });
-  press('to-board', () => { board.look(); wins.draw(); open('board'); }); press('strip', () => { season.card(); open('season'); }); press('to-settings', () => choose()); press('p-settings', () => choose()); press('to-controls', () => open('controls')); press('p-controls', () => open('controls')); for (const b of document.querySelectorAll('.card .back')) b.addEventListener('click', () => { click(); back(); });
+  press('dive', dive); press('again', dive); press('z-again', dive); press('z-more', () => swap(gifts.reveal)); press('e-gift', () => swap(gifts.reveal)); press('resume', resume); press('leave', () => { sound.pause(false); over = null; locker.save(); swap(title); show(); }); press('e-title', () => { quit(); swap(title); }); press('watch', () => card('watching')); press('w-done', () => card('end')); press('w-next', () => { const L = waiting() ? pals() : g.actors.filter((a) => a.alive && a.state === 'live'); if (L.length) { watch = L[(L.indexOf(watch) + 1) % L.length]; S.cut = true; } });
+  press('to-board', () => { board.look(); wins.draw(); open('board'); }); for (const [id, side] of [['strip', 'pass'], ['quests', 'set'], ['p-quests', 'set']]) press(id, () => { season.card(side); open('season'); }); press('to-settings', () => choose()); press('p-settings', () => choose()); press('to-controls', () => open('controls')); press('p-controls', () => open('controls')); for (const b of document.querySelectorAll('.card .back')) b.addEventListener('click', () => { click(); back(); });
   press('to-locker', () => swap(() => gifts.rack())); press('z-locker', () => swap(() => gifts.rack(gifts.R.at))); press('l-back', () => swap(title));
   window.addEventListener('keydown', (e) => { if (e.code !== 'Escape' || e.repeat) return; if (SHEETS.includes(over)) back(); else if (over === 'pause') resume(); else if (mode === 'locker') swap(title); else if (mode === 'out' && S.card === 'watching') card('end'); });
   input.onpause = pause; input.onkind = (k) => { document.body.classList.toggle('touch', k === 'touch'); document.body.classList.toggle('pad', k === 'pad'); hud.hold(k); }; if (set.touch) { input.kind = 'touch'; document.body.classList.add('touch'); }
@@ -125,20 +126,21 @@ export async function start(show01, fail, opening) {
   // One line for the score card: where you stand among the others, or, the first time, that they can see you now.
   const standing = () => { const m = board.mine; return board.first ? 'You are on the wins board now. Everyone who can open this game sees your name, wins, prizes' + (locker.d.rg ? ', skin and region there.' : ' and skin there.') : m && board.live && board.rows.length > 1 ? `Wins board: ${nth(m.place)} of ${board.rows.length}.` : ''; };
   const keep = () => (account.state === 'off' && !account.left ? 'Kept in this browser. Sign in with Claude on the first screen to have it on every device.' : ''), gifts = rewards({ locker, stage, sound, thumbs, enter, swap, click, standing: () => standing() || keep() });
-  // The season: on the title, on its own card, and on the score card. Tapping a prize on the card shows it in the locker.
-  const season = seasonView({ locker, thumbs, keyFor, pick: (p) => { click(); over = S.under = null; swap(() => gifts.rack(p)); } }), front = () => { gifts.side(); season.strip(); document.body.classList.toggle('dived', locker.d.dives > 0); };
+  // The season: on the title, on its own card, and on the score card. Tapping a prize on the card shows it in the locker, unless you are in the middle of a dive.
+  const season = seasonView({ locker, thumbs, keyFor, faceOf, fullOf, busy: () => over === 'pause' || S.under === 'pause', pick: (p) => { click(); over = S.under = null; swap(() => gifts.rack(p)); } }), front = () => { gifts.side(); season.strip(); document.body.classList.toggle('dived', locker.d.dives > 0); };
   locker.onchange = () => { if (mode === 'locker') gifts.text(); if (mode === 'title') front(); if (over === 'season') season.card(); if (over === 'settings') opts.paint(); }; locker.onsaved = () => board.sync(); board.onchange = () => { if (over === 'board') wins.draw(); if (mode === 'out') score(); gifts.again(); };
   const self = accountView({ account, locker, click }), mine = () => { self.card(); locker.retry(); open('account'); }; account.onchange = () => { self.button(); if (over === 'account') self.card(); if (over === 'board') wins.draw(); }; self.button(); for (const b of [...document.querySelectorAll('.sign'), $('b-in')]) b.addEventListener('click', () => { click(); mine(); });
-  // The bonus is yours the moment you have earned it, whatever happens to you afterwards.
+  // The bonus is yours the moment you have earned it, whatever happens to you afterwards. The season's challenges count as you go, too.
   function check() {
-    if (!S.goal || S.got || !you) return; const p = progress(S.goal, you); hud.goal(S.goal, p); if (p.done) { S.got = locker.daily(S.day, S.goal.prize); if (mode === 'play') { hud.shout('Challenge done', S.got === 'pearl' ? 'A pearl is waiting on the surface' : `The ${PRIZE[S.got].name} is yours. It is waiting on the surface.`, 4.5); sound.play('chest', { gain: 0.8, wet: 0.3 }); } if (mode === 'out') score(); }
+    locker.count(you.stats); const c = locker.run?.did[S.did]; if (c && mode === 'play' && !(hud.sayT > 0)) { S.did++; hud.shout('Season challenge done', c.gift ? `${c.text}. That makes ${c.nth}: ${c.gift === 'pearl' ? 'a pearl' : PRIZE[c.gift].name} is waiting on the surface.` : `${c.text}. ${POINTS.challenge} points for you.`, 4.5); sound.play('chest', { gain: 0.8, wet: 0.3 }); }
+    if (!S.goal || S.got) return; const p = progress(S.goal, you); hud.goal(S.goal, p); if (p.done) { S.got = locker.daily(S.day, S.goal.prize); if (mode === 'play') { hud.shout('Challenge done', S.got === 'pearl' ? 'A pearl is waiting on the surface' : `The ${PRIZE[S.got].name} is yours. It is waiting on the surface.`, 4.5); sound.play('chest', { gain: 0.8, wet: 0.3 }); } if (mode === 'out') score(); }
     else if (p.off && !S.missed) { S.missed = true; if (you.alive) hud.toast(`Challenge off for this dive: ${S.goal.why}`, 3.4); }
   }
   // Fill in the lines on the pause and score cards.
   function score() { const p = S.goal && progress(S.goal, you), why = S.missed && you.alive ? S.goal.why : ''; tell($('p-day'), S.goal, p, why); tell($('e-day'), S.goal, p); season.line(S.told ? locker.run : null); const w = locker.waiting.length > 0, h = waiting(), s = h ? 'Stay to the end: if your crew wins, you win.' : standing(); $('e-gift').hidden = !w || h; if (w) $('e-gift').textContent = gifts.label(); $('watch').classList.toggle('main', h); $('again').classList.toggle('main', !w && !h); $('e-rank').textContent = s; $('e-rank').hidden = !s; }
 
   function finish(won) { // the dive is over for you, one way or the other, and counts once
-    if (!S.told) { const s = you.stats; S.told = true; you.place ||= g.left; locker.record({ won, place: g.crews && !won ? 0 : you.place, reeled: s.kills, outlasted: g.crews ? (g.crews - you.place) * CREW.size : g.actors.length - you.place }); if (won) locker.hold(locker.offer(s.killsBy, s.by)); } check(); score(); sum();
+    if (!S.told) { const s = you.stats; S.told = true; you.place ||= g.left; locker.record({ won, place: g.crews && !won ? 0 : you.place, reeled: s.kills, outlasted: g.crews ? (g.crews - you.place) * CREW.size : g.actors.length - you.place, crew: !!g.crews, stats: s }); if (won) locker.hold(locker.offer(s.killsBy, s.by)); } check(); score(); sum();
   }
   const quit = () => { if (waiting()) finish(false); };   // leaving before your crew is done
   function sum() { // the score card. There is no place to give while your crew is still in it.

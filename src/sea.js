@@ -4,7 +4,7 @@ import { Kit, tube, xf } from './kit.js';
 import { SEA_GLSL, U, wet } from './materials.js';
 import { SEA } from './terrain.js';
 import { lerp, rng, TAU } from './util.js';
-import { LIGHT, TONE } from './weather.js';
+import { LIGHT, SKY, TONE } from './weather.js';
 
 const CLOUDS = /* glsl */`
 float cloudN(vec2 p){ return texture2D(uDetA,p*.11).b*.55+texture2D(uDetA,p*.27+.3).b*.28+texture2D(uDetA,p*.71+.7).b*.17; }
@@ -29,7 +29,7 @@ export class Sea {
       uniforms: { ...U }, side: THREE.BackSide, depthWrite: false, depthTest: false,
       vertexShader: 'varying vec3 vD; void main(){ vD=position; vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position,1.); gl_Position=p.xyww; }',
       fragmentShader: `varying vec3 vD; ${SEA_GLSL} ${CLOUDS}
-        void main(){ vec3 rd=normalize(vD); vec3 c=clouds(rd, skyCol(rd)); c+=vec3(${LIGHT.disc})*smoothstep(.99955,.99985,dot(rd,uSun));
+        void main(){ vec3 rd=normalize(vD), c=skyCol(rd); ${SKY.behind} c=clouds(rd,c); ${SKY.inside} c+=vec3(${LIGHT.disc})*smoothstep(.99955,.99985,dot(rd,uSun));
           float w=waterPath(cameraPosition,rd,1500.);
           if(w>0.){ vec3 en=cameraPosition+rd*ringExit(cameraPosition,rd); c=c*exp(-w*vec3(.20,.050,.045)); c=mix(c,seaCol(rd,clamp(en.y,0.,uSea))*(.55+.75*shafts(en)),1.-exp(-w*.085)); }
           gl_FragColor=vec4(c,1.); }`,

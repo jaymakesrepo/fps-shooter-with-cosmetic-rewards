@@ -7,13 +7,13 @@ import { gun, keyOf, prop } from './guns.js';
 import { Kit } from './kit.js';
 import { material, SEA_GLSL, U } from './materials.js';
 import { MOVES } from './moves.js';
-import { forget } from './person.js';
+import { bit, forget, shape } from './person.js';
 import { clamp, damp, easeInOut, easeOut, lerp, sat } from './util.js';
 
 const HOME = new THREE.Vector3(0, 0, 500);   // the bay it is lit for
 const PROPS = { small: 'small', big: 'big', wrap: 'wrap', med: 'med', charge: 'charge', wall: 'wallkit', pearl: 'pearl', bell: 'bell', wake: 'wake' }, TALL = { suit: 1, move: 1 };   // things shown as themselves, and things shown on a diver
 const POSE = { pearl: [0, 1.25, -0.3], bell: [0.04, 0.3, -0.12], wake: [0, 0.3, 0], wall: [0.1, 1, -0.42] }, ANGLE = [0.1, 0.75, -0.42];
-const HEAD = { juno: [-0.155, 1.3], wick: [-0.16, 1.3], dogfish: [-0.165, 1.32], tansy: [-0.15, 1.36], bea: [-0.175, 1.28], nim: [-0.17, 1.4], kettle: [-0.15, 1.52], oona: [-0.17, 1.4] };   // for the pictures of people: how far their middle is from an octopus's, and how close to stand
+const HEAD = { juno: [-0.155, 1.3], wick: [-0.16, 1.3], dogfish: [-0.165, 1.32], tansy: [-0.15, 1.36], bea: [-0.175, 1.28], nim: [-0.17, 1.4], kettle: [-0.15, 1.52], oona: [-0.17, 1.4], tollan: [-0.17, 1.42], pickle: [-0.12, 1.5], sprocket: [-0.105, 1.62], moss: [-0.17, 1.5], quill: [-0.12, 1.52], marlow: [-0.17, 1.42], cobble: [-0.125, 1.62], hob: [-0.12, 1.55] };   // for the pictures of people: how far their middle is from an octopus's, and how close to stand
 const figure = (skin) => ({ id: 0, x: HOME.x, y: HOME.y, z: HOME.z, yaw: Math.PI + 0.45, pitch: 0, vx: 0, vz: 0, h: 1.75, ground: true, state: 'live', suitId: 19, skin, cheer: 0, aimT: 0, slashT: 0, useT: 0, shotT: 9, reloadT: 0, slideT: 0, gun: null, finish: '', tier: 0 });
 
 export class Stage {
@@ -87,13 +87,15 @@ export class Stage {
     const g = c.getContext('2d'); g.globalCompositeOperation = 'copy'; g.translate(w, 0); g.scale(-1, 1); g.drawImage(c, 0, 0); return c;
   }
   // Head and shoulders of a diver in one of the skins. Taken with a roughly grown octopus, which is plenty at this size.
-  // On a wider picture, more of the diver; with a move, all of it, caught in the middle of the act.
+  // On a wider picture, more of the diver; on a tall one all of it, and with a move too, caught in the middle of the act.
   portrait(skin, w = 128, h = w, move = null) {
-    const oct = isOcto(skin), who = personOf(skin), whole = w !== h; this.#studio(w, h); this.crew ||= new Divers(this.scene, 1); const { crew, scene, cam } = this, hide = [this.room, this.floor, this.chest, ...this.items.map((i) => i.spin)], was = hide.map((o) => o.visible); for (const o of hide) o.visible = false; if (oct) crew.wear(skin, 0.026);
+    const oct = isOcto(skin), who = personOf(skin), whole = w !== h, tall = h > w && who ? shape(skin, 0.55).tall : 0; this.#studio(w, h); this.crew ||= new Divers(this.scene, 1); const { crew, scene, cam } = this, hide = [this.room, this.floor, this.chest, ...this.items.map((i) => i.spin)], was = hide.map((o) => o.visible); for (const o of hide) o.visible = false; if (oct) crew.wear(skin, 0.026);
     const d = figure(skin), M = move && MOVES[move]; d.yaw = Math.PI + 0.5; if (M) Object.assign(d, { cheer: 1, move, yaw: Math.PI + 0.7 }); for (let i = 0; i < 24; i++) { d.moveT = M ? Math.max(0, M.at - (23 - i) / 20) : 0; crew.update(1 / 20, 3 + i / 20, [d], null); }
-    const [up, near] = oct ? [{ flapjack: -0.06, ring: -0.03, blanket: 0.05, kraken: 0.03 }[skin] || 0, 2.62] : HEAD[skin] || [-0.17, 2.07], mid = M ? 0.96 + M.pose(M.at).y : whole ? 1.28 : 1.72 + up, far = M ? 5.1 * (M.near || 1) : whole ? 3.5 : near; cam.clearViewOffset(); cam.fov = 24; cam.aspect = w / h; cam.position.set(0, mid + (whole ? 0.12 : 0.08), far).add(HOME); cam.lookAt(HOME.x, HOME.y + mid, HOME.z); cam.updateProjectionMatrix();
+    const [up, near] = oct ? [{ flapjack: -0.06, ring: -0.03, blanket: 0.05, kraken: 0.03 }[skin] || 0, 2.62] : HEAD[skin] || [-0.17, 2.07], mid = tall ? tall / 2 - 0.02 : M ? 0.96 + M.pose(M.at).y : whole ? 1.28 : 1.72 + up, far = tall ? tall * 2.55 : M ? 5.1 * (M.near || 1) : whole ? 3.5 : near; cam.clearViewOffset(); cam.fov = 24; cam.aspect = w / h; cam.position.set(0, mid + (whole ? 0.12 : 0.08), far).add(HOME); cam.lookAt(HOME.x, HOME.y + mid, HOME.z); cam.updateProjectionMatrix();
     const c = this.#snap(scene, cam); crew.update(0, 0, [], null); hide.forEach((o, i) => (o.visible = was[i])); if (oct || who) crew.drop(skin); return c;
   }
+  // Is this somebody whose picture can be taken at once? If not, they are a piece nearer to it each time you ask.
+  knows(skin) { return !personOf(skin) || !!bit(skin, 0.55); }
   // Somewhere to take pictures: a double-size buffer, and a pass that shrinks it and gives it the same tones as the game.
   #studio(w, h) {
     if (this.tq && (this.tq.w !== w || this.tq.h !== h)) this.freeThumbs(); if (this.tq) return this.tq;

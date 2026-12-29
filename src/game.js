@@ -21,7 +21,7 @@ export class Actor {
     this.in = { mx: 0, mz: 0, jump: false, hold: false, crouch: false, sprint: false, fire: false, press: false, ads: false, reload: false };
     for (const k in BAG.start) this.bag[BAG.home[k]] = { kind: k, n: BAG.start[k] };
     this.crew = id; this.mates = []; this.still = true; this.air = 0; this.falls = 0; this.fellT = -99; this.blame = null; this.helper = null; this.aid = 0; this.aidT = -99;   // still: this crew is in the match. aid: how far a helper got, so that the next one can carry on
-    this.stats = { kills: 0, helped: 0, damage: 0, shots: 0, hits: 0, heads: 0, chests: 0, tossed: 0, healed: 0, far: 0, slid: 0, leapt: 0, early: 0, by: {}, killsBy: {} };
+    this.stats = { kills: 0, helped: 0, damage: 0, shots: 0, hits: 0, heads: 0, chests: 0, tossed: 0, healed: 0, far: 0, slid: 0, leapt: 0, early: 0, vents: 0, walls: 0, by: {}, killsBy: {} };
     this.place = 0; this.lastBy = null; this.lastT = -99; this.loud = -99; this.kick = 0; this.kickX = 0; this.outside = 0; this.landedAt = -1;
   }
   // cur: the place in the bag that is in your hands, 0 for the knife. slot: the gun there, if it is a gun.
@@ -34,14 +34,14 @@ export class Actor {
 }
 
 export class Game {
-  constructor({ T, W, nav, seed = (Math.random() * 1e9) | 0, skill = 'choppy', you = true, finish = {}, landed = false, crews = false, skin = '' }) {
+  constructor({ T, W, nav, seed = (Math.random() * 1e9) | 0, skill = 'choppy', you = true, finish = {}, landed = false, crews = false, skin = '', guest = '' }) {
     Object.assign(this, { T, W, nav, b: W.bvh, r: rng(seed), skill: SKILL[skill] || SKILL.choppy, t: 0, clock: 0, over: false, overT: 0, ahead: 0, eager: 0, events: [], loot: [], chests: [], solids: [], throws: [], lootId: 1, finish, damageScale: 1 });
     nav.unblockAll(); this.#landable();
-    // Whoever you are, nobody else goes by that name. The rest look the way they are called.
+    // Whoever you are, nobody else goes by that name. The rest look the way they are called. guest: the only season diver who does so too; the others are in brass until their season.
     const names = this.r.shuffle(NAMES.filter((k) => k !== personOf(skin)?.name)), n = PLAYERS; this.actors = []; this.you = null;
     if (you) { const a = new Actor(0, 'You', 19); a.you = true; a.skin = skin; this.you = a; this.actors.push(a); }
     const suits = this.r.shuffle([...Array(19).keys()]);
-    while (this.actors.length < n) { const i = this.actors.length, a = new Actor(i, names[i % names.length], suits[i % 19]); a.skin = PEOPLE.find((p) => p.name === a.name)?.id || ''; a.brain = new Brain(this, a); this.actors.push(a); }
+    while (this.actors.length < n) { const i = this.actors.length, a = new Actor(i, names[i % names.length], suits[i % 19]); a.skin = PEOPLE.find((p) => p.name === a.name && (p.by !== 'season' || p.id === guest))?.id || ''; a.brain = new Brain(this, a); this.actors.push(a); }
     this.alive = n; this.crews = crews ? n / CREW.size : 0; this.left = this.crews || n; this.order = null;   // left: crews still in it, or divers when everybody is alone
     if (crews) for (const a of this.actors) { a.crew = Math.floor(a.id / CREW.size); a.suitId = CREW.suits[a.crew]; } for (const a of this.actors) a.mates = this.actors.filter((o) => o !== a && o.crew === a.crew);
     const c = this.r() * TAU, d = this.r() * 6; this.tide = { x: 0, z: 0, r: R0, phase: 0, mode: 'hold', left: TIDE[0].hold, from: { x: 0, z: 0, r: R0 }, to: this.#nextRing(Math.cos(c) * d, Math.sin(c) * d, R0, TIDE[0].r) };
@@ -231,7 +231,7 @@ export class Game {
       if (a.jumpBuf > 0 && a.coyote > 0) { a.vy = JUMP; a.ground = false; a.coyote = 0; a.jumpBuf = 0; if (a.slideT > 0) { a.slideT = 0; a.vx *= 1.04; a.vz *= 1.04; } this.emit('jump', { a }); }
     }
     if (!a.ground) a.vy -= GRAV * dt;
-    if (a.ground || a.vy < 3) for (const v of this.W.vents) if (Math.abs(a.x - v.x) < 1 && Math.abs(a.z - v.z) < 1 && a.y < v.y + 0.7 && this.t - (v.last || -9) > 0.5) { a.vy = v.power; a.ground = false; a.y += 0.05; a.slideT = 0; v.last = this.t; this.emit('vent', { a, v }); }
+    if (a.ground || a.vy < 3) for (const v of this.W.vents) if (Math.abs(a.x - v.x) < 1 && Math.abs(a.z - v.z) < 1 && a.y < v.y + 0.7 && this.t - (v.last || -9) > 0.5) { a.vy = v.power; a.ground = false; a.y += 0.05; a.slideT = 0; v.last = this.t; a.stats.vents++; this.emit('vent', { a, v }); }
     const x = a.x, z = a.z; this.#travel(a, dt); const d = hyp(a.x - x, a.z - z);
     if (a.ground && a.slideT <= 0) { a.walked += d; const L = a.running ? 2.3 : a.crouch ? 1.5 : 1.75; if (a.walked > L) { a.walked = 0; this.emit('step', { a, surf: a.surf, soft: a.crouch }); } }
     if (a.lift) a.lift = damp(a.lift, 0, 15, dt);
@@ -297,7 +297,7 @@ export class Game {
   build(a) {
     if (!a.has('wall') || a.mantle || a.state !== 'live' || this.t - (a.builtT || -9) < 0.45) return false; const fx = -Math.sin(a.yaw), fz = -Math.cos(a.yaw);
     for (const d of [2.1, 1.65, 1.3]) { const x = a.x + fx * d, z = a.z + fz * d, y = this.floorAt(x, z, a.y + 1.4); if (Math.abs(y - a.y) > 1.3) continue; let ok = true; for (const o of this.actors) if (o !== a && o.alive && o.state === 'live' && hyp(o.x - x, o.z - z) < 0.75) ok = false; for (const s of this.solids) if (s.kind === 'wall' && hyp(s.x - x, s.z - z) < 1 && Math.abs(angDiff(s.yaw, a.yaw)) < 0.6) ok = false; if (!ok) continue;
-      this.#spend(a, 'wall'); a.builtT = this.t; const s = { kind: 'wall', x, y: y - 0.12, z, yaw: a.yaw, hw: WALL.w / 2, hd: WALL.d / 2, h: WALL.h, up: 0.05, t: 0, hp: WALL.hp, id: this.lootId++, hitT: 9 }; this.solids.push(s); this.nav.block(x, z, 1.15, true); this.emit('wall', { a, s }); return true; }
+      this.#spend(a, 'wall'); a.stats.walls++; a.builtT = this.t; const s = { kind: 'wall', x, y: y - 0.12, z, yaw: a.yaw, hw: WALL.w / 2, hd: WALL.d / 2, h: WALL.h, up: 0.05, t: 0, hp: WALL.hp, id: this.lootId++, hitT: 9 }; this.solids.push(s); this.nav.block(x, z, 1.15, true); this.emit('wall', { a, s }); return true; }
     this.emit('nope', { a, why: 'room' }); return false;
   }
   #crack(s, d) { s.hp -= d; s.hitT = 0; if (s.hp <= 0 && !s.dead) { s.dead = true; this.solids.splice(this.solids.indexOf(s), 1); this.nav.block(s.x, s.z, 1.15, false); for (const o of this.solids) if (o.kind !== 'chest' && hyp(o.x - s.x, o.z - s.z) < 3.4) this.nav.block(o.x, o.z, o.kind === 'bell' ? 1.75 : 1.15, true); this.emit('wallbreak', { s }); } }

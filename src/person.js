@@ -11,7 +11,7 @@ const V = () => new THREE.Vector3(), A = new THREE.Matrix4(), B = new THREE.Matr
 const made = new Map(), begun = new Map(), key = (id, fine) => `${id}*${fine}`, keep = (k, s) => { s.inv = s.R.map((m) => m.clone().invert()); s.geometry.computeBoundingBox(); s.tall = s.geometry.boundingBox.max.y; made.set(k, s); return s; };
 export const shape = (id, fine) => made.get(key(id, fine)) || keep(key(id, fine), person(id, fine));
 // The same a step at a time, for when nothing may stop and wait for it. Gives nothing back until it is done.
-function bit(id, fine) { const k = key(id, fine); if (made.has(k)) return made.get(k); if (!begun.has(k)) begun.set(k, steps(id, fine)); const r = begun.get(k).next(); if (!r.done) return null; begun.delete(k); return keep(k, r.value); }
+export function bit(id, fine) { const k = key(id, fine); if (made.has(k)) return made.get(k); if (!begun.has(k)) begun.set(k, steps(id, fine)); const r = begun.get(k).next(); if (!r.done) return null; begun.delete(k); return keep(k, r.value); }
 export const forget = (id, fine) => { const k = key(id, fine); made.get(k)?.geometry.dispose(); made.delete(k); begun.delete(k); };
 // Bones that turn half as far as another: [bone, what it hangs from, what it follows].
 const HALF = [[BONE.sho0, BONE.chest, BONE.uarm0], [BONE.sho1, BONE.chest, BONE.uarm1], [BONE.but0, BONE.hips, BONE.thigh0], [BONE.but1, BONE.hips, BONE.thigh1]];

@@ -16,15 +16,17 @@ const side = (K, pts, w, x, y, z, o, bevel = 0.004, holes = []) => K.add(profile
 // The season finishes: a skin (a look of its own), metal for the working parts and the trim, and something pale or dark for the grips.
 const SEASONS = {
   frost: { steel: 0xb8cfe4, dark: 0x0a1c38, trim: 0xe4f0fc, grip: 0xe6f0f8 }, bloom: { steel: 0xe8b8a4, dark: 0x3a0a1c, trim: 0xf08a62, grip: 0xfae6d4 },
-  lagoon: { steel: 0xc8dcd8, dark: 0x04303c, trim: 0xffc24a, grip: 0xf6eedc }, lantern: { steel: 0x5a5878, dark: 0x0a0818, trim: 0x8a78c0, grip: 0x1c1638 },
+  lagoon: { steel: 0xc8dcd8, dark: 0x04303c, trim: 0xffc24a, grip: 0xf6eedc }, lantern: { steel: 0x5a5878, dark: 0x0a0818, trim: 0x8a78c0, grip: 0x1c1638, night: true },
+  taffy: { steel: 0xf2c2cc, dark: 0x45102a, trim: 0xffdcae, grip: 0xfff2e4 }, thunder: { steel: 0x7c8896, dark: 0x0b0f16, trim: 0xffbe2a, grip: 0x141a22, night: true },
+  starfall: { steel: 0xaab6e4, dark: 0x060a2c, trim: 0xffc04a, grip: 0x0c1450, night: true }, ember: { steel: 0x4c4440, dark: 0x0b0706, trim: 0xd8682c, grip: 0x1a100c, night: true },
 };
-const seasonal = (id) => { const T = SEASONS[id], pale = id !== 'lantern'; return { skin: { color: 0xffffff, look: LOOK[id], rough: 0.12 }, steel: { color: T.steel, metal: 1, rough: 0.18 }, dark: { color: T.dark, metal: 0.7, rough: 0.3 }, trim: { color: T.trim, metal: 1, rough: 0.16 }, grip: pale ? { color: T.grip, rough: 0.24, look: LOOK.pearl } : { color: T.grip, rough: 0.4, look: LOOK.rubber } }; };
+const seasonal = (id) => { const T = SEASONS[id], pale = !T.night; return { skin: { color: 0xffffff, look: LOOK[id], rough: 0.12 }, steel: { color: T.steel, metal: 1, rough: 0.18 }, dark: { color: T.dark, metal: 0.7, rough: 0.3 }, trim: { color: T.trim, metal: 1, rough: 0.16 }, grip: pale ? { color: T.grip, rough: 0.24, look: LOOK.pearl } : { color: T.grip, rough: 0.4, look: LOOK.rubber } }; };
 const GOLD = { color: 0xffb23c, metal: 1, rough: 0.2 }, SHINE = { color: 0xffffff, look: LOOK.rainbow, rough: 0.14, metal: 0.5 };
 // What something bigger is made of in a finish: its shell, its fittings and its dark parts. Bells and suits.
 // plain: your own brass-yellow paint, for a bell that nobody is riding in.
 export const coat = (f) => { if (!SEASONS[f]) return { shell: f === 'plain' ? { color: 0xd98a16, rough: 0.34, metal: 0.25, look: LOOK.paint } : f === 'rainbow' ? SHINE : { color: 0xffa01e, metal: 0.88, rough: 0.2 }, trim: f === 'gold' ? { color: 0xffe0a0, metal: 1, rough: 0.12 } : { color: 0xffc865, metal: 1, rough: 0.14 }, dark: { color: 0x0d0f10, metal: 0.6, rough: 0.45 } }; const { skin, trim, dark } = seasonal(f); return { shell: skin, trim, dark }; };
 function paint(finish, enamel) {
-  if (SEASONS[finish]) { const { skin, steel, dark, trim, grip: g } = seasonal(finish); return { steel, dark, brass: trim, enamel: skin, stripe: trim, wood: finish === 'lantern' ? skin : g, rope: trim, leather: g, rubber: dark }; }
+  if (SEASONS[finish]) { const { skin, steel, dark, trim, grip: g } = seasonal(finish); return { steel, dark, brass: trim, enamel: skin, stripe: trim, wood: SEASONS[finish].night ? skin : g, rope: trim, leather: g, rubber: dark }; }
   if (finish === 'rainbow') {
     const r = { color: 0xffffff, look: LOOK.rainbow, rough: 0.14, metal: 0.5 }, p = { color: 0xf6f0ea, look: LOOK.pearl, rough: 0.2 }, g = { color: 0xffc865, metal: 1, rough: 0.14 };
     return { steel: { color: 0xd8dcec, metal: 1, rough: 0.15 }, dark: { color: 0x1c1638, metal: 0.8, rough: 0.28 }, brass: g, enamel: r, stripe: g, wood: p, rope: { color: 0xffb23c, metal: 1, rough: 0.3 }, leather: p, rubber: { color: 0x1c1638, metal: 0.6, rough: 0.4 } };
@@ -196,11 +198,36 @@ export const BUILD = {
     const { skin, dark, trim, grip: g } = seasonal('lantern'), lamp = { color: 0x2ad8ff, rough: 0.1, look: LOOK.lit }; edge(K, [[0.05, 0.016], [0.11, 0.027], [0.17, 0.026], [0.222, 0.008], [0.254, -0.027], [0.262, -0.062], [0.238, -0.034], [0.206, -0.0125], [0.165, -0.003], [0.12, -0.0125], [0.05, -0.014]], skin, 0.0105, 0.0046);
     hilt(K, trim, g); K.add(tube([[0, 0, 0.066], [0, 0.02, 0.09], [0, 0.03, 0.12], [0, 0.012, 0.142], [0, -0.012, 0.146]], (t) => 0.0042 * (1 - t * 0.5), 20, 7), null, dark); K.add(ball(0.0145, 18, 14), xf(0, -0.024, 0.146), lamp); for (const x of [0.09, 0.13, 0.17]) K.add(ball(0.0035, 9, 7), xf(0, 0.028 - (x - 0.13) ** 2 * 5, -x), lamp); return SHANK;
   },
+  // Taffy Tide: three sticks of pulled sugar, twisted to a point. The guard is the end of the wrapper.
+  cane(K) {
+    const { skin, trim, grip: g } = seasonal('taffy'), sweet = [0xf0184c, 0xfff0dc, 0x1fbf8c]; K.into('body'); for (let s = 0; s < 3; s++) K.add(tube(Array.from({ length: 27 }, (_, i) => { const t = i / 26, k = 0.0135 * (1 - t ** 2.1), a = t * 8.4 + s * 2.094; return [Math.cos(a) * k * 0.72, 0.004 + 0.022 * t * t + Math.sin(a) * k * 1.25, -0.045 - t * 0.225]; }), (t) => 0.0118 * (1 - t ** 1.9) + 0.0006, 78, 9), null, { color: sweet[s], rough: 0.1 });
+    hilt(K, trim, g); for (const s of [1, -1]) { K.add(cyl(0.006, 0.0265, 0.03, 9), xf(0, s * 0.040, -0.048, s > 0 ? 0 : Math.PI, 0, 0, 0.55, 1, 1), skin); K.add(ring(0.0075, 0.003, 12, 6), xf(0, s * 0.0275, -0.048, Math.PI / 2), trim); } for (const z of [-0.026, 0.0, 0.026]) K.add(ring(0.0150, 0.0026, 18, 6), xf(0, 0, z, 0.35), { color: sweet[0], rough: 0.12 }); K.add(cyl(0.021, 0.021, 0.0125, 22), xf(0, 0, 0.084, 0, 0, Math.PI / 2), skin); K.add(ring(0.021, 0.0042, 24, 7), xf(0, 0, 0.084, 0, Math.PI / 2), { color: sweet[1], rough: 0.12 }); return SHANK;
+  },
+  // Thunder Swell: a bolt, caught on the way down, with the cloud it came out of.
+  bolt(K) {
+    const { skin, dark, trim, grip: g } = seasonal('thunder'), lit = { color: 0xffd76a, look: LOOK.lit, rough: 0.2, uv: [0.3, 1] }; edge(K, [[0.05, 0.017], [0.134, 0.039], [0.127, 0.0135], [0.209, 0.034], [0.201, 0.009], [0.288, 0.011], [0.168, -0.027], [0.177, -0.002], [0.092, -0.031], [0.099, -0.006], [0.05, -0.016]], skin, 0.0112, 0.0044);
+    side(K, [[0.056, 0.006], [0.124, 0.024], [0.116, 0.002], [0.197, 0.022], [0.189, 0.0], [0.258, 0.0065], [0.183, -0.014], [0.189, 0.0035], [0.108, -0.0165], [0.114, 0.0045], [0.056, -0.004]], 0.0126, 0, 0, 0, lit, 0.0006);
+    hilt(K, trim, g); for (const [y, z, r] of [[0.031, -0.046, 0.0125], [0.015, -0.053, 0.0135], [-0.004, -0.054, 0.0145], [-0.021, -0.051, 0.0125], [-0.034, -0.044, 0.0105], [0.044, -0.040, 0.0085]]) K.add(ball(r, 14, 10), xf(0, y, z, 0, 0, 0, 0.82, 1, 1), { color: 0x55616e, color2: 0x9aa6b2, rough: 0.8 }); for (const z of [-0.018, 0.006, 0.030]) K.add(ring(0.0152, 0.0022, 18, 6), xf(0, 0, z), trim); K.add(ball(0.0145, 16, 12), xf(0, 0, 0.079), lit); K.add(ring(0.0150, 0.0026, 18, 6), xf(0, 0, 0.079, 0, Math.PI / 2), dark); return SHANK;
+  },
+  // Starfall Shoal: a comet, head at the guard and tail out in front.
+  comet(K) {
+    const { skin, trim, grip: g } = seasonal('starfall'); edge(K, [[0.05, 0.018], [0.10, 0.027], [0.16, 0.038], [0.222, 0.059], [0.287, 0.094], [0.243, 0.044], [0.279, 0.047], [0.229, 0.015], [0.256, 0.0], [0.196, -0.012], [0.14, -0.0195], [0.09, -0.0195], [0.05, -0.0155]], skin, 0.0106, 0.0044);
+    for (const p of [[[0.066, 0.010], [0.15, 0.024], [0.216, 0.046], [0.268, 0.077]], [[0.066, 0.003], [0.15, 0.010], [0.21, 0.022], [0.262, 0.0405]], [[0.066, -0.005], [0.13, -0.006], [0.19, -0.002], [0.238, 0.0]]]) for (const s of [1, -1]) K.add(tube(p.map(([x, y]) => [s * 0.0053, y, -x]), (t) => 0.0021 * (1 - t * 0.7), 16, 5), null, trim);
+    hilt(K, trim, g); side(K, star(0.040), 0.0205, 0, 0.002, -0.049, trim, 0.0055); side(K, star(0.0215), 0.0245, 0, 0.002, -0.049, { color: 0xfff0c4, look: LOOK.lit, rough: 0.2, uv: [0.2, 1] }, 0.002); for (const z of [-0.012, 0.012, 0.036]) K.add(ring(0.0154, 0.0021, 18, 6), xf(0, 0, z), trim); side(K, star(0.0205), 0.012, 0, 0, 0.084, trim, 0.004); return SHANK;
+  },
+  // Ember Vents: a leaf of black glass, struck off the rock while the rock was still red.
+  obsidian(K) {
+    const { skin, trim } = seasonal('ember'), glass = { color: 0x07060a, rough: 0.05, metal: 0.35 }, cord = { color: 0x7a1e08, rough: 0.8, look: LOOK.rubber }; edge(K, [[0.05, 0.015], [0.078, 0.031], [0.096, 0.029], [0.124, 0.0385], [0.146, 0.035], [0.178, 0.0375], [0.2, 0.0295], [0.228, 0.026], [0.25, 0.0145], [0.278, 0.0025], [0.252, -0.0105], [0.232, -0.0205], [0.204, -0.0235], [0.182, -0.033], [0.15, -0.031], [0.128, -0.0375], [0.1, -0.0275], [0.08, -0.030], [0.05, -0.0145]], glass, 0.0120, 0.0058);
+    side(K, [[0.052, 0.009], [0.084, 0.016], [0.120, 0.021], [0.160, 0.0215], [0.196, 0.016], [0.222, 0.0115], [0.246, 0.0025], [0.222, -0.007], [0.190, -0.0165], [0.150, -0.0175], [0.112, -0.0185], [0.082, -0.0145], [0.052, -0.0085]], 0.0136, 0, 0, 0, skin, 0.0012); hilt(K, trim, cord);
+    for (let i = 0; i < 9; i++) K.add(ring(0.0146 + 0.0008 * Math.sin(i * 2.1), 0.0031, 16, 6), xf(0, 0, 0.044 - i * 0.0098, 0.16), cord); for (const [y, z, a] of [[0.034, -0.05, 0.4], [-0.032, -0.048, -0.4]]) K.add(cyl(0.0105, 0.0010, 0.036, 6), xf(0, y + Math.sin(a) * 0.012, z - 0.006, Q + a * 1.6, 0, 0), glass); K.add(ball(0.0155, 7, 5), xf(0, 0, 0.078), skin); return SHANK;
+  },
 };
 const SHANK = { muzzle: [0, 0.03, -0.25], len: 0.36, hold: 'knife' };
+// Flat shapes to cut things out of: a star with points r long, and a bolt of lightning h high.
+const star = (r, q = 0.44, n = 5) => Array.from({ length: n * 2 }, (_, i) => { const a = TAU / 4 + (i / n) * Math.PI, k = i % 2 ? r * q : r; return [Math.cos(a) * k, Math.sin(a) * k]; }), zag = (h) => [[0.10, 0.5], [-0.27, -0.05], [-0.03, -0.05], [-0.13, -0.5], [0.27, 0.10], [0.05, 0.10], [0.24, 0.5]].map(([x, y]) => [x * h, y * h]);
 const edge = (K, pts, o, w = 0.0092, bevel = 0.0042) => { K.into('body'); side(K, pts, w, 0, 0, 0, o, bevel); };   // a blade, cut from its outline
 function hilt(K, M, W) { side(K, [[0.056, 0.027], [0.05, 0.036], [0.041, 0.028], [0.041, -0.026], [0.05, -0.034], [0.057, -0.024]], 0.017, 0, 0, 0, M, 0.0045); K.add(lathe([[0, -0.045], [0.0125, -0.043], [0.0148, -0.02], [0.0126, 0.0], [0.0152, 0.024], [0.0122, 0.05], [0.013, 0.058], [0, 0.058]], 20), xf(0, 0, 0, Q, 0, 0), W); K.add(cyl(0.0165, 0.0128, 0.012, 18), xf(0, 0, 0.063, Q, 0, 0), M); }
-export const KNIVES = ['shucker', 'rainbow', 'gilt', 'cutlass', 'icicle', 'branch', 'breaker', 'lure'];
+export const KNIVES = ['shucker', 'rainbow', 'gilt', 'cutlass', 'icicle', 'cane', 'bolt', 'branch', 'comet', 'breaker', 'obsidian', 'lure'];
 export const ENAMEL = { minnow: 0x02343a, sprat: 0x2d4a38, marlin: 0x03202f, grouper: 0x4a0703, longfin: 0x030a20 };
 
 // What a weapon in a given finish is filed under, here and for its picture.
@@ -279,21 +306,26 @@ export const PROPS = {
   },
   // A small bell and what streams out behind it: how a wake is shown when it is standing still.
   wake(K, f) {
-    K.push(xf(0, -0.62, -1.28, -0.42, 0, 0, 0.52, 0.52, 0.52)); PROPS.bell(K, 'plain'); K.pop(); const r = rng(7), N = f === 'lantern' ? 50 : 66, hue = { frost: [0xffffff, 0x7cc8ff, 0x2f96ff], bloom: [0xe81c40, 0xff5a2c, 0xff8c98], lagoon: [0x04a8a4, 0x86f0e0, 0xffa818], lantern: [0x00a8ff, 0x7a10ff, 0x08ffa4] }[f];
+    K.push(xf(0, -0.62, -1.28, -0.42, 0, 0, 0.52, 0.52, 0.52)); PROPS.bell(K, 'plain'); K.pop(); const r = rng(7), N = f === 'lantern' ? 50 : f === 'ember' ? 92 : 66, hue = { taffy: [0xff2c6c, 0x2ed4a0, 0xffe2a0], thunder: [0xffc62a, 0xfff6cc, 0x6cb4ff], starfall: [0xffb024, 0xfff0c0, 0x5c86ff], ember: [0xff5a0c, 0xffb028, 0xd01c04], frost: [0xffffff, 0x7cc8ff, 0x2f96ff], bloom: [0xe81c40, 0xff5a2c, 0xff8c98], lagoon: [0x04a8a4, 0x86f0e0, 0xffa818], lantern: [0x00a8ff, 0x7a10ff, 0x08ffa4] }[f];
     for (let i = 0; i < N; i++) {
       const s = (i + r()) / N, a = r() * TAU, w = (0.5 + s * 0.16) * Math.sqrt(r()), at = [Math.cos(a) * w, 0.02 + s * 0.5 + Math.sin(a) * w, -0.72 + s * 2.75], k = (0.165 - s * 0.075) * (0.7 + r() * 0.6), o = { color: hue[i % 3], rough: 0.25 }, m = xf(...at, r() * 6, r() * 6, r() * 6);
-      if (f === 'frost') for (let j = 0; j < 3; j++) K.add(rbox(k * 2, k * 0.3, k * 0.16, k * 0.05, 1), m.clone().multiply(xf(0, 0, 0, 0, 0, (j * Math.PI) / 3)), { ...o, glow: 0.12 }); else if (f === 'bloom') K.add(ball(k, 9, 7), m.clone().multiply(xf(0, 0, 0, 0, 0, 0, 0.62, 1.15, 0.16)), o); else K.add(ball(k * (f === 'lantern' ? 0.72 : 0.9), 12, 9), xf(...at), f === 'lantern' ? { ...o, glow: 0.2 } : { ...o, rough: 0.05, look: LOOK.glass });
+      if (f === 'taffy') K.add(pill(k * 0.34, k * 1.5, 8), m, { ...o, rough: 0.15 }); else if (f === 'thunder') K.add(profile(zag(k * 3), k * 0.3, 0.002), xf(...at, r() * 0.8 - 0.4, r() * 1.6 - 0.8, r() * 6), { ...o, glow: 0.3 }); else if (f === 'starfall') K.add(profile(star(k * 1.25), k * 0.35, k * 0.12), xf(...at, r() * 1.2 - 0.6, r() * 1.4 - 0.7, r() * 6), { ...o, metal: i % 3 ? 0 : 0.7, glow: 0.2 }); else if (f === 'ember') K.add(ball(k * 0.52, 7, 5), m, { ...o, glow: 0.42 }); else if (f === 'frost') for (let j = 0; j < 3; j++) K.add(rbox(k * 2, k * 0.3, k * 0.16, k * 0.05, 1), m.clone().multiply(xf(0, 0, 0, 0, 0, (j * Math.PI) / 3)), { ...o, glow: 0.12 }); else if (f === 'bloom') K.add(ball(k, 9, 7), m.clone().multiply(xf(0, 0, 0, 0, 0, 0, 0.62, 1.15, 0.16)), o); else K.add(ball(k * (f === 'lantern' ? 0.72 : 0.9), 12, 9), xf(...at), f === 'lantern' ? { ...o, glow: 0.2 } : { ...o, rough: 0.05, look: LOOK.glass });
     }
   },
   // The brass bell each diver rides down in. A finish repaints it.
   bell(K, finish = '') {
     const { shell: hull, trim, dark: top } = finish ? coat(finish) : { shell: { tint: 1, rough: 0.34, metal: 0.25, look: LOOK.paint }, trim: brass, dark };
-    const lamp = finish === 'lantern' ? { color: 0x6af0ff, glow: 0.6 } : { color: 0xffd98a, glow: 0.4 }, pane = { color: 0x0a2c34, rough: 0.05, look: LOOK.glass };
+    const lamp = { lantern: { color: 0x6af0ff, glow: 0.6 }, thunder: { color: 0xffdc7a, glow: 0.6 }, ember: { color: 0xff7a20, glow: 0.6 }, starfall: { color: 0xffd27a, glow: 0.5 } }[finish] || { color: 0xffd98a, glow: 0.4 }, pane = { color: 0x0a2c34, rough: 0.05, look: LOOK.glass };
     K.add(lathe([[1.22, 0.0], [1.3, 0.05], [1.3, 0.24], [1.2, 0.3], [1.17, 1.35], [1.1, 1.75], [0.86, 2.14], [0.5, 2.38], [0.24, 2.46], [0.2, 2.62], [0, 2.62]], finish ? 44 : 28), null, hull); if (finish === 'gold') K.add(lathe([[1.196, 0.4], [1.204, 0.41], [1.2, 0.6], [1.19, 0.61]], 44), null, { color: 0xffb23c, metal: 1, look: LOOK.gold });
     for (const [y, r] of [[0.15, 1.31], [0.32, 1.2], [1.42, 1.17], [1.78, 1.09]]) K.add(ring(r, 0.045, finish ? 44 : 32, 7), xf(0, y, 0, Math.PI / 2, 0, 0), trim); K.add(ring(0.22, 0.06, 18, 8), xf(0, 2.8, 0), top);
     for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU; K.push(xf(Math.sin(a) * 1.175, 0.95, Math.cos(a) * 1.175, -0.03, a, 0)); K.add(ring(0.27, 0.052, 22, 8), null, trim); K.add(cyl(0.25, 0.25, 0.03, 20), xf(0, 0, 0, Math.PI / 2, 0, 0), finish !== 'lantern' && i % 3 ? pane : lamp); for (let j = 0; j < 6; j++) { const b = (j / 6) * TAU; K.add(ball(0.026, 7, 5), xf(Math.cos(b) * 0.33, Math.sin(b) * 0.33, 0.01), trim); } K.pop(); }
     for (let i = 0; i < 12; i++) { const a = ((i + 0.5) / 12) * TAU; K.add(ball(0.034, 7, 5), xf(Math.sin(a) * 1.31, 0.15, Math.cos(a) * 1.31), trim); }
     if (finish === 'frost') for (let i = 0; i < 22; i++) { const a = (i / 22) * TAU, l = 0.16 + ((i * 7) % 5) * 0.06; K.add(cyl(0.0, 0.036 + (i % 3) * 0.008, l, 6), xf(Math.sin(a) * 1.3, 0.1 - l / 2, Math.cos(a) * 1.3), hull); }   // icicles round the rim
+    // Icing, run down over the shoulders, with a cherry for each window.
+    if (finish === 'taffy') { const icing = { color: 0xffe9e2, rough: 0.16 }; K.add(lathe([[1.16, 1.62], [1.215, 1.66], [1.205, 1.78], [0.93, 2.19], [0.54, 2.45], [0.27, 2.54], [0.2, 2.5]], 44), null, icing); for (let i = 0; i < 24; i++) { const a = ((i + 0.3 * ((i * 5) % 3)) / 24) * TAU, l = 0.12 + ((i * 11) % 7) * 0.055, w = 0.075 + ((i * 3) % 4) * 0.012; K.add(pill(w, l, 10), xf(Math.sin(a) * 1.15, 1.67 - l / 2, Math.cos(a) * 1.15, 0, a, 0, 1, 1, 0.75), icing); } for (let i = 0; i < 6; i++) { const a = ((i + 0.5) / 6) * TAU; K.add(ball(0.12, 16, 11), xf(Math.sin(a) * 0.96, 2.2, Math.cos(a) * 0.96), { color: 0xc40824, rough: 0.12 }); } }
+    // Bolts between the windows, or stars, or hot stone round the rim.
+    if (finish === 'thunder' || finish === 'starfall') for (let i = 0; i < 6; i++) { const a = ((i + 0.5) / 6) * TAU, bolt = finish === 'thunder'; K.push(xf(Math.sin(a) * 1.185, bolt ? 0.92 : 0.95, Math.cos(a) * 1.185, 0, a - Math.PI / 2, 0)); K.add(profile(bolt ? zag(0.66) : star(0.225), 0.055, 0.012), null, bolt ? { color: 0xffc93c, look: LOOK.lit, rough: 0.2, uv: [0.3, 1] } : trim); K.pop(); }
+    if (finish === 'ember') for (let i = 0; i < 20; i++) { const a = (i / 20) * TAU, w = 0.13 + ((i * 7) % 5) * 0.022; K.add(ball(w, 6, 4), xf(Math.sin(a) * 1.29, 0.1 + ((i * 3) % 4) * 0.03, Math.cos(a) * 1.29, i, i * 2.3, 0, 1, 0.8, 0.9), hull); }
   },
 };
 const props = new Map();

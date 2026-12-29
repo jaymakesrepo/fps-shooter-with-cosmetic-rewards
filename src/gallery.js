@@ -4,14 +4,15 @@ import { ITEM_IDS } from './data.js';
 
 export class Gallery {
   constructor(stage) { this.stage = stage; this.done = new Map(); this.want = new Map(); }
-  // k: a thing, or 'thing*finish', or 'face*skin' for the head and shoulders of a diver.
-  #make(k) { const [id, finish = ''] = k.split('*'), { stage } = this, c = id === 'face' ? stage.portrait(finish) : ITEM_IDS.includes(id) ? stage.thumb(id, '', 128, 128) : stage.thumb(id, finish); this.done.set(k, c); return c; }
+  // k: a thing, or 'thing*finish', or 'face*skin' for the head and shoulders of a diver, or 'full*skin' for all of one.
+  #make(k) { const [id, finish = ''] = k.split('*'), { stage } = this, c = id === 'face' ? stage.portrait(finish) : id === 'full' ? stage.portrait(finish, 300, 400) : ITEM_IDS.includes(id) ? stage.thumb(id, '', 128, 128) : stage.thumb(id, finish); this.done.set(k, c); return c; }
   get(k) { return this.done.get(k) || this.#make(k); }
   // Only if there is one already.
   peek(k) { return this.done.get(k); }
   // Put a picture on the page: at once if there is one, or as soon as it has been made. draw(canvas, picture) says how; left out, it is simply copied.
   into(canvas, k, draw = plain) { for (const L of this.want.values()) L.delete(canvas); const c = this.done.get(k); if (c) draw(canvas, c); else { if (!this.want.has(k)) this.want.set(k, new Map()); this.want.get(k).set(canvas, draw); } }
   // Make the next one somebody is waiting for. One at a time, so that nothing on screen stutters. True while there may be more.
-  tick() { for (const [k, L] of this.want) { this.want.delete(k); if (![...L.keys()].some((c) => c.isConnected)) continue; const im = this.get(k); for (const [c, draw] of L) draw(c, im); if (!this.want.size) this.stage.freeThumbs(); return true; } return false; }
+  // A person nobody has drawn yet is put together first, a piece each time.
+  tick() { for (const [k, L] of this.want) { if (![...L.keys()].some((c) => c.isConnected)) { this.want.delete(k); continue; } const [id, skin] = k.split('*'); if ((id === 'face' || id === 'full') && !this.stage.knows(skin)) return true; this.want.delete(k); const im = this.get(k); for (const [c, draw] of L) draw(c, im); if (!this.want.size) this.stage.freeThumbs(); return true; } return false; }
 }
 const plain = (c, im) => { const g = c.getContext('2d'); g.clearRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height); };

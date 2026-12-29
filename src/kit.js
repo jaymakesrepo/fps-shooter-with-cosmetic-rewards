@@ -7,8 +7,8 @@ import { RoundedBoxGeometry } from '../vendor/RoundedBoxGeometry.js';
 export const LOOK = {
   plain: 0, rock: 1, paint: 2, wood: 3, bone: 4, plaster: 5, coral: 6, corrugated: 7,
   tiles: 8, gold: 9, rainbow: 10, glass: 11, rubber: 12, pearl: 13, octopus: 14, lit: 15,
-  frost: 16, bloom: 17, lagoon: 18, lantern: 19,   // one for each season
   skin: 20, cloth: 21, knit: 22, hair: 23, check: 24, jelly: 25,   // people, and what they wear
+  frost: 16, bloom: 17, lagoon: 18, lantern: 19, taffy: 26, thunder: 27, starfall: 28, ember: 29,   // one for each season. 31 is the highest there can be
 };
 // Surface ids used for footsteps and bullet impacts.
 export const SURF = { sand: 0, rock: 1, metal: 2, wood: 3, bone: 4, coral: 5, water: 6, wall: 7 };

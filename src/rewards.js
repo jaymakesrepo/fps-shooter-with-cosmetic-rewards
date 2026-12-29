@@ -1,16 +1,16 @@
 // Between dives: prizes being handed over, the locker, and today's challenge on the title screen.
 import { dayOf, goalOf, untilNext } from './daily.js';
-import { ALL, BONUS, GUN_IDS, GUNS, PEOPLE, PRIZE, skinOf, SKINS, WON } from './data.js';
+import { ALL, BONUS, GUN_IDS, GUNS, isDiver, PEOPLE, PRIZE, skinOf, SKINS, WON } from './data.js';
 import { drawFlag } from './growth.js';
 import { keyOf } from './guns.js';
 import { nth } from './hud.js';
 import { $, make } from './menu.js';
-import { THEMES } from './season.js';
+import { monthOf, themeOf, THEMES, turnOf } from './season.js';
 
-const THING = { dives: 'dive', days: 'daily challenge' };   // what unlocks a skin, if it is not wins
+const THING = { dives: 'dive', days: 'daily challenge', season: 'season challenge' };   // what unlocks a skin, if it is not wins
 const TABS = { skins: 'Skins', won: 'Win prizes', bonus: 'Daily bonus', season: 'Season' };
 export const count = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
-export const keyFor = (p) => keyOf(PRIZE[p].model, PRIZE[p].finish), faceOf = (skin) => `face*${skin}`;   // what their pictures are filed under
+export const faceOf = (skin) => `face*${skin}`, fullOf = (skin) => `full*${skin}`, keyFor = (p) => (isDiver(p) ? faceOf(p) : keyOf(PRIZE[p].model, PRIZE[p].finish));   // what their pictures are filed under
 const item = (p) => ({ id: PRIZE[p].model, finish: PRIZE[p].finish || '' }), of = (p) => PRIZE[p]?.of, themeFor = (p) => THEMES.find((t) => t.id === PRIZE[p].season), levelFor = (p) => themeFor(p).prizes.indexOf(p) + 1;
 const small = (p) => PRIZE[p].name[0].toLowerCase() + PRIZE[p].name.slice(1);
 const TURNS = { gold: 'turns to gold', rainbow: 'turns rainbow', ...Object.fromEntries(THEMES.map((t) => [t.id, t.turns])) };
@@ -52,7 +52,7 @@ export function rewards({ locker, stage, sound, thumbs, enter, swap, click, stan
   // Whatever has been won and not yet seen, one after another: the prize you choose, then a bonus, then a skin.
   function reveal() {
     const w = locker.waiting[0]; Object.assign(R, { giving: true, chosen: -1, focus: -1, risen: 0, pick: [], then: null }); $('picks').classList.remove('on'); $('picks').replaceChildren(); $('z-next').classList.remove('on'); enter('prize');
-    if (w?.kind === 'prize') choose(w.list); else if (w?.p) given(w); else if (w) skin(w); else { stage.dress(locker.d.skin, !locker.move, locker.move); head(`Win number ${locker.d.wins}`, 'Every win prize is already in your locker.'); onward(); }
+    if (w?.kind === 'prize') choose(w.list); else if (w?.kind === 'skin') skin(w); else if (w) given(w); else { stage.dress(locker.d.skin, !locker.move, locker.move); head(`Win number ${locker.d.wins}`, 'Every win prize is already in your locker.'); onward(); }
   }
   // What the button for whatever is waiting says.
   const label = () => ({ prize: 'Open your chest', bonus: 'Open your bonus', season: 'Open your season chest', skin: 'See your new skin' }[locker.waiting[0]?.kind] || '');
@@ -67,12 +67,14 @@ export function rewards({ locker, stage, sound, thumbs, enter, swap, click, stan
       const hit = make('button', box, { className: 'hit', tabIndex: -1, ariaHidden: 'true' }), btn = make('button', box, { className: 'main', textContent: `Take the ${small(p)}` }); for (const b of [hit, btn]) { b.addEventListener('click', () => { click(); take(); }); b.addEventListener('pointerenter', () => (R.focus = i)); b.addEventListener('pointerleave', () => (R.focus = -1)); } return { hit, btn };
     });
   }
-  function given(w) { const { p } = w, n = locker.d.pearls; if (w.kind === 'season') head(`Level ${levelFor(p)}`, `${themeFor(p).name} has something for you`); else head(p === 'pearl' ? 'Well done' : 'Challenge done', p === 'pearl' ? 'Here is a pearl' : 'Here is your bonus'); stage.show([item(p)], { chest: true }); R.then = () => { R.at = p; locker.seen(w); sound.play('chest', { gain: 0.6 }); head(p === 'pearl' ? (n > 1 ? `Pearl number ${n}` : 'A pearl') : PRIZE[p].name, p === 'pearl' ? does(p) : `Yours now. ${does(p)}`); onward(); }; }
+  function given(w) { const { p } = w, n = locker.d.pearls; if (w.kind === 'season') head(`Level ${levelFor(p)}`, 'The Diver Pass has something for you'); else head(p === 'pearl' ? 'Well done' : 'Challenge done', p === 'pearl' ? 'Here is a pearl' : 'Here is your bonus'); stage.show([item(p)], { chest: true }); R.then = () => { R.at = p; locker.seen(w); sound.play('chest', { gain: 0.6 }); head(p === 'pearl' ? (n > 1 ? `Pearl number ${n}` : 'A pearl') : PRIZE[p].name, p === 'pearl' ? does(p) : `Yours now. ${does(p)}`); onward(); }; }
   function skin(w) { R.at = w.k.id; stage.dress(w.k.id, true); locker.seen(w); sound.play('chest', { gain: 0.6 }); head(w.k.name, `Unlocked with ${count(w.k.need, THING[w.k.by] || 'win')}. ${locker.d.skin === w.k.id ? (w.k.by ? 'This is you from now on.' : "You're wearing it now.") : w.k.by ? `Play as ${w.k.name} from the locker.` : 'It is waiting in your locker.'}`); onward(); }
 
   // ---- the locker -----------------------------------------------------------------------------------
-  // The season's shelf is this season's ten, then what you kept from the others. Suits you own hang with the skins too.
-  const listOf = (t) => (t === 'won' ? WON : t === 'bonus' ? BONUS : t === 'season' ? [...locker.season.theme.prizes, ...ALL.filter((p) => PRIZE[p].season && PRIZE[p].season !== locker.season.theme.id && locker.has(p))] : [...[...PEOPLE, ...SKINS].map((k) => k.id), ...ALL.filter((p) => of(p) === 'suit' && locker.has(p))]);
+  // The season's shelf is this season's ten, then what you kept from the others. Suits you own hang with the skins too, and the season divers stand in the order they come round.
+  const listOf = (t) => { const { n, theme } = locker.season; return t === 'won' ? WON : t === 'bonus' ? BONUS : t === 'season' ? [...theme.prizes, ...ALL.filter((p) => PRIZE[p].season && !isDiver(p) && PRIZE[p].season !== theme.id && locker.has(p))] : [...PEOPLE.filter((k) => k.by !== 'season').map((k) => k.id), ...THEMES.map((_, i) => themeOf(n + i).diver), ...SKINS.map((k) => k.id), ...ALL.filter((p) => of(p) === 'suit' && locker.has(p))]; };
+  // The season in which a season's diver can be won next.
+  const due = (k) => turnOf(themeFor(k.id), locker.season.n);
   const tabOf = (id) => Object.keys(TABS).find((t) => listOf(t).includes(id)) || 'won', owns = (id) => (skinOf(id) ? locker.can(id) : locker.has(id)), uses = (id) => (skinOf(id) ? locker.d.skin === id : locker.worn(id));
   for (const t in TABS) make('button', $('l-tabs'), { type: 'button', textContent: TABS[t] }).addEventListener('click', () => { click(); const list = listOf(t); R.tab = t; R.at = t === 'skins' ? locker.d.skin : list.find(uses) ?? list.find(owns) ?? list[0]; shelf(); });
   // It opens on you, unless there is something in particular to see.
@@ -87,16 +89,16 @@ export function rewards({ locker, stage, sound, thumbs, enter, swap, click, stan
   }
   // How to come by something you do not have yet.
   function how(id) {
-    const k = skinOf(id); if (k) return `${k.what} ${earn(k)} to unlock ${k.by ? k.name : 'it'}.`;
-    if (PRIZE[id].season) { const s = locker.season, n = levelFor(id); return PRIZE[id].season === s.theme.id ? `Reach level ${n} this season.` : ''; }
+    const k = skinOf(id); if (k?.by === 'season' && due(k) !== locker.season.n) return `${k.what} Comes with ${themeFor(id).name} in ${monthOf(due(k))}.`; if (k) return `${k.what} ${earn(k)} to unlock ${k.by ? k.name : 'it'}.`;
+    if (PRIZE[id].season) return PRIZE[id].season === locker.season.theme.id ? `Reach level ${levelFor(id)} of the Diver Pass.` : '';
     if (BONUS.includes(id)) return !locker.did(dayOf()) && locker.bonus(goalOf(dayOf()).prize) === id ? "Today's challenge earns this one." : 'Finish a daily challenge to earn it.';
     if (GUN_IDS.includes(id)) return GUN_IDS.filter((g) => !locker.has(g)).length > 1 ? `Win a dive with the ${GUNS[id].name} as your best gun to choose it.` : 'Win a dive to choose it.';
     const rest = WON.filter((p) => !GUN_IDS.includes(p) && !locker.has(p)), i = rest.indexOf(id); return i > 0 ? `You can choose it once you have the ${small(rest[i - 1])}.` : 'Win a dive to choose it.';
   }
-  const short = (k) => { const n = locker.left(k); return k.by === 'dives' ? count(n, 'more dive') : k.by === 'days' ? count(n, 'challenge') : `Win ${n} more`; };
+  const short = (k) => { const n = locker.left(k); return k.by === 'season' ? (due(k) === locker.season.n ? `${locker.season.done} of ${k.need}` : monthOf(due(k))) : k.by === 'dives' ? count(n, 'more dive') : k.by === 'days' ? count(n, 'challenge') : `Win ${n} more`; };
   function text() {
     const d = locker.d, id = R.at, k = skinOf(id), own = owns(id), on = uses(id), suit = of(id) === 'suit';
-    $('l-sum').textContent = `${count(d.owned.length, 'prize')}${d.pearls ? ` and ${count(d.pearls, 'pearl')}` : ''}. ${count(d.dives, 'dive')}, ${count(d.wins, 'win')}${d.best ? `, best finish ${nth(d.best)}` : ''}.`;
+    $('l-sum').textContent = `${count(d.owned.filter((p) => !isDiver(p)).length, 'prize')}${d.pearls ? ` and ${count(d.pearls, 'pearl')}` : ''}. ${count(d.dives, 'dive')}, ${count(d.wins, 'win')}${d.best ? `, best finish ${nth(d.best)}` : ''}.`;
     $('l-name').textContent = k ? k.name : PRIZE[id].name; $('l-what').textContent = own ? (k ? k.what : does(id)) : how(id);
     const w = $('l-wear'); w.hidden = !own; w.disabled = !!k && on; w.textContent = k?.by ? `${on ? 'Playing' : 'Play'} as ${k.name}` : k ? (on ? 'Wearing it' : 'Wear it') : suit ? (on ? 'Take it off' : 'Wear it') : on ? 'Put it away' : 'Use it';
     for (const q of R.tiles) { const has = owns(q.id), use = uses(q.id), wear = skinOf(q.id) || of(q.id) === 'suit', s = PRIZE[q.id]?.season; q.b.setAttribute('aria-pressed', q.id === id); q.b.className = has ? '' : 'no'; q.s.textContent = use ? (skinOf(q.id)?.by ? 'You' : wear ? 'Wearing' : 'In use') : has ? 'Yours' : skinOf(q.id) ? short(skinOf(q.id)) : s ? `Level ${levelFor(q.id)}` : 'Locked'; }

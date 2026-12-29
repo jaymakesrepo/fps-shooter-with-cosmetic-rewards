@@ -65,7 +65,10 @@
   <div class="foot">
     <div class="go">
       <p class="lead">Twenty divers land on a seabed the tide has left dry. The sea is coming back in a ring. Be the last one dry.</p>
-      <button id="strip"><canvas width="300" height="120" aria-hidden="true"></canvas><span><b><span></span><span></span></b><span class="line"><i></i></span><small></small><em></em></span></button>
+      <section id="now"><h2><span id="s-n"></span><span id="s-name"></span><em id="s-left"></em></h2>
+        <button id="strip"><canvas width="300" height="120" aria-hidden="true"></canvas><span><b><span>Diver Pass</span><em></em></b><span class="line"><i></i></span><small><span></span><span></span></small></span></button>
+        <button id="quests"><canvas width="128" height="128" aria-hidden="true"></canvas><span><b>Challenges</b><small></small></span></button>
+      </section>
       <div class="row" id="doors">
         <button id="dive" class="main">Dive in</button><button class="sign"><img alt="" width="34" height="34" hidden><span>Sign in</span></button>
         <button id="to-locker"><canvas width="128" height="128" aria-hidden="true"></canvas>Locker<small id="new" hidden>New</small></button><button id="to-board" aria-label="Wins board">Wins<span> board</span></button><button id="to-settings">Settings</button><button id="to-controls">Controls</button>
@@ -81,11 +84,11 @@
       </section>
     </aside>
   </div>
-  <p id="credit"><span>Made with Claude Code</span><span>Built with Claude</span></p>
+  <p id="credit"><span id="ages">Ages 10 and up: cartoon action, no blood</span><span>Made with Claude Code</span><span>Built with Claude</span></p>
 </main>
 
 <!-- Overlays -->
-<section id="pause" class="screen veil"><div class="card slim"><h2>Paused</h2><p class="day" id="p-day" hidden></p><button id="resume" class="main">Back to the dive</button><button id="p-settings">Settings</button><button id="p-controls">Controls</button><button id="leave">Leave this dive</button></div></section>
+<section id="pause" class="screen veil"><div class="card slim"><h2>Paused</h2><p class="day" id="p-day" hidden></p><button id="resume" class="main">Back to the dive</button><button id="p-quests">Season challenges</button><button id="p-settings">Settings</button><button id="p-controls">Controls</button><button id="leave">Leave this dive</button></div></section>
 
 <section id="settings" class="screen veil"><div class="card">
   <h2>Settings</h2>
@@ -112,11 +115,19 @@
 <section id="season" class="screen veil"><div class="card">
   <h2 id="n-head"></h2>
   <p id="n-what"></p>
-  <div id="n-far"><b id="n-level"></b><span id="n-left"></span><div class="line"><i id="n-bar"></i></div><p id="n-next"></p></div>
-  <ol id="n-list"></ol>
-  <h3>How to earn points</h3>
-  <dl id="n-how"></dl>
-  <p id="n-note"></p>
+  <div id="n-top"><div class="tabs" id="n-tabs"></div><span id="n-left"></span></div>
+  <div id="n-pass">
+    <div id="n-far"><b id="n-level"></b><p id="n-next"></p><div class="line"><i id="n-bar"></i></div></div>
+    <div id="n-lists"></div>
+    <h3>How to earn points</h3>
+    <dl id="n-how"></dl>
+    <p id="n-note"></p>
+  </div>
+  <div id="n-set" hidden>
+    <div id="n-guest"><button id="n-see" aria-label="See this diver in the locker"><canvas id="n-pic" width="300" height="400"></canvas></button><div><h3 id="n-who"></h3><p id="n-is"></p><p id="n-ask"></p></div></div>
+    <ol id="n-goals"></ol>
+    <p id="n-worth"></p>
+  </div>
   <div class="row end"><button class="main back">Done</button></div>
 </div></section>
 
@@ -132,7 +143,7 @@
   <h2 id="e-head"></h2>
   <dl id="e-stats"></dl>
   <p class="day" id="e-day" hidden></p>
-  <p class="day" id="e-season" hidden><span></span><b></b><em></em><span class="line"><i></i></span></p>
+  <p class="day" id="e-season" hidden><span></span><b></b><em></em><span class="line"><i></i></span><span hidden></span></p>
   <p id="e-rank" hidden></p>
   <div class="row"><button id="e-gift" class="main" hidden>Open your bonus</button><button id="again" class="main">Dive again</button><button id="e-title">Back to the surface</button><button id="watch">Watch the rest</button></div>
 </div></section>

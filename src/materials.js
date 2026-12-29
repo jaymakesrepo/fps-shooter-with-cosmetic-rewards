@@ -265,7 +265,7 @@ const UBER_SURF = /* glsl */`
     float mot=smoothstep(.36,.62,big.b+(a1.b-.5)*.35), peb=smoothstep(0.,.85,fine.a); base*=mix(.46,1.16,mot)*mix(.80,1.08,peb); base=mix(base,min(base*1.9+.03,vec3(1.)),smoothstep(.70,.86,a1.b)*.5); base*=1.+vd*vd*.9; rough=mix(.50,.33,peb); lump=peb*.0012+a1.b*.0018; }
   else if(ty<15.5){ float p=.5+.5*sin(uTime*2.1-vUv2.x*6.28318); totalEmissiveRadiance+=base*(.30+2.3*p*p*p); base*=.35; rough=.25; metal=0.; }
 #ifdef CLOTHES
-  else if(ty>19.5){ // people. Patterns are laid on in metres along the cloth, and fade out before they are too fine to draw
+  else if(ty>19.5&&ty<25.5){ // people. Patterns are laid on in metres along the cloth, and fade out before they are too fine to draw
     vec3 vn=normalize(vNormal); float vd=1.-max(dot(vn,normalize(vViewPosition)),0.), px=max(fu.x,fu.y); metal*=step(23.5,ty);
     if(ty<20.5){ base*=.94+.12*a1.b; base=mix(base,base*vec3(1.08,.78,.70),vd*vd*.5); totalEmissiveRadiance+=base*vec3(.15,.04,.02); rough=clamp(rough+(a1.b-.5)*.14,.3,1.); }
     else if(ty<21.5){ float w=sin(vUv2.x*900.)*sin(vUv2.y*900.)*smoothstep(.0026,.0009,px); base*=(.86+.28*a1.b)*(1.+.12*w); base=mix(base,min(base*1.6+.015,vec3(1.)),vd*vd*vd*.4); rough=max(rough,.8); lump=a1.b*.0024; }
@@ -278,7 +278,8 @@ const UBER_SURF = /* glsl */`
     else { float p=.5+.5*sin(uTime*1.7+vLP.y*5.); base*=.82+.3*a1.b; totalEmissiveRadiance+=base*(.10+.10*p)+vec3(.55,.75,1.)*pow(vd,2.6)*(.55+.35*p); rough=.12; metal=0.; }
   }
 #endif
-  else { // the four seasons
+#ifndef STATIC
+  else { // the seasons. Nothing that stands still is made of these
     vec4 f=tri(uDetA, vLP*DETAIL*.42+.21, aw); float vd=1.-max(dot(normalize(vNormal),normalize(vViewPosition)),0.); metal=0.;
     if(ty<16.5){ // ice: cloudy blue with white veins and a cold rim
       float vein=max(smoothstep(.13,.02,f.a),smoothstep(.09,.0,a1.a)*.6); vec3 c=mix(vec3(.030,.17,.44),vec3(.27,.62,.92),smoothstep(.25,.75,f.b*.6+a1.b*.4));
@@ -289,10 +290,24 @@ const UBER_SURF = /* glsl */`
     else if(ty<18.5){ // shallow water over pale sand, with light playing through it
       vec3 q=vLP*DETAIL*34.; float net=caustic(q.zy)*aw.x+caustic(q.xz)*aw.y+caustic(q.xy)*aw.z; vec3 c=mix(vec3(.0,.17,.26),vec3(.03,.55,.55),smoothstep(.25,.8,a1.b)); c=mix(c,vec3(1.,.74,.34),smoothstep(.55,.72,f.b)*.85);
       base*=c+vec3(.55,1.,.85)*net*1.3; rough=.10; totalEmissiveRadiance+=vec3(.10,.40,.34)*net*1.2+vec3(.0,.10,.10)*vd*vd; }
-    else { // from the deep: near black, with lights that breathe
+    else if(ty<19.5){ // from the deep: near black, with lights that breathe
       float on=smoothstep(.54,.70,f.a), p=.55+.45*sin(uTime*1.6+vLP.z*9.+vLP.y*7.); base*=mix(vec3(.010,.012,.040),vec3(.045,.030,.13),a1.b); rough=.20; metal=.35;
       totalEmissiveRadiance+=mix(vec3(.04,.85,1.),vec3(.80,.22,1.),smoothstep(.42,.58,f.b))*on*p*2.4+vec3(.12,.06,.36)*pow(vd,3.); }
+    else if(ty<26.5){ // pulled sugar: a twist of pink, cream and mint under a hard shine
+      float s=fract(dot(vLP,vec3(.45,.95,1.15))*DETAIL+(f.b-.5)*1.2+(a1.b-.5)*.2); vec3 pink=vec3(.92,.085,.27), c=mix(pink,vec3(1.,.80,.64),smoothstep(.42,.48,s)); c=mix(c,vec3(.085,.64,.44),smoothstep(.57,.62,s)*smoothstep(.86,.81,s)); c=mix(c,pink,smoothstep(.95,1.,s));
+      base*=c; rough=.10; totalEmissiveRadiance+=c*(.05+vd*vd*.32); }
+    else if(ty<27.5){ // storm cloud in steel, with lightning running along it
+      float z=smoothstep(.034,.006,abs(f.b+(a1.b-.5)*.36-.5)), p=pow(.5+.5*sin(uTime*1.6-dot(vLP,vec3(3.,5.,9.))+f.a*2.),5.); base*=mix(vec3(.026,.036,.056),vec3(.095,.118,.150),a1.b); metal=.6*(1.-z); rough=mix(.20,.44,a1.b);
+      totalEmissiveRadiance+=mix(vec3(1.,.66,.13),vec3(1.,.93,.70),p)*z*(.45+2.3*p)+vec3(.09,.13,.21)*pow(vd,3.); }
+    else if(ty<28.5){ // night-blue enamel with gold stars let into it
+      float st=0., tw=0.; for(int i=0;i<2;i++){ float o=float(i); vec3 g3=vLP*DETAIL*(2.7+4.1*o)+o*7.3; vec2 q=aw.x>max(aw.y,aw.z)?g3.zy:aw.y>aw.z?g3.xz:g3.xy, id=floor(q), h=fract(sin(vec2(dot(id,vec2(12.99,78.23)),dot(id,vec2(39.35,11.14))))*43758.5), d=fract(q)-.5-(h-.5)*.34;
+        float a=abs(mod(atan(d.x,d.y)+h.x*6.+.6283,1.2566)-.6283), s=smoothstep(1.03,.90,length(d)/(.17+.15*h.x)*(cos(a)+2.3*sin(a)))*step(.34,h.y); st=max(st,s); tw+=s*(.6+.4*sin(uTime*1.8+h.x*40.+h.y*9.)); }
+      base*=mix(mix(vec3(.006,.020,.150),vec3(.040,.055,.360),f.b),vec3(1.,.62,.16),st); metal=.9*st; rough=mix(.12,.24,st); totalEmissiveRadiance+=vec3(1.,.66,.22)*tw*.32+vec3(.04,.08,.36)*pow(vd,2.5); }
+    else { // a black crust, still hot underneath
+      float k=smoothstep(.17,.03,f.a+(a1.b-.5)*.08), h=max(k,smoothstep(.10,.0,a1.a)*.5*smoothstep(.40,.70,f.b)), p=.68+.32*sin(uTime*1.1+vLP.z*6.+f.b*9.); base*=mix(vec3(.014,.012,.012),vec3(.075,.062,.057),a1.b)*(1.-h*.7); rough=mix(.50,.90,a1.b);
+      totalEmissiveRadiance+=mix(vec3(.80,.06,.004),vec3(1.,.50,.07),h*h)*h*h*p*3.2; }
   }
+#endif
 #ifdef STATIC
   // Tide marks: weed low down, a crust of barnacles above it, everything wetter near the sand.
   float lo=1.-smoothstep(.2,1.9,hg+(a2.b-.5)*2.2), side=1.-smoothstep(.55,.95,wn.y)*.6;
@@ -312,7 +327,7 @@ const UBER_SURF = /* glsl */`
   normal=normalize((viewMatrix*vec4(wn,0.)).xyz);
 #else
   // Skin has a height, in metres, and no map: tilt the surface by how that height changes across the screen.
-  if((ty>13.5&&ty<14.5)||ty>19.5){ vec3 q0=dFdx(vViewPosition),q1=dFdy(vViewPosition),r1=cross(q1,normal),r2=cross(normal,q0); float dt=dot(q0,r1); vec3 gr=sign(dt)*(dFdx(lump)*r1+dFdy(lump)*r2); normal=normalize(abs(dt)*normal+gr*.6*smoothstep(3.2,.4,length(vViewPosition))); }
+  if((ty>13.5&&ty<14.5)||(ty>19.5&&ty<25.5)){ vec3 q0=dFdx(vViewPosition),q1=dFdy(vViewPosition),r1=cross(q1,normal),r2=cross(normal,q0); float dt=dot(q0,r1); vec3 gr=sign(dt)*(dFdx(lump)*r1+dFdy(lump)*r2); normal=normalize(abs(dt)*normal+gr*.6*smoothstep(3.2,.4,length(vViewPosition))); }
 #endif
   diffuseColor.rgb=base; roughnessFactor=clamp(rough,.04,1.); metalnessFactor=metal; totalEmissiveRadiance+=vColor.rgb*glow*glow*9.;
 }

@@ -1,5 +1,5 @@
 // Numbers and names that define a match. No code lives here.
-import { THEMES } from './season.js';
+import { ENOUGH, THEMES } from './season.js';
 
 export const GUNS = {
   minnow: { name: 'Minnow', kind: 'Pistol', ammo: 'light', dmg: 24, head: 1.8, rate: 6.5, mag: 14, reload: 1.3, hip: 0.9, ads: 0.22, bloom: 0.34, auto: false, kick: 1.15, side: 0.3, near: 26, far: 62, low: 0.55, zoom: 1.18, adsT: 0.13, move: 1.0, range: [6, 24], price: 1 },
@@ -70,8 +70,9 @@ export const SUITS = [
 ];
 export const YOU = [0xd98a16, 0xece4d0];
 
-// What you can keep. Winning a dive earns one of WON, the daily challenge earns the next of BONUS, and season levels earn SEASONAL.
-// 'of' is what it goes on: a weapon, your bell, your suit, what you do when you win, or the wake behind your bell. One of each at a time.
+// What you can keep. Winning a dive earns one of WON, the daily challenge earns the next of BONUS, and SEASONAL comes with the seasons:
+// ten levels of the Diver Pass, and a diver for the challenges. 'of' is what it goes on: a weapon, your bell, your suit, what you do
+// when you win, or the wake behind your bell. One of each at a time. A diver is somebody to play as.
 const kind = (of, name, finish) => ({ name, of, model: of, finish }), knife = (name, model, season) => ({ name, of: 'knife', model, season });
 export const PRIZE = {
   rainbow: knife('Rainbow knife', 'rainbow'), gilt: knife('Gold knife', 'gilt'), cutlass: knife('Pearl cutlass', 'cutlass'),
@@ -80,17 +81,28 @@ export const PRIZE = {
   corkscrew: kind('move', 'Corkscrew', 'corkscrew'), backflip: kind('move', 'Backflip', 'backflip'), hornpipe: kind('move', 'Hornpipe', 'hornpipe'),
   pearl: { name: 'Pearl', of: 'pearl', model: 'pearl' },
 };
-const OWN = { icicle: 'Icicle', branch: 'Coral branch', breaker: 'Breaker', lure: 'Lure', shiver: 'Cold feet', anemone: 'Anemone', float: 'Float', moonrise: 'Moonrise' };
-for (const { id, adj, wake, knife: k, move } of THEMES) Object.assign(PRIZE, Object.fromEntries([...GUN_IDS, 'bell', 'suit'].map((of) => [`${id}-${of}`, { ...kind(of, `${adj} ${GUNS[of]?.name || of}`, id), season: id }])), { [`${id}-wake`]: { ...kind('wake', wake, id), season: id }, [k]: knife(OWN[k], k, id), [move]: { ...kind('move', OWN[move], move), season: id } });
-export const WON = ['rainbow', ...GUN_IDS, 'gold-bell', 'corkscrew', 'cutlass', 'rainbow-bell', 'backflip', 'gold-suit', 'hornpipe', 'rainbow-suit'], BONUS = ['gilt', ...GUN_IDS.map((g) => `rainbow-${g}`)], SEASONAL = THEMES.flatMap((t) => t.prizes);
-export const ALL = [...WON, ...BONUS, ...SEASONAL];
+const OWN = { icicle: 'Icicle', cane: 'Candy twist', bolt: 'Bolt', branch: 'Coral branch', comet: 'Comet', breaker: 'Breaker', obsidian: 'Obsidian', lure: 'Lure', shiver: 'Cold feet', sugar: 'Sugar rush', thunderclap: 'Thunderclap', anemone: 'Anemone', starjump: 'Star jumps', float: 'Float', hotfoot: 'Hot feet', moonrise: 'Moonrise' };
+// The season divers: their name, and what is known about them.
+const GUESTS = {
+  tollan: ['Tollan', 'Came to look at the ice nine years ago. Still looking.'],
+  pickle: ['Pickle', 'Runs the sweet shop. Also its best customer.'],
+  sprocket: ['Sprocket', 'Built a machine to catch lightning. So far it has caught Sprocket.'],
+  moss: ['Moss', 'Gardens the reef. Lately the reef has been gardening back.'],
+  quill: ['Quill', 'Is drawing a map of the stars. Goes through a lot of paper.'],
+  marlow: ['Marlow', 'Waiting for the right wave. Is standing on a seabed.'],
+  cobble: ['Cobble', 'Was a rock until quite recently. Warm to the touch.'],
+  hob: ['Hob', 'Carries every light that anybody ever lost.'],
+};
+for (const { id, adj, wake, knife: k, move, diver } of THEMES) Object.assign(PRIZE, Object.fromEntries([...GUN_IDS, 'bell', 'suit'].map((of) => [`${id}-${of}`, { ...kind(of, `${adj} ${GUNS[of]?.name || of}`, id), season: id }])), { [`${id}-wake`]: { ...kind('wake', wake, id), season: id }, [k]: knife(OWN[k], k, id), [move]: { ...kind('move', OWN[move], move), season: id }, [diver]: { name: GUESTS[diver][0], of: 'diver', model: diver, season: id } });
+export const WON = ['rainbow', ...GUN_IDS, 'gold-bell', 'corkscrew', 'cutlass', 'rainbow-bell', 'backflip', 'gold-suit', 'hornpipe', 'rainbow-suit'], BONUS = ['gilt', ...GUN_IDS.map((g) => `rainbow-${g}`)], SEASONAL = THEMES.flatMap((t) => [...t.prizes, t.diver]);
+export const ALL = [...WON, ...BONUS, ...SEASONAL], isDiver = (p) => PRIZE[p]?.of === 'diver';
 
 // Suits by finish: cloth, gloves, flag. The helmet and the plates take the finish itself.
-export const SUIT = { gold: [0x23262e, 0xb87a1c, 0xe0a82c], rainbow: [0xe9e5da, 0x8a34e0, 0xff58b4], frost: [0xc2d9e8, 0x2458a0, 0x86bfe8], bloom: [0xf0d6c2, 0xd0405a, 0xf06a50], lagoon: [0xf0e2c4, 0x0c8c94, 0x1ab4b0], lantern: [0x2a2450, 0x4a38a0, 0x3cc8e8] };
+export const SUIT = { gold: [0x23262e, 0xb87a1c, 0xe0a82c], rainbow: [0xe9e5da, 0x8a34e0, 0xff58b4], frost: [0xc2d9e8, 0x2458a0, 0x86bfe8], taffy: [0xfbe9dc, 0xf0689a, 0x6fd0b8], thunder: [0x39424e, 0x1c222b, 0xffd23c], bloom: [0xf0d6c2, 0xd0405a, 0xf06a50], starfall: [0x1c2c66, 0xd89c2e, 0xf4c95c], lagoon: [0xf0e2c4, 0x0c8c94, 0x1ab4b0], ember: [0x2a2422, 0x8f2c14, 0xff7a26], lantern: [0x2a2450, 0x4a38a0, 0x3cc8e8] };
 export const suitOf = (skin) => (PRIZE[skin]?.of === 'suit' ? PRIZE[skin].finish : '');   // the finish of a suit, or '' for the octopuses and the brass
 
 // The people: divers with a face, a body and clothes of their own (see cast.js). A rival who goes by one of these names looks like this too.
-// by: what unlocks them. dives, wins, or days, which are daily challenges done. need: how many. The first two are free.
+// by: what unlocks them. dives, wins, or days, which are daily challenges done, or season: that season's own challenges. need: how many. The first two are free.
 export const PEOPLE = [
   { id: 'juno', name: 'Juno Reef', by: 'dives', need: 0, what: 'Grew up on the reef. Quicker in the water than out of it.' },
   { id: 'wick', name: 'Wick', by: 'dives', need: 0, what: 'Keeps the light. Has never once done his coat up.' },
@@ -100,6 +112,7 @@ export const PEOPLE = [
   { id: 'nim', name: 'Captain Nim', by: 'wins', need: 2, what: 'Has retired four times so far.' },
   { id: 'kettle', name: 'Old Kettle', by: 'dives', need: 20, what: 'Went down with a ship in 1911 and walked home.' },
   { id: 'oona', name: 'Oona', by: 'wins', need: 4, what: 'Nobody saw her arrive. Hums.' },
+  ...THEMES.map((t) => ({ id: t.diver, name: GUESTS[t.diver][0], by: 'season', season: t.id, need: ENOUGH, what: GUESTS[t.diver][1] })),
 ];
 // Diver skins, each for more wins than the last.
 export const SKINS = [
@@ -111,8 +124,8 @@ export const SKINS = [
   { id: 'kraken', name: 'Kraken', need: 12, what: 'Gold bands, lit suckers and a crown of spines.' },
 ];
 export const personOf = (skin) => PEOPLE.find((p) => p.id === skin), isOcto = (skin) => !!skin && SKINS.some((k) => k.id === skin), skinOf = (skin) => personOf(skin) || SKINS.find((k) => k.id === skin);
-// How many more wins, dives or daily challenges it takes to wear one of these, for somebody who has done this many.
-export const toGo = (k, { wins, dives, days }) => Math.max(0, k.need - ({ dives, days }[k.by] ?? wins));
+// How many more wins, dives or daily challenges it takes to wear one of these, for somebody who has done this many. A season's diver is simply yours or not.
+export const toGo = (k, { wins, dives, days, owned = [] }) => (k.by === 'season' ? (owned.includes(k.id) ? 0 : k.need) : Math.max(0, k.need - ({ dives, days }[k.by] ?? wins)));
 
 // Measured over 60 solo matches each with a stand-in player: an ordinary one wins about 8 in 10 calm dives, 3 in 10 choppy ones and
 // 1 in 25 in a gale; a beginner about 8 in 10 calm ones and 1 or 2 in 10 choppy ones. 'open' and 'first' are the gentler first minute.
