@@ -7,7 +7,7 @@ const F = new THREE.Frustum(), M = new THREE.Matrix4(), B = new THREE.Box3(), C 
 const SOFT = 0.6;   // how far the soft edge of a shadow goes past the thing itself, at most
 // sun: whose shadows. They come in two maps, one for close by and one for further off. low: the lowest ground there is. off: draw everything, for the tests.
 export const sight = { sun: null, low: 0, off: false };
-let on = false, whole = 1, split = 0, fade = 0, end = 0;
+let on = false, first = true, whole = 1, split = 0, fade = 0, end = 0;
 
 // How far along the light something that reaches this high can throw its shadow.
 export const fall = (top) => Math.max(0, top - sight.low) / SUN.y;
@@ -15,7 +15,7 @@ export const fall = (top) => Math.max(0, top - sight.low) / SUN.y;
 // Where you are looking from: once for every picture, before anything is put in it.
 // The first picture takes everything, so that nothing has to be fetched in the middle of a dive.
 export function look(cam) {
-  on = !sight.off && whole-- <= 0; if (!on) return;
+  first = whole > 0; on = !sight.off && whole-- <= 0; if (!on) return;
   F.setFromProjectionMatrix(M.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); cam.getWorldDirection(AHEAD); EYE.setFromMatrixPosition(cam.matrixWorld);
   const n = cam.near; end = Math.max(n, Math.min(sight.sun.shadow.camera.far, cam.far)); split = ((n + end) / 2 + n * Math.sqrt(end / n)) / 2; fade = split - 0.1 * (split - n);   // where one map gives way to the other, as in SunLightShadow.js
 }
@@ -54,7 +54,8 @@ export class Layout {
       }
       for (const m of all) m.upTo[k] = m.count;
     }
-    this.n = 0; for (const m of all) { m.visible = m.count > 0; m.count = m.upTo[1]; if (!m.visible) continue; m.instanceMatrix.needsUpdate = true; const { iTintA: A, iTintB: T } = m.geometry.attributes; if (A) A.needsUpdate = T.needsUpdate = true; }
+    // In the first picture, things that nobody has or holds yet are there as well, but shrunk to nothing, so that they are sent with the rest.
+    this.n = 0; for (const m of all) { if (first && !m.count) { m.instanceMatrix.array.fill(0, 0, 16); m.count = 1; m.upTo.fill(1); } m.visible = m.count > 0; m.count = m.upTo[1]; if (!m.visible) continue; m.instanceMatrix.needsUpdate = true; const { iTintA: A, iTintB: T } = m.geometry.attributes; if (A) A.needsUpdate = T.needsUpdate = true; }
   }
 }
 // Things that stand still in great numbers. Everyone's place and colour is kept, and those that are needed go to the front. sway: how far they move about.
