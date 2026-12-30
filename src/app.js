@@ -5,7 +5,7 @@ import { Account, accountView } from './account.js';
 import { Sound } from './audio.js';
 import { Board, boardView } from './board.js';
 import { dayOf, goalOf, progress } from './daily.js';
-import { about, ARMS, BAG, CREW, GUNS, isOcto, ITEMS, ITEM_IDS, KNIFE, PEOPLE, PRIZE, SKINS, TIERS } from './data.js';
+import { about, ARMS, BAG, CREW, GUNS, isOcto, ITEMS, ITEM_IDS, KNIFE, PEOPLE, personOf, PRIZE, SKINS, TIERS } from './data.js';
 import { Divers } from './divers.js';
 import { growths, motes } from './drift.js';
 import { FX } from './fx.js';
@@ -283,7 +283,7 @@ export async function start(show01, fail, opening) {
     } else if (mode === 'out') {
       S.outT += dt; const L = S.land, k = S.outT; if (k < 3) { A3.set(you.x + Math.sin(you.yaw) * 3.4, you.y + 3 + k * 1.5, you.z + Math.cos(you.yaw) * 3.4); B3.set(you.x, you.y + 1, you.z); clear(B3.clone(), A3); const q = easeOut(sat(k / 0.9)); cam.position.lerpVectors(L.p, A3, q); cam.quaternion.copy(L.q).slerp(lookAt(cam.position, B3), sat(k / 0.8)); if (k > 1.5 && !S.done && !waiting()) { S.done = true; finish(false); card('end'); } } else { if (!S.done) { S.done = true; if (waiting()) { score(); sum(); card('watching'); } else { finish(false); card('end'); } } follow(dt, k < 3.05); } fov = lerp(S.base, 58, sat(k));
     } else if (mode === 'won') {
-      S.wonT += dt; const k = S.wonT, L = S.land, w = S.star, an = S.face + Math.PI + 0.55 - k * 0.24, R = lerp(3.1, 4.6, sat(k / 6)) * (port ? 1.35 : 1) * (g.crews ? 1.22 : 1); B3.set(w.x, w.y + 1.32, w.z); A3.set(w.x + Math.sin(an) * R, w.y + 1.0 + k * 0.10, w.z + Math.cos(an) * R); clear(B3.clone(), A3); B3.y += 0.25; const q = L.t || easeInOut(sat(k / 1.1)); cam.position.lerpVectors(L.p, A3, q); cam.quaternion.copy(L.q).slerp(lookAt(A3, B3), q); fov = lerp(L.f, port ? 62 : 50, q); w.cheer = 1; if (w === you && k > 0.6) you.moveT += dt * slowmo();
+      S.wonT += dt; const k = S.wonT, L = S.land, w = S.star, an = S.face + Math.PI + 0.55 - k * 0.24, R = lerp(3.1, 4.6, sat(k / 6)) * (port ? 1.35 : 1) * (g.crews ? 1.22 : 1), z = !g.crews && personOf(w.skin)?.small ? 0.7 : 1; B3.set(w.x, w.y + 1.32 * z, w.z); A3.set(w.x + Math.sin(an) * R * z, w.y + (1.0 + k * 0.10) * z, w.z + Math.cos(an) * R * z); clear(B3.clone(), A3); B3.y += 0.25 * z; const q = L.t || easeInOut(sat(k / 1.1)); cam.position.lerpVectors(L.p, A3, q); cam.quaternion.copy(L.q).slerp(lookAt(A3, B3), q); fov = lerp(L.f, port ? 62 : 50, q); w.cheer = 1; if (w === you && k > 0.6) you.moveT += dt * slowmo();
     }
     // While the score card is up, keep whoever you are watching clear of it: beside it, or above it on an upright screen.
     const lid = mode === 'out' && S.card === 'end', wide = cam.aspect > 1.2; S.side = damp(S.side || 0, lid && wide ? 0.2 : 0, 4, dt); S.high = damp(S.high || 0, lid && !wide ? 0.24 : 0, 4, dt); if (S.side + S.high > 0.002) cam.setViewOffset(cam.aspect, 1, -S.side * cam.aspect, S.high, cam.aspect, 1); else if (cam.view?.enabled) cam.clearViewOffset();

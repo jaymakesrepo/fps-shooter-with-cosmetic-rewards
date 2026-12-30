@@ -19,11 +19,11 @@ export const SIGNED = {
     name: 'Clawd', P: { small: SMALL, sh: 3 * U, hw: 1.75 * U, eye: [LOW + 2.5 * U - NECK, -1.6 * U], stub: U, arm: LOW + 1.5 * U - 0.92 },
     *make(W) {
       const { K } = W, SKIN = { color: lin(0xd67452), rough: 0.7 }, EYE = { color: 0x010101, rough: 0.55 }; W.flat = true;
-      K.on = BONE.chest; K.add(rbox(6 * U, 4 * U, 3.2 * U, 0.075, 4), xf(0, LOW + 2 * U, 0), SKIN); W.sides('farm', null, () => K.add(rbox(U, 1.2 * U, 1.25 * U, 0.05, 3), xf(0, -0.4 * U, 0), SKIN)); yield;
+      K.on = BONE.chest; K.add(rbox(6 * U, 4 * U, 3.2 * U, 0.075, 4), xf(0, LOW + 2 * U, 0), SKIN); yield; W.sides('farm', null, () => K.add(rbox(U, 1.2 * U, 1.25 * U, 0.05, 3), xf(0, -0.4 * U, 0), SKIN)); yield;
       W.sides('foot', null, () => { for (const [x, z] of [[0.5, 0.42], [-0.5, -0.42]]) K.add(rbox(0.52 * U, 0.66, 0.62 * U, 0.032, 3), xf(x * U, 0.2, z * U), SKIN); }); yield;
       K.on = BONE.lids; for (const s of [1, -1]) K.add(rbox(0.5 * U, U, 0.04, 0.012, 2), xf(s * 1.75 * U, LOW + 2.5 * U, -1.6 * U - 0.004), EYE); yield;
       // Some air, and a way to breathe where it is shallow.
-      const y = LOW + 2.1 * U, z = 1.6 * U + 0.14; K.on = BONE.chest; K.add(pill(0.15, 0.62, 18), xf(0, y, z, 0, 0, Math.PI / 2), gloss(0xf6c23c, 0.28)); for (const s of [1, -1]) K.add(ring(0.153, 0.02, 26, 7), xf(s * 0.2, y, z, 0, Math.PI / 2, 0), STEEL); K.add(cyl(0.045, 0.045, 0.1, 14), xf(0.49, y, z, 0, 0, Math.PI / 2), BRASS); K.add(ball(0.055, 14, 10), xf(0.56, y, z), BRASS);
+      const y = LOW + 2.1 * U, z = 1.6 * U + 0.14; K.on = BONE.chest; K.add(pill(0.15, 0.62, 18), xf(0, y, z, 0, 0, Math.PI / 2), gloss(0xf6c23c, 0.28)); for (const s of [1, -1]) K.add(ring(0.153, 0.02, 26, 7), xf(s * 0.2, y, z, 0, Math.PI / 2, 0), STEEL); K.add(cyl(0.045, 0.045, 0.1, 14), xf(0.49, y, z, 0, 0, Math.PI / 2), BRASS); K.add(ball(0.055, 14, 10), xf(0.56, y, z), BRASS); yield;
       K.add(tube([[-2.62, 1.7, -1.78], [-2.95, 1.62, -1.72], [-3.2, 1.85, -1.42], [-3.24, 2.5, -1.18], [-3.24, 3.6, -1.05], [-3.2, 4.85, -0.95]].map(([a, b, c]) => [a * U, LOW + b * U, c * U]), 0.056, 40, 12), null, gloss(IVORY, 0.35)); K.add(ball(0.075, 14, 10), xf(-2.62 * U, LOW + 1.7 * U, -1.78 * U, 0, 0, 0, 1, 0.8, 0.8), rubber(INK)); K.add(cyl(0.066, 0.066, 0.15, 18), xf(-3.205 * U, LOW + 4.72 * U, -0.96 * U, -0.05, 0, 0.02), gloss(0x2f86c9, 0.35)); K.add(rbox(0.13, 0.09, 0.15, 0.02, 2), xf(-3.13 * U, LOW + 3.1 * U, -1.1 * U), rubber(INK));
     },
   },

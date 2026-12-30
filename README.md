@@ -10,7 +10,7 @@ Dive solo against 19 rivals, or in a crew of four against four other crews. In a
 
 Win a dive and you choose a prize, such as a rainbow knife or a gold gun. There are a hundred prizes in all: painted guns and knives, bells, suits, trails and victory moves. A new challenge every day earns a bonus prize.
 
-You can also choose who you are. Juno Reef and Wick are there from the start, and six more people join you as you dive, win and finish daily challenges, each with a face, hair and clothes of their own. Eight more come with the seasons, one with each. Wins unlock five octopus skins too.
+You can also choose who you are. Juno Reef and Wick are there from the start, and six more people join you as you dive, win and finish daily challenges, each with a face, hair and clothes of their own. Eight more come with the seasons, one with each. Wins unlock five octopus skins too. Three more, Clawd, Spark and Prompt, are only for people signed in with Claude.
 
 A new season begins every month, with its own light and weather. Every dive earns points for its Diver Pass, which has ten prizes. The pass is free, and everybody has it. Each season also has eight challenges of its own: finish any six and its diver is yours to play as. There are eight seasons and they take turns, so whatever you miss comes round again.
 
@@ -33,6 +33,16 @@ Then go to http://localhost:8000. You need a browser with WebGL 2. The lettering
 ## Sign in with Claude
 
 When the game runs as an artifact on claude.ai, the title has a "Sign in with Claude" button. Say yes, and your prizes, wins and season are saved to your Claude account, so you have them on every device. You also get a line on the shared wins board, which you can hide.
+
+Signing in also gives you three skins that nobody else can wear:
+
+- **Clawd**, the little mascot of Claude Code, with a snorkel
+- **Spark**, a sea star in a cape
+- **Prompt**, a diver with an old computer for a head
+
+They are yours as long as you are signed in. Sign out and you are the brass diver again; sign back in and they are all there. No rival ever wears them.
+
+Clawd belongs to Anthropic. The one in this game is a fan's version, not an official one.
 
 The game never asks for a password and never sees your email. Until you sign in, and anywhere outside Claude, your progress stays in your browser and the board shows only your own line.
 
