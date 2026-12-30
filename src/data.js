@@ -123,7 +123,7 @@ export const PEOPLE = [
   { id: 'nim', name: 'Captain Nim', by: 'wins', need: 2, what: 'Has retired four times so far.' },
   { id: 'kettle', name: 'Old Kettle', by: 'dives', need: 20, what: 'Went down with a ship in 1911 and walked home.' },
   { id: 'oona', name: 'Oona', by: 'wins', need: 4, what: 'Nobody saw her arrive. Hums.' },
-  { id: 'clawd', name: 'Clawd', by: 'claude', need: 1, small: 0.56, what: 'Lives in a terminal. Always lends a hand, despite having none.' },
+  { id: 'clawd', name: 'Clawd', by: 'claude', need: 1, small: 0.56, what: 'The little mascot of Claude Code, fan-made. Always lends a hand, despite having none.' },
   { id: 'spark', name: 'Spark', by: 'claude', need: 1, what: 'A sea star with twelve arms on its head and a bright idea on each.' },
   { id: 'prompt', name: 'Prompt', by: 'claude', need: 1, what: 'Half diver, half computer. Waiting for you to say something.' },
   ...THEMES.map((t) => ({ id: t.diver, name: GUESTS[t.diver][0], by: 'season', season: t.id, need: ENOUGH, what: GUESTS[t.diver][1] })),
