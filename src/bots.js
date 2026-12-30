@@ -1,7 +1,7 @@
 // How the other divers think: loot up, stay out of the water, pick fights they can win,
 // break off when hurt. They play by the same rules and use the same controls as you.
 // In a crew they also keep together, join each other's fights and help up whoever is down.
-import { AMMO, BAG, BOSS, CREW, GUNS, HEALS, ITEMS, MATE, TIDE, TIERS } from './data.js';
+import { AMMO, BAG, BOSS, CREW, GUNS, HEALS, ITEMS, MATE, TIDE, TIERS, spared } from './data.js';
 import { angDiff, clamp, damp, hyp, lerp, sat, TAU } from './util.js';
 
 const D = 180 / Math.PI, onFeet = (a) => a.alive && a.state !== 'felled', gapTo = (a, b) => hyp(a.x - b.x, a.z - b.z);
@@ -16,16 +16,16 @@ export class Brain {
   get k() { return (this.kind ??= this.a.mates.some((m) => m.you) ? 1 : 2) === 1 ? MATE : this.g.skill; }
 
   // ---- being the boss, and being afraid of the boss ---------------------------------------
-  // The place the boss looks after, for as long as the sea is going to leave it dry.
-  get home() { const p = this.a.post, s = this.g.tide.to; return p && hyp(p.x - s.x, p.z - s.z) < s.r - 3 ? p : null; }
+  // The place the boss looks after. It never leaves it, whatever the sea does. Its guard does, and in time.
+  get home() { return this.a.post || null; }
   // That same place for everybody else, while it is wiser to stay away from it.
   get feared() { const { a, g } = this, b = g.boss; return b?.alive && b.crew !== a.crew && b.brain?.home && (!this.armed || a.hp + a.suit < 130 || g.clock < 50) ? b.post : null; }
   // A few steps round the place, with a look about in between.
-  #patrol(h) { const { a, g, r } = this; if (gapTo(a, h) < BOSS.keep && r() > 0.16) return; const q = r() * TAU, k = r.range(1, BOSS.keep * 0.6), i = g.nav.nearest(h.x + Math.cos(q) * k, h.y, h.z + Math.sin(q) * k, 4); if (i >= 0) this.#setGoal({ type: 'roam', x: g.nav.x[i], y: g.nav.y[i], z: g.nav.z[i] }); }
+  #patrol(h) { const { a, g, r } = this, N = g.nav, S = g.tide; if (gapTo(a, h) < BOSS.keep && r() > 0.16) return; for (let n = 0; n < 6; n++) { const q = r() * TAU, k = r.range(1, BOSS.keep * 0.6), i = N.nearest(h.x + Math.cos(q) * k, h.y, h.z + Math.sin(q) * k, 4); if (i >= 0 && hyp(N.x[i] - S.x, N.z[i] - S.z) < S.r - 4) { this.#setGoal({ type: 'roam', x: N.x[i], y: N.y[i], z: N.z[i] }); return; } } }
 
   // ---- being in a crew --------------------------------------------------------------------
   // The one to keep to: you, if this is your crew, or else the first of them on their feet. The first has nobody to follow.
-  get lead() { const { a } = this, L = a.mates; if (!L.length) return null; const y = L.find((m) => m.you && m.alive); return y || L.find((m) => m.id < a.id && onFeet(m)) || null; }
+  get lead() { const { a } = this, L = a.mates; if (!L.length) return null; const y = L.find((m) => m.you && m.alive); return y || L.find((m) => m.id < a.id && onFeet(m) && (!m.post || spared(m.post, this.g.tide.to))) || null; }
   // Where the crew is wanted: a place you have just pointed at, or wherever the leader is.
   get anchor() { const o = this.g.order, l = this.lead; return this.told ? o : l; }
   get told() { const o = this.g.order; return !!o && !o.who && this.k === MATE && this.g.t - o.t < 30; }
@@ -34,7 +34,7 @@ export class Brain {
   called(o) { return this.call === o && this.g.t - this.callT < 6; }
   // Who needs help, if this diver is the one to give it.
   #patient() {
-    const { a, g } = this; let best = null, bd = 60; for (const m of a.mates) { if (m.state !== 'felled' || (m.helper && m.helper !== a) || (this.no === m && g.t < this.noT)) continue; const d = gapTo(a, m); if (d > bd || (m.air / 100) * CREW.air[Math.min(m.falls, 3) - 1] < d / 7.5) continue; if (a.mates.some((o) => o !== m && o.brain && onFeet(o) && o.state === 'live' && !o.brain.vis && gapTo(o, m) < d - 0.5)) continue; bd = d; best = m; } return best;
+    const { a, g } = this; let best = null, bd = 60; for (const m of a.mates) { if (m.state !== 'felled' || (m.helper && m.helper !== a) || (this.no === m && g.t < this.noT) || (this.home && gapTo(m, this.home) > BOSS.keep)) continue; const d = gapTo(a, m); if (d > bd || (m.air / 100) * CREW.air[Math.min(m.falls, 3) - 1] < d / 7.5) continue; if (a.mates.some((o) => o !== m && o.brain && onFeet(o) && o.state === 'live' && !o.brain.vis && gapTo(o, m) < d - 0.5)) continue; bd = d; best = m; } return best;
   }
   // Put a breakwater between us and whoever is shooting, if they are roughly in front.
   #shield() { const { a, g } = this, o = this.vis ? this.target : g.t - this.heardT < 6 ? this.heard : null; if (!o?.alive || gapTo(a, o) < 4) return; const yaw = Math.atan2(a.x - o.x, a.z - o.z); if (Math.abs(angDiff(a.yaw, yaw)) > 1.9) return; this.wallT = g.t; a.yaw = yaw; g.build(a); }
@@ -83,7 +83,7 @@ reach(o) { const g = this.g; if (this.home) return (this.heard === o && g.t - th
   #plan() {
     const { a, g } = this, t = this.target, armed = a.guns.some((q) => q.mag > 0 || a.ammo[GUNS[q.id].ammo] > 0), hp = a.hp + a.suit, d = t ? hyp(t.x - a.x, t.z - a.z) : 999, since = g.t - this.seen; this.armed = armed; if (armed) this.#choose(d);
     const sea = g.tide, P = TIDE[sea.phase], toR = hyp(a.x - sea.to.x, a.z - sea.to.z) - sea.to.r + 3, now = hyp(a.x - sea.x, a.z - sea.z) - sea.r + 2.5; const late = P && toR > 0 && (sea.mode === 'close' ? toR > (sea.left / P.close) * 40 || toR > sea.left * 3.4 : sea.left < toR / 5.2 + 5); const must = now > 0 || late;
-    if (must && !(this.vis && d < 9 && armed && now < 0)) { if (this.goal?.type !== 'sea' || this.goal.phase !== sea.phase) this.#seaGoal(); this.mode = 'move'; return; }
+    if (must && !(this.vis && armed && (this.home || (d < 9 && now < 0)))) { if (this.goal?.type !== 'sea' || this.goal.phase !== sea.phase) this.#seaGoal(); this.mode = 'move'; return; }
     if (this.goal?.type === 'sea' && !must) this.goal = null;
     if (a.mates.length) { // help comes before most things, but not before a rival at arm's length
       const m = a.use?.mate || this.#patient(), foe = this.vis && t?.state === 'live' ? d : 999; if (a.use?.mate) { if (foe < 3 && a.use.t < 0.6) { a.use = null; a.useT = 0; } else { this.mode = 'hold'; return; } }
@@ -108,7 +108,8 @@ reach(o) { const g = this.g; if (this.home) return (this.heard === o && g.t - th
   }
 
   #setGoal(o) { o.t = this.g.t; this.goal = o; this.path = null; return true; }
-  #seaGoal() { const s = this.g.tide.to, q = this.r() * TAU, k = Math.sqrt(this.r()) * Math.max(0.5, s.r - 3) * 0.75, near = this.r() < 0.65; let x = s.x + Math.cos(q) * k, z = s.z + Math.sin(q) * k; if (near && s.r > 14) { const dx = this.a.x - s.x, dz = this.a.z - s.z, d = hyp(dx, dz) || 1, m = s.r * this.r.range(0.45, 0.82), w = this.r.range(-0.5, 0.5) * (this.a.mates.length ? 0.35 : 1), c = Math.cos(w), n = Math.sin(w); x = s.x + ((dx * c - dz * n) / d) * m; z = s.z + ((dx * n + dz * c) / d) * m; } this.#setGoal({ type: 'sea', x, y: this.g.T.height(x, z), z, phase: this.g.tide.phase }); }
+  #seaGoal() { const s = this.g.tide.to, h = this.home; if (h) { const dx = s.x - h.x, dz = s.z - h.z, l = hyp(dx, dz) || 1, m = Math.min(l, BOSS.keep - 3), x = h.x + (dx / l) * m, z = h.z + (dz / l) * m; this.#setGoal({ type: 'sea', x, y: this.g.T.height(x, z), z, phase: this.g.tide.phase }); return; }   // as far from it as its own ground goes, and no further
+    const q = this.r() * TAU, k = Math.sqrt(this.r()) * Math.max(0.5, s.r - 3) * 0.75, near = this.r() < 0.65; let x = s.x + Math.cos(q) * k, z = s.z + Math.sin(q) * k; if (near && s.r > 14) { const dx = this.a.x - s.x, dz = this.a.z - s.z, d = hyp(dx, dz) || 1, m = s.r * this.r.range(0.45, 0.82), w = this.r.range(-0.5, 0.5) * (this.a.mates.length ? 0.35 : 1), c = Math.cos(w), n = Math.sin(w); x = s.x + ((dx * c - dz * n) / d) * m; z = s.z + ((dx * n + dz * c) / d) * m; } this.#setGoal({ type: 'sea', x, y: this.g.T.height(x, z), z, phase: this.g.tide.phase }); }
   #pickGoal(armed) {
     const c = this.anchor, gap = c ? gapTo(this.a, c) : 0, boss = c && c.you && onFeet(c) ? c : null, home = this.home, feared = this.feared; if (c && armed && gap > LEASH) return this.#beside(c); if (home && gapTo(this.a, home) > BOSS.keep) return this.#patrol(home);
     const { a, g } = this, n = a.guns.length, worst = n < BAG.guns ? -1 : Math.min(...a.guns.map((q) => q.tier)), to = g.tide.to, far = armed ? lerp(46, 20, sat(g.clock / 160)) : 95; let best = null, bv = 0;
@@ -179,7 +180,7 @@ reach(o) { const g = this.g; if (this.home) return (this.heard === o && g.t - th
     // A torpedo takes its time, so it goes to where they will be, and to their feet, because there is always a floor to hit.
     const lead = G?.swim ? (d / G.swim) * 0.8 : 0, tx = t.x + ex + t.vx * lead, tz = t.z + ez + t.vz * lead, high = G?.swim ? (t.ground ? 0.1 : 0.5) : G?.pellets || d > 45 ? 0.62 : 0.72, ty = t.y + t.h * high + eyy * (lead ? 0.3 : 1), dx = tx - a.x, dz = tz - a.z, yaw = Math.atan2(-dx, -dz), pitch = Math.atan2(ty - ey, hyp(dx, dz)); this.#turn(yaw, pitch, 11, dt); a.aimT = Math.max(a.aimT, 0.4);
     if (!G || !this.vis || this.react > 0 || a.reloadT > 0 || g.t - this.seen > 0.35) return; const off = Math.hypot(angDiff(a.yaw, yaw), a.pitch - pitch) * D, tol = clamp((0.75 / d) * D, 0.7, 9); a.in.ads = d > 13 && !G.pellets; if (off > tol * 1.5) return; if (G.pellets && d > 17) return; if (G.scope && a.ads < 0.95) return; if (G.swim && (d < 6 || !g.sight(a.x, ey, a.z, a.x - Math.sin(a.yaw) * 5, ey + Math.sin(a.pitch) * 5, a.z - Math.cos(a.yaw) * 5))) return;
-    if (G.auto) { if (this.burst > 0) { this.burst -= dt; a.in.fire = true; } else if ((this.rest -= dt) <= 0) { this.burst = this.r.range(0.28, 0.85) * k.burst * (d < 10 ? 1.7 : 1); this.rest = this.r.range(0.22, 0.6) / k.burst * (d > 30 ? 1.5 : 1); } }
+    if (G.auto) { if (this.burst > 0) { this.burst -= dt; a.in.fire = true; } else if ((this.rest -= dt) <= 0) { this.burst = this.r.range(0.28, 0.85) * k.burst * (d < 10 ? 1.7 : 1); this.rest = (this.home ? this.r.range(...BOSS.rest) : this.r.range(0.22, 0.6) / k.burst) * (d > 30 ? 1.5 : 1); } }
     else if ((this.rest -= dt) <= 0 && a.cool <= 0) { a.in.press = true; this.rest = s.id === 'minnow' ? this.r.range(0.17, 0.34) / k.burst : s.id === 'longfin' || G.swim ? this.r.range(0.35, 1.1) / k.burst : this.r.range(0.05, 0.3); }
   }
   #fight(dt) {
@@ -192,7 +193,7 @@ reach(o) { const g = this.g; if (this.home) return (this.heard === o && g.t - th
     this.#aim(dt, t, d); if (!G) { if (d < 2.2) { i.press = true; } this.#steer(t.x, t.z, true, dt, false); return; }
     // Keep to the gun's favourite distance and never stand still for long.
     const [lo, hi] = G.range, fx = (p.x - a.x) / (d || 1), fz = (p.z - a.z) / (d || 1), push = d > hi * 0.95 ? 0.9 : d < lo ? -0.8 : Math.sin(g.t * 0.6 + this.phase) * 0.25; if ((this.sideT -= dt) < 0) { this.sideT = r.range(0.5, 1.5); if (r() < 0.6) this.side *= -1; this.still = d > 26 && r() < 0.4; this.low = d > 16 && r() < 0.3; }
-    const sd = this.still ? 0 : this.side * (d < 12 ? 1 : 0.8); let mx = fx * push - fz * sd, mz = fz * push + fx * sd; const out = h ? gapTo(a, h) : 0; if (out > BOSS.keep) { mx = mx * 0.4 + (h.x - a.x) / out; mz = mz * 0.4 + (h.z - a.z) / out; } const l = hyp(mx, mz); if (l > 0.15) { mx /= l; mz /= l; const x = a.x + mx * 1.5, z = a.z + mz * 1.5, q = n.nearest(x, a.y, z, 1), S = g.tide; if (q < 0 || hyp(n.x[q] - x, n.z[q] - z) > 1.25 || Math.abs(n.y[q] - a.y) > 1.6 || hyp(x - S.x, z - S.z) > S.r - 1.5) { this.side *= -1; this.sideT = 0.5; } else { i.mx = mx; i.mz = mz; } }
+    const sd = this.still ? 0 : this.side * (d < 12 ? 1 : 0.8); let mx = fx * push - fz * sd, mz = fz * push + fx * sd; const out = h ? gapTo(a, h) : 0; if (out > BOSS.keep) { mx = mx * 0.4 + (h.x - a.x) / out; mz = mz * 0.4 + (h.z - a.z) / out; } else if (h) { const S = g.tide, q = hyp(a.x - S.x, a.z - S.z) || 1; if (q > S.r - 7) { mx = mx * 0.4 + (S.x - a.x) / q; mz = mz * 0.4 + (S.z - a.z) / q; } } const l = hyp(mx, mz); if (l > 0.15) { mx /= l; mz /= l; const x = a.x + mx * 1.5, z = a.z + mz * 1.5, q = n.nearest(x, a.y, z, 1), S = g.tide; if (q < 0 || hyp(n.x[q] - x, n.z[q] - z) > 1.25 || Math.abs(n.y[q] - a.y) > 1.6 || hyp(x - S.x, z - S.z) > S.r - 1.5) { this.side *= -1; this.sideT = 0.5; } else { i.mx = mx; i.mz = mz; } }
     i.crouch = this.low; i.sprint = false; if ((this.hop -= dt) < 0) { this.hop = r.range(1.4, 5) / this.k.burst; if (d < 24 && r() < 0.5) i.jump = true; }
   }
 }

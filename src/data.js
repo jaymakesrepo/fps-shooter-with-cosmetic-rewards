@@ -57,6 +57,9 @@ export const TIDE = [
   { hold: 12, close: 25, r: 0.1, dps: 18 },
 ];
 
+// Whether the sea, once it is where s says, leaves this place dry.
+export const spared = (p, s) => Math.hypot(p.x - s.x, p.z - s.z) < s.r - 3;
+
 export const PLAYERS = 20;
 
 // Diving with a crew: five crews of four, each under its own signal flag. The first is yours, in your colours.
@@ -65,8 +68,8 @@ export const PLAYERS = 20;
 // guard: how much of the damage your crewmates take while you are the one on the ground, so that they can get to you.
 export const CREW = { size: 4, names: ['Alfa', 'Bravo', 'Charlie', 'Delta', 'Echo'], suits: [19, 0, 5, 2, 3], help: 4, up: 40, guard: 0.45, air: [45, 30, 18], reach: 2.5 };
 // One rival in every dive is the boss: bigger, tougher (see SKILL), and waiting at one of the named places with the best guns there are.
-// big: how much bigger than anybody else. keep: how far from that place the boss will go for something, and sees: from how far off a fight starts.
-export const BOSS = { name: 'The Dredger', skin: 'dredger', big: 1.16, keep: 20, sees: 30, guns: [['mako', 3], ['marlin', 2]], ammo: { torps: 7, heavy: 120 }, items: { big: 2, med: 1, charge: 2, wall: 2 } };
+// big: how much bigger than anybody else. rest: seconds it takes between bursts, which is when to shoot back. keep: how far from that place the boss will go for something, and sees: from how far off a fight starts.
+export const BOSS = { name: 'The Dredger', skin: 'dredger', big: 1.16, keep: 20, sees: 30, rest: [1.1, 1.8], guns: [['mako', 3], ['marlin', 2]], ammo: { torps: 7, heavy: 120 }, items: { big: 2, med: 1, charge: 2, wall: 2 } };
 export const NAMES = ['Barnaby', 'Old Kettle', 'Pickle', 'Mrs. Tansy', 'Dogfish', 'Wick', 'Moss', 'Juno Reef', 'Tollan', 'Bosun Bea', 'Captain Nim', 'Eel', 'Salt', 'Cobble', 'Marlow', 'Sprocket', 'Ferris', 'Oona', 'Quill', 'Hob'];
 
 // Suit and helmet colours for the other divers (linear light).
@@ -134,13 +137,14 @@ export const personOf = (skin) => PEOPLE.find((p) => p.id === skin), isOcto = (s
 // How many more wins, dives or daily challenges it takes to wear one of these, for somebody who has done this many. A season's diver is simply yours or not.
 export const toGo = (k, { wins, dives, days, owned = [] }) => (k.by === 'season' ? (owned.includes(k.id) ? 0 : k.need) : Math.max(0, k.need - ({ dives, days }[k.by] ?? wins)));
 
-// Measured over 60 solo matches each with a stand-in player: an ordinary one wins about 8 in 10 calm dives, 3 in 10 choppy ones and
-// 1 in 25 in a gale; a beginner about 8 in 10 calm ones and 1 or 2 in 10 choppy ones. 'open' and 'first' are the gentler first minute.
-// boss: the health and the shield of the boss. Everybody else starts with 100 and 50.
+// Measured over 60 solo matches each with a stand-in player: an ordinary one wins about 8 in 10 calm dives, 2 or 3 in 10 choppy ones and
+// next to none in a gale; a beginner about 7 in 10 calm ones and 1 or 2 in 10 choppy ones. Leaving the boss alone costs nobody a win. 'open' and 'first' are the gentler first minute.
+// boss: the health and the shield of the boss, four times what anybody else can have. On its own, and with full health and shield, an ordinary
+// player needs about 17 seconds for it, and beats it every time on calm, about half the time on choppy and 1 time in 5 in a gale.
 export const SKILL = {
-  calm: { name: 'Calm', err: 2.2, react: 1.3, toYou: 0.36, onYou: 1, burst: 0.75, sight: 0.75, open: 0.5, first: 1, mercy: 9, boss: [100, 100] },
-  choppy: { name: 'Choppy', err: 1.5, react: 0.85, toYou: 0.55, onYou: 2, burst: 1, sight: 0.95, open: 0.5, first: 1, mercy: 1.15, boss: [150, 150] },
-  gale: { name: 'Gale', err: 1.1, react: 0.6, toYou: 0.7, onYou: 3, burst: 1.2, sight: 1.1, open: 0.85, first: 2, mercy: 0.95, boss: [200, 200] },
+  calm: { name: 'Calm', err: 2.2, react: 1.3, toYou: 0.36, onYou: 1, burst: 0.75, sight: 0.75, open: 0.5, first: 1, mercy: 9, boss: [400, 400] },
+  choppy: { name: 'Choppy', err: 1.5, react: 0.85, toYou: 0.55, onYou: 2, burst: 1, sight: 0.95, open: 0.5, first: 1, mercy: 1.15, boss: [400, 400] },
+  gale: { name: 'Gale', err: 1.1, react: 0.6, toYou: 0.7, onYou: 3, burst: 1.2, sight: 1.1, open: 0.85, first: 2, mercy: 0.95, boss: [400, 400] },
 };
 // Where you play, if you want it on the wins board. Dives have no server, so this changes nothing in them.
 export const REGIONS = { nae: 'NA East', naw: 'NA West', sa: 'South America', eu: 'Europe', me: 'Middle East', af: 'Africa', as: 'Asia', oc: 'Oceania' }, regionOf = (x) => (typeof x === 'string' && Object.hasOwn(REGIONS, x) ? x : '');

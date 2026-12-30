@@ -2,7 +2,7 @@
 
 **Slackwater** is a first-person battle royale that runs in a web browser. Twenty divers drop in brass bells onto a seabed the tide has left dry. The sea comes back in a ring, and the last one dry wins.
 
-One rival in every dive is the boss, The Dredger: bigger, much tougher, and waiting at a different place each time with the best guns in the bay. Beat it and they are yours. Its launcher, the Mako, fires torpedoes, and you may also find one in a chest.
+One rival in every dive is the boss, The Dredger: bigger, four times as tough as anybody else can be, and guarding a different place each time with the best guns in the bay. It never leaves that place. Beat it there and its guns are yours; if the sea gets to it first, they are gone. Its launcher, the Mako, fires torpedoes, and you may also find one in a chest.
 
 Your bag holds ten things: a knife, guns, small and big shields, kelp wraps, med kits, depth charges and breakwaters. What you find goes into it as you walk over it, and when it is full you choose what to swap.
 

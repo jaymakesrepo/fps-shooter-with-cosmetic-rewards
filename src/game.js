@@ -16,7 +16,7 @@ const HIT = { t: 0, nx: 0, ny: 0, nz: 0, surf: 0 }, N3 = { x: 0, y: 0, z: 0 };
 
 export class Actor {
   constructor(id, name, suitId) {
-    Object.assign(this, { id, name, suitId, skin: '', you: false, alive: true, state: 'bell', x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, h: STAND, ground: true, surf: 0, crouch: false, slideT: 0, slideCool: 0, hp: 100, suit: 50, big: 1 });
+    Object.assign(this, { id, name, suitId, skin: '', you: false, alive: true, state: 'bell', x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, h: STAND, ground: true, surf: 0, crouch: false, slideT: 0, slideCool: 0, hp: 100, suit: 50, most: [100, 100], big: 1 });
     Object.assign(this, { bag: Array(BAG.size).fill(null), cur: 0, ammo: Object.fromEntries(AMMO_IDS.map((k) => [k, 0])), cool: 0, reloadT: 0, equipT: 0, bloom: 0, ads: 0, shotT: 9, aimT: 0, slashT: 0, hitAt: -1, use: null, useT: 0, throwT: 0, mantle: null, coyote: 0, jumpBuf: 0, walked: 0, flinch: 0, reelT: 0, cheer: 0 });
     this.in = { mx: 0, mz: 0, jump: false, hold: false, crouch: false, sprint: false, fire: false, press: false, ads: false, reload: false };
     for (const k in BAG.start) this.bag[BAG.home[k]] = { kind: k, n: BAG.start[k] };
@@ -55,7 +55,7 @@ export class Game {
   #crown(guest) {
     const { r, tide } = this, a = (this.boss = this.actors[this.crews ? CREW.size * r.int(1, this.crews - 1) : this.actors.length - 1]), dry = PLACES.filter((p) => hyp(p.x - tide.to.x, p.z - tide.to.z) < tide.to.r - 10 && hyp(p.x, p.z) < 100);
     for (const { id, name, by } of PEOPLE) if ((by !== 'season' || id === guest) && !this.actors.some((o) => o !== a && o.skin === id)) { const o = this.actors.find((o) => o !== a && !o.you && !o.skin); if (o) Object.assign(o, { name, skin: id }); }
-    const p = r.pick(dry.length ? dry : PLACES.slice(0, 1)), n = this.landing(p.x, p.z); [a.hp, a.suit] = this.skill.boss; Object.assign(a, { name: BOSS.name, skin: BOSS.skin, big: BOSS.big, full: a.hp + a.suit, post: { id: p.id, x: this.nav.x[n], y: this.nav.y[n], z: this.nav.z[n], node: n } });
+    const p = r.pick(dry.length ? dry : PLACES.slice(0, 1)), n = this.landing(p.x, p.z); [a.hp, a.suit] = a.most = this.skill.boss; Object.assign(a, { name: BOSS.name, skin: BOSS.skin, big: BOSS.big, post: { id: p.id, x: this.nav.x[n], y: this.nav.y[n], z: this.nav.z[n], node: n } });
   }
   // Out of the bell with everything ready.
   #arm(a) {
@@ -256,7 +256,7 @@ export class Game {
     const i = a.in, s = a.slot, g = s && GUNS[s.id]; a.cool -= dt; a.equipT -= dt; a.shotT += dt; a.aimT -= dt; a.slashT -= dt; a.throwT -= dt; a.flinch = Math.max(0, a.flinch - dt * 5); a.bloom = Math.max(0, a.bloom - dt * (g ? 5 : 0));
     const can = !a.mantle && !a.use && a.equipT <= 0, aim = i.ads && g && can && !a.reloadT && !a.running; a.ads = clamp(a.ads + (aim ? dt : -dt) / (g ? g.adsT : 0.15), 0, 1); if (aim) a.aimT = 0.6;
     if (a.hitAt >= 0 && (a.hitAt -= dt) < 0) this.#stab(a);
-    if (a.use) { a.use.t += dt / a.use.dur; a.useT = 1; const m = a.use.mate; if (m) { m.aid = a.use.t; m.aidT = this.t; } if (i.press || a.slideT > 0 || (m && (m.state !== 'felled' || hyp(m.x - a.x, m.z - a.z) > CREW.reach + 0.6))) { a.use = null; a.useT = 0; this.emit('unuse', { a }); } else if (a.use.t >= 1 && m) { a.use = null; a.useT = 0; a.stats.helped++; this.#raise(m); this.emit('helped', { a, v: m }); } else if (a.use.t >= 1) { const u = a.use.id, I = ITEMS[u]; a.use = null; a.useT = 0; this.#spend(a, u); a.stats.healed++; a.hp = Math.min(100, a.hp + (I.heal || 0)); a.suit = Math.min(100, a.suit + (I.suit || 0)); this.emit('used', { a, id: u }); } i.press = false; return; }
+    if (a.use) { a.use.t += dt / a.use.dur; a.useT = 1; const m = a.use.mate; if (m) { m.aid = a.use.t; m.aidT = this.t; } if (i.press || a.slideT > 0 || (m && (m.state !== 'felled' || hyp(m.x - a.x, m.z - a.z) > CREW.reach + 0.6))) { a.use = null; a.useT = 0; this.emit('unuse', { a }); } else if (a.use.t >= 1 && m) { a.use = null; a.useT = 0; a.stats.helped++; this.#raise(m); this.emit('helped', { a, v: m }); } else if (a.use.t >= 1) { const u = a.use.id, I = ITEMS[u]; a.use = null; a.useT = 0; this.#spend(a, u); a.stats.healed++; a.hp = Math.min(a.most[0], a.hp + (I.heal || 0)); a.suit = Math.min(a.most[1], a.suit + (I.suit || 0)); this.emit('used', { a, id: u }); } i.press = false; return; }
     if (!g) { if ((i.press || i.fire) && can && a.cool <= 0) this.slash(a); i.press = false; return; }
     const T = TIERS[s.tier];
     if (a.reloadT > 0) {
@@ -300,7 +300,7 @@ export class Game {
   }
   // Use this from the bag, or, with nothing named, whatever would help most.
   heal(a, id = null) {
-    if (a.use || a.mantle || a.state !== 'live') return false; const ok = (k) => a.has(k) > 0 && (ITEMS[k].heal ? a.hp : a.suit) < 99.5, first = (...L) => L.find(ok); let u = id;
+    if (a.use || a.mantle || a.state !== 'live') return false; const ok = (k) => a.has(k) > 0 && (ITEMS[k].heal ? a.most[0] - a.hp : a.most[1] - a.suit) > 0.5, first = (...L) => L.find(ok); let u = id;
     if (!u) { const calm = this.t - (a.hurtT ?? -99) > 3, h = a.hp <= 45 && calm ? first('med', 'wrap') : first('wrap', 'med'), s = a.suit <= 55 ? first('big', 'small') : first('small', 'big'); u = h && s ? (a.hp < 60 || a.hp < a.suit ? h : s) : h || s; }   // a med kit takes a while, so only when nobody is shooting
     if (!u || !ok(u)) { this.emit('nope', { a, id, why: HEALS.some((k) => a.has(k)) ? 'full' : 'none' }); return false; }
     a.use = { id: u, t: 0, dur: ITEMS[u].time }; a.useT = 1; a.reloadT = 0; a.ads = 0; this.emit('use', { a, id: u }); return true;
@@ -357,7 +357,7 @@ export class Game {
     if (!v.alive) return; const b = v.blame || this.#blame(v, by, info), rest = v.mates.filter((m) => m.alive); v.alive = false; v.hp = 0; v.state = 'reel'; v.reelT = 0; v.endT = this.clock; v.use = null; v.helper = null; this.alive--;
     if (b) { const s = b.by.stats; s.kills++; if (v === this.boss) s.boss++; s.killsBy[b.how] = (s.killsBy[b.how] || 0) + 1; for (const k of ['far', 'slid', 'leapt', 'early']) if (b[k]) s[k]++; }
     const list = v.guns.map((g) => this.#loose(g)); for (const k of AMMO_IDS) if (v.ammo[k] > 0) list.push({ kind: 'ammo', ammo: k, n: Math.min(v.ammo[k], AMMO[k].tin * 2) }); if (!v.you && !v.ammo.light && !v.ammo.heavy) list.push({ kind: 'ammo', ammo: 'light', n: 30 }); for (const k of ITEM_IDS) if (v.has(k)) list.push({ kind: k, n: Math.min(v.has(k), 3) });
-    v.bag.fill(null); v.cur = 0; if (this.left > 2 || rest.some(up) || v.you) this.scatter(list, v.x, v.y, v.z); this.emit('down', { v, by: b ? b.by : null, how: b ? b.via : info.how, head: b?.head, dist: b ? b.dist : 0 });
+    v.bag.fill(null); v.cur = 0; if ((this.left > 2 || rest.some(up) || v.you) && (b || v !== this.boss)) this.scatter(list, v.x, v.y, v.z); this.emit('down', { v, by: b ? b.by : null, how: b ? b.via : info.how, head: b?.head, dist: b ? b.dist : 0 });
     // With nobody left on their feet the whole crew goes, and that decides the place of everyone in it.
     if (rest.some(up)) return; for (const m of rest) this.down(m, null, { how: 'crew' }); if (!v.still) return; const place = this.left--; for (const m of [v, ...v.mates]) { m.still = false; m.place = place; } if (this.crews) this.emit('out', { v, crew: v.crew, place }); if (this.left <= 1) this.#finish();
   }
@@ -423,7 +423,7 @@ export class Game {
         if (a.brain && !this.over) a.brain.think(dt); if (this.over && !a.you) { a.in.mx = a.in.mz = 0; a.in.fire = a.in.press = false; a.cheer = a.alive ? 1 : 0; }
         this.#walk(a, dt); this.#hands(a, dt);
       }
-      const wet = hyp(a.x - this.tide.x, a.z - this.tide.z) > this.tide.r; if (wet) { a.outside += dt; if ((a.seaT = (a.seaT || 0) + dt) > 0.5) { a.seaT -= 0.5; this.hurt(a, P.dps * 0.5, null, { how: 'sea' }); } } else a.outside = 0;
+      const wet = hyp(a.x - this.tide.x, a.z - this.tide.z) > this.tide.r; if (wet) { a.outside += dt; if ((a.seaT = (a.seaT || 0) + dt) > 0.5) { a.seaT -= 0.5; this.hurt(a, P.dps * 0.5, null, { how: 'sea' }); } if (a === this.boss && a.alive && a.outside > 2.5) this.down(a, null, { how: 'sea' }); } else a.outside = 0;   // the boss stays where it is, and goes down with it
       if (a.state === 'live' && (a.you || ((a.grab = (a.grab || 0) - dt) < 0 && (a.grab = 0.15)))) for (let k = this.loot.length - 1; k >= 0; k--) { const l = this.loot[k]; if (!l || Math.abs(l.x - a.x) > 1.35 || Math.abs(l.z - a.z) > 1.35 || Math.abs(l.y - a.y) > 1.5 || this.t - l.born < 0.45) continue; if (this.room(a, l)) this.take(a, l); }
     }
     this.#jostle(dt);
