@@ -45,15 +45,16 @@ export class Game {
     this.alive = n; this.crews = crews ? n / CREW.size : 0; this.left = this.crews || n; this.order = null;   // left: crews still in it, or divers when everybody is alone
     if (crews) for (const a of this.actors) { a.crew = Math.floor(a.id / CREW.size); a.suitId = CREW.suits[a.crew]; } for (const a of this.actors) a.mates = this.actors.filter((o) => o !== a && o.crew === a.crew);
     const c = this.r() * TAU, d = this.r() * 6; this.tide = { x: 0, z: 0, r: R0, phase: 0, mode: 'hold', left: TIDE[0].hold, from: { x: 0, z: 0, r: R0 }, to: this.#nextRing(Math.cos(c) * d, Math.sin(c) * d, R0, TIDE[0].r) };
-    this.#stock(); this.#crown(); this.#release(landed);
+    this.#stock(); this.#crown(guest); this.#release(landed);
   }
   emit(type, data = {}) { this.events.push({ type, ...data }); }
 
   // ---- the boss ---------------------------------------------------------------
   // The last of the rivals, or, with crews, the first of one of the other crews, which makes the rest of it the guard.
-  // The place is one that the sea leaves dry the first time it closes.
-  #crown() {
+  // Everybody with a face of their own is still there: whoever is missing takes the place of somebody in brass. The place is one that the sea leaves dry the first time it closes.
+  #crown(guest) {
     const { r, tide } = this, a = (this.boss = this.actors[this.crews ? CREW.size * r.int(1, this.crews - 1) : this.actors.length - 1]), dry = PLACES.filter((p) => hyp(p.x - tide.to.x, p.z - tide.to.z) < tide.to.r - 10 && hyp(p.x, p.z) < 100);
+    for (const { id, name, by } of PEOPLE) if ((by !== 'season' || id === guest) && !this.actors.some((o) => o !== a && o.skin === id)) { const o = this.actors.find((o) => o !== a && !o.you && !o.skin); if (o) Object.assign(o, { name, skin: id }); }
     const p = r.pick(dry.length ? dry : PLACES.slice(0, 1)), n = this.landing(p.x, p.z); [a.hp, a.suit] = this.skill.boss; Object.assign(a, { name: BOSS.name, skin: BOSS.skin, big: BOSS.big, full: a.hp + a.suit, post: { id: p.id, x: this.nav.x[n], y: this.nav.y[n], z: this.nav.z[n], node: n } });
   }
   // Out of the bell with everything ready.
