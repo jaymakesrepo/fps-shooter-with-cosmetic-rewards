@@ -66,7 +66,7 @@ const DARK = { color: 0x060708, rough: 0.95 };
 // A square arm ends in a square: [how big, where], for each grip.
 const BLOCK = { gun: [[0.094, 0.104, 0.116], [0.003, -0.027, 0.002]], fist: [[0.094, 0.104, 0.112], [0.003, -0.027, 0]], cup: [[0.104, 0.07, 0.112], [0.002, -0.05, 0.004]] };
 const WEAR = {
-  clawd: { hand: { color: lin(0xd97757), rough: 0.62, look: LOOK.rubber }, block: true, arm(A) { A.K.add(rbox(0.098, A.L + 0.03, 0.098, 0.015, 3), xf(0, A.L / 2 + 0.02, 0), this.hand); } },
+  clawd: { hand: { color: lin(0xd67452), rough: 0.7 }, block: true, arm(A) { A.K.add(rbox(0.098, A.L + 0.03, 0.098, 0.015, 3), xf(0, A.L / 2 + 0.02, 0), this.hand); } },
   spark: { hand: rubber(0xd97757, 0.5), thin: 0.9, arm(A) {
     const MILK = rubber(0xf1e9da, 0.5), TERRA = rubber(0xd97757, 0.5), GOLD = metal(0xe9b55a); A.tube([[0.08, 0.0345], [0.13, 0.0385], [0.2, 0.0435], [0.3, 0.049], [A.L, 0.053]], MILK); A.hem(0.044, 0.098, 0.036, TERRA, 0.0055); A.hem(0.098, 0.108, 0.0375, GOLD, 0.0045); A.hem(0.2, 0.235, 0.0445, TERRA, 0.0026); for (const y of [0.262, 0.274]) A.hem(y, y + 0.005, 0.0475, GOLD, 0.0014);
   } },
