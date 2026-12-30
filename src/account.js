@@ -1,5 +1,6 @@
 // Signing in with Claude. There is no password here, and there never will be: whoever opens the game in Claude is signed in to
 // Claude already. Signing in to the game means saying yes to using that account for your progress and for a line on the wins board.
+import { PEOPLE } from './data.js';
 import { $ } from './menu.js';
 
 const KEY = 'slackwater.account', SLOW = 10000;
@@ -11,10 +12,11 @@ export class Account {
     let k = null; try { k = JSON.parse(localStorage.getItem(KEY)); } catch { /* nothing kept, or nothing can be */ }
     Object.assign(this, { locker, board, state: 'wait', why: '', slow: false, left: false, me: null, onchange: () => {} });
     // Before there was a button, everyone who played was using their account. They stay signed in.
-    this.yes = typeof k?.on === 'boolean' ? k.on : locker.d.dives > 0; this.#keep(); locker.oncloud = () => this.onchange();
+    this.yes = typeof k?.on === 'boolean' ? k.on : locker.d.dives > 0; this.#keep(); locker.member = this.yes && !!locker.owner;   // whoever was signed in here the last time still is, until Claude says otherwise
+    locker.oncloud = () => this.onchange();
   }
   #keep() { try { localStorage.setItem(KEY, JSON.stringify({ on: this.yes })); } catch { /* private window: asked again next time */ } }
-  #turn(state, why = '') { this.state = state; this.why = why; this.slow = false; this.onchange(); }
+  #turn(state, why = '') { const { locker } = this, on = state === 'on', new1 = locker.member !== on; this.state = state; this.why = why; this.slow = false; locker.member = on; this.onchange(); if (new1) locker.onchange(); }
   // Someone else's progress is in this browser. It is theirs, so it never goes to your account.
   get others() { return !!this.me && !!this.locker.owner && this.locker.owner !== this.me.id; }
 
@@ -36,7 +38,9 @@ export class Account {
 
 // ---- the button on the title and the card behind it ------------------------------------------------------
 const put = (e, s) => { if (e.textContent !== s) e.textContent = s; }, face = (img, url) => { if (url && img.url !== url) { img.url = url; img.bad = false; img.src = url; } img.hidden = !url || !!img.bad; };
-export function accountView({ account, locker, click }) {
+// The ones who come with it, what is said beside their pictures, and when.
+const THREE_OF = PEOPLE.filter((k) => k.by === 'claude'), NAMES = `${THREE_OF.slice(0, -1).map((k) => k.name).join(', ')} and ${THREE_OF.at(-1).name}`;
+export function accountView({ account, locker, click, thumbs, faceOf }) {
   const name = () => account.me?.name || 'Diver', signs = [...document.querySelectorAll('.sign')]; for (const i of document.querySelectorAll('.sign img,#a-pic')) i.addEventListener('error', () => { i.bad = i.hidden = true; });
   const saved = () => ({ busy: 'Saving to your account', ok: locker.d.dives ? 'Everything is saved to your account' : 'Your dives will be saved to your account', late: 'Not on your account yet. This browser has it, and the game keeps trying.', no: 'This game was shared with you without the right to save, so your progress stays in this browser. Whoever shared it can change that.' })[locker.cloud] || '';
 
@@ -53,7 +57,10 @@ export function accountView({ account, locker, click }) {
     return [others ? 'The progress in this browser belongs to another account. It stays here for them, and you go on with your own.' : `Your prizes, wins and season are saved to your account, so you have them on every device.${here ? ' What is in this browser comes with you.' : ''}`,
       'You get a line on the wins board. Everyone who can open this game sees your name, wins, prizes and skin there, and your region if you pick one. You can hide it whenever you like.', 'The game sees your name and picture. It never sees your email, your password or your chats.'];
   }
+  const crew = () => (account.state === 'on' ? `${NAMES} are yours to play as. They are in the locker.` : account.left ? `${NAMES} wait for you to sign in again.` : `${NAMES} are only for people signed in with Claude.`);
+  const faces = THREE_OF.map(() => { const c = document.createElement('canvas'), box = $('a-crew'); c.width = c.height = 128; c.setAttribute('aria-hidden', 'true'); box.insertBefore(c, box.lastElementChild); return c; }); let asked = false;
   function card() {
+    if (!asked) { asked = true; faces.forEach((c, i) => thumbs.into(c, faceOf(THREE_OF[i].id))); } put($('a-crew').lastElementChild, crew());
     const { state } = account, on = state === 'on', off = state === 'off'; put($('a-head'), on ? 'Signed in with Claude' : 'Sign in with Claude'); $('a-who').hidden = !account.me; if (account.me) { face($('a-pic'), account.me.avatarUrl); put($('a-name'), name()); put($('a-state'), on ? saved() : 'Signed in to Claude'); }
     const T = text(), L = $('a-text'); if (L.children.length !== T.length) L.replaceChildren(...T.map(() => document.createElement('p'))); T.forEach((s, i) => put(L.children[i], s));
     const back = document.querySelector('#account .back'); $('a-in').hidden = !off; put($('a-in'), account.me?.name ? `Continue as ${account.me.name}` : 'Continue'); $('a-out').hidden = !on; back.classList.toggle('main', !off); put(back, off && !account.left ? 'Not now' : 'Done');

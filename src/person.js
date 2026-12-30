@@ -9,7 +9,7 @@ import { clamp } from './util.js';
 
 const V = () => new THREE.Vector3(), A = new THREE.Matrix4(), B = new THREE.Matrix4(), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Q2 = new THREE.Quaternion(), S = V(), T = V(), D = V(), E = V(), O = V(), ONE = new THREE.Vector3(1, 1, 1);
 // Each is built once for each fineness, and shared by everybody who draws it.
-const made = new Map(), begun = new Map(), key = (id, fine) => `${id}*${fine}`, keep = (k, s) => { s.inv = s.R.map((m) => m.clone().invert()); s.geometry.computeBoundingBox(); s.tall = s.geometry.boundingBox.max.y; made.set(k, s); return s; };
+const made = new Map(), begun = new Map(), key = (id, fine) => `${id}*${fine}`, keep = (k, s) => { s.inv = s.R.map((m) => m.clone().invert()); s.geometry.computeBoundingBox(); { const { min, max } = s.geometry.boundingBox, k = s.P.small || 1; s.tall = max.y * k; s.wide = Math.max(-min.x, max.x) * 2 * k; } made.set(k, s); return s; };
 export const shape = (id, fine) => made.get(key(id, fine)) || keep(key(id, fine), person(id, fine));
 // The same a step at a time, for when nothing may stop and wait for it. Gives nothing back until it is done.
 export function bit(id, fine) { const k = key(id, fine); if (made.has(k)) return made.get(k); if (!begun.has(k)) begun.set(k, steps(id, fine)); const r = begun.get(k).next(); if (!r.done) return null; begun.delete(k); return keep(k, r.value); }
@@ -39,7 +39,7 @@ export class Person {
     const { w, s } = this, h = w[BONE.hips].elements, sphere = this.mesh.boundingSphere, tex = this.tex[(this.turn = (this.turn + 1) % TURNS)], data = (this.data = tex.image.data); tex.needsUpdate = true; this.mesh.skeleton.boneTexture = tex;
     for (const [i, a, b] of HALF) { T.setFromMatrixPosition(w[b]); Q.setFromRotationMatrix(M.extractRotation(B.multiplyMatrices(w[a], M.multiplyMatrices(s.inv[a], s.R[i])))); Q2.setFromRotationMatrix(M.extractRotation(w[b])); w[i].compose(T, Q.slerp(Q2, 0.5), ONE); }
     this.blink -= dt; if (this.blink < 0) this.blink = 1.6 + Math.random() * 4.2; const lid = Math.max(eyes, this.blink < 0.17 ? Math.sin((this.blink / 0.17) * Math.PI) : 0); this.shut += (lid - this.shut) * Math.min(1, dt * 40);
-    w[BONE.lids].multiplyMatrices(w[BONE.head], M.makeRotationX(-s.close * this.shut).setPosition(0, this.P.eye[0], this.P.eye[1]));
+    w[BONE.lids].multiplyMatrices(w[BONE.head], (s.flat ? M.makeScale(1, Math.max(0.07, 1 - this.shut), 1) : M.makeRotationX(-s.close * this.shut)).setPosition(0, this.P.eye[0], this.P.eye[1]));   // eyes that are only drawn on are pressed flat
     for (let i = 0; i < LEAD; i++) A.multiplyMatrices(w[i], s.inv[i]).toArray(data, i * 16);
     const far = !this.at || Math.hypot(this.at.x - h[12], this.at.y - h[13], this.at.z - h[14]) > 1.5; this.at = (this.at || V()).set(h[12], h[13], h[14]); for (const c of this.chains) this.#swing(c, dt, far); if (this.cloth.length && !far) this.#hold(); for (const c of this.chains) this.#write(c);
     sphere.center.set(h[12], h[13], h[14]);

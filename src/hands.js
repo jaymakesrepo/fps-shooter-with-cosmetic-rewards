@@ -63,7 +63,16 @@ function nails(K, { fingers }, thin, o) {
 
 // What each of them has on, from the wrist up. hand: bare skin, or a glove. half: a glove without fingers over it. A: see below.
 const DARK = { color: 0x060708, rough: 0.95 };
+// A square arm ends in a square: [how big, where], for each grip.
+const BLOCK = { gun: [[0.094, 0.104, 0.116], [0.003, -0.027, 0.002]], fist: [[0.094, 0.104, 0.112], [0.003, -0.027, 0]], cup: [[0.104, 0.07, 0.112], [0.002, -0.05, 0.004]] };
 const WEAR = {
+  clawd: { hand: { color: lin(0xd97757), rough: 0.62, look: LOOK.rubber }, block: true, arm(A) { A.K.add(rbox(0.098, A.L + 0.03, 0.098, 0.015, 3), xf(0, A.L / 2 + 0.02, 0), this.hand); } },
+  spark: { hand: rubber(0xd97757, 0.5), thin: 0.9, arm(A) {
+    const MILK = rubber(0xf1e9da, 0.5), TERRA = rubber(0xd97757, 0.5), GOLD = metal(0xe9b55a); A.tube([[0.08, 0.0345], [0.13, 0.0385], [0.2, 0.0435], [0.3, 0.049], [A.L, 0.053]], MILK); A.hem(0.044, 0.098, 0.036, TERRA, 0.0055); A.hem(0.098, 0.108, 0.0375, GOLD, 0.0045); A.hem(0.2, 0.235, 0.0445, TERRA, 0.0026); for (const y of [0.262, 0.274]) A.hem(y, y + 0.005, 0.0475, GOLD, 0.0014);
+  } },
+  prompt: { hand: rubber(0xf1e9da, 0.45), thin: 0.96, arm(A) {
+    const HOOD = cloth(0x34322f), RIB = knit(0x262421); A.tube([[0.1, 0.041], [0.112, 0.05], [0.16, 0.056], [0.25, 0.059], [0.34, 0.063], [A.L, 0.064]], HOOD, 0.0032); A.hem(0.05, 0.108, 0.0375, RIB, 0.005); A.mouth(0.046, 0.036);
+  } },
   juno: { hand: skinOf(0x9a5a38), nail: gloss(0xff6a4d), thin: 0.9, arm(A) {
     const NAVY = rubber(0x14344a); A.tube([[0.05, 0.0262], [0.12, 0.0305], [0.2, 0.0365], [0.28, 0.039], [A.L, 0.037]], this.hand); A.hem(0.036, 0.07, 0.0285, NAVY);
     if (A.left) { const m = A.at(0.053, 0.032, [-0.45, 0.8, 0.5]); A.K.push(m); A.K.add(rbox(0.036, 0.038, 0.014, 0.006, 2), null, NAVY); A.K.add(ring(0.0145, 0.0022, 22, 6), xf(0, 0, 0.007), SHINE); A.K.add(cyl(0.0138, 0.0138, 0.003, 20), xf(0, 0, 0.007, Math.PI / 2, 0, 0), { color: 0x7fe9ff, glow: 0.5 }); for (const [r, l] of [[0.6, 0.0085], [-1.3, 0.0115]]) A.K.add(rbox(0.0018, l, 0.001, 0.0004, 1), xf(-Math.sin(r) * l * 0.45, Math.cos(r) * l * 0.45, 0.0094, 0, 0, r), NAVY); A.K.pop(); }
@@ -145,6 +154,6 @@ const tailor = (K, m, L, left) => {
 export const HOLDS = Object.keys(HANDS);
 export function hand(skin, k) {
   const P = personOf(skin) && WEAR[skin], suit = suitOf(skin), C = suit ? suited(suit) : skin && !P ? gloves(skin) : PLAIN, [grip, wrist, elbow, left = false, flip] = HANDS[k], K = new Kit(), G = GRIP[grip], [m, L] = along(wrist, elbow); if (flip) K.push(flip);
-  if (!P) blocks(K, G, C.glove); else if (P.metal) blocks(K, G, P.hand); else { const back = flip ? flip.clone().invert() : new THREE.Matrix4(), a = V(wrist).applyMatrix4(back), b = V(elbow).applyMatrix4(back); K.add(sculpt(G, a, b, P), null, P.hand); if (P.nail) nails(K, G, P.thin, P.nail); if (P.half) K.add(sculpt(G, a, b, { ...P, till: 0.4, fat: 0.0024 }), null, P.half); }
+  if (!P) blocks(K, G, C.glove); else if (P.metal) blocks(K, G, P.hand); else if (P.block) K.add(rbox(...BLOCK[grip][0], 0.015, 3), xf(...BLOCK[grip][1]), P.hand); else { const back = flip ? flip.clone().invert() : new THREE.Matrix4(), a = V(wrist).applyMatrix4(back), b = V(elbow).applyMatrix4(back); K.add(sculpt(G, a, b, P), null, P.hand); if (P.nail) nails(K, G, P.thin, P.nail); if (P.half) K.add(sculpt(G, a, b, { ...P, till: 0.4, fat: 0.0024 }), null, P.half); }
   if (flip) K.pop(); K.push(m); if (P) P.arm(tailor(K, m, L, left)); else gauntlet(K, L, left, C, suit ? '' : skin); return K.geometry();
 }

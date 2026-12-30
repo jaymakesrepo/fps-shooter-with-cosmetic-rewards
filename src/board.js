@@ -11,7 +11,7 @@ const num = (v, max = 99999) => (Number.isFinite(v) && v > 0 ? Math.min(max, Mat
 // sn, sp, sw: the season they last dived in, and their points and wins in it. rg: the region they say they play in, if any.
 export function tidy(v) {
   const wins = num(v?.wins), got = Array.isArray(v?.prizes) ? v.prizes : [], prizes = ALL.filter((p) => got.includes(p)), sn = num(v?.sn, 999), dives = Math.max(wins, num(v?.dives)), days = num(v?.days, 9999), k = skinOf(v?.skin);
-  return { wins, dives, best: wins ? 1 : num(v?.best, 20), prizes, skin: (k && !toGo(k, { wins, dives, days, owned: prizes })) || (suitOf(v?.skin) && prizes.includes(v.skin)) ? v.skin : '', days, sn, sp: sn ? num(v?.sp) : 0, sw: sn ? Math.min(wins, num(v?.sw)) : 0, rg: regionOf(v?.rg) };
+  return { wins, dives, best: wins ? 1 : num(v?.best, 20), prizes, skin: (k && !toGo(k, { wins, dives, days, owned: prizes, member: true })) || (suitOf(v?.skin) && prizes.includes(v.skin)) ? v.skin : '', days, sn, sp: sn ? num(v?.sp) : 0, sw: sn ? Math.min(wins, num(v?.sw)) : 0, rg: regionOf(v?.rg) };
 }
 export const lineOf = (d) => tidy({ wins: d.wins, dives: d.dives, best: d.best, prizes: d.owned, skin: d.skin, days: d.days.length, sn: d.sn, sp: d.sp, sw: d.sw, rg: d.rg });
 // Most wins first. The same number of wins is the same place; among those, more prizes and then fewer dives go on top.

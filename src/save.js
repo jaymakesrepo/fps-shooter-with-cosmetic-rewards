@@ -19,7 +19,7 @@ const tally = (sn, sc) => Object.fromEntries(setOf(themeOf(sn)).map((c) => [c.id
 // Accept only what we understand, whatever is stored. Older saves simply lack the later fields.
 const clean = (d) => {
   const wins = num(d?.wins), dives = num(d?.dives), days = Array.isArray(d?.days) ? [...new Set(d.days.filter(isDay))].sort().slice(-DAYS) : [], taken = new Set(), sn = num(d?.sn), sp = sn ? num(d?.sp) : 0, sc = sn ? tally(sn, d?.sc) : {}, k = skinOf(d?.skin);
-  const owned = some(ALL, [...(Array.isArray(d?.owned) ? d.owned : []), ...(sn ? [...passed(themeOf(sn), 0, levelOf(sp)), ...(doneIn(sn, sc) >= ENOUGH ? [themeOf(sn).diver] : [])] : [])]), may = (k) => !toGo(k, { wins, dives, days: days.length, owned });   // a level reached is a prize owned, and so is the diver once enough challenges are done
+  const owned = some(ALL, [...(Array.isArray(d?.owned) ? d.owned : []), ...(sn ? [...passed(themeOf(sn), 0, levelOf(sp)), ...(doneIn(sn, sc) >= ENOUGH ? [themeOf(sn).diver] : [])] : [])]), may = (k) => !toGo(k, { wins, dives, days: days.length, owned, member: true });   // a level reached is a prize owned, and so is the diver once enough challenges are done. Somebody who comes with signing in is remembered here, and put on only while you are
   return {
     owned, on: some(ALL, d?.on).filter((p) => !isSkin(p) && !taken.has(PRIZE[p].of) && taken.add(PRIZE[p].of)),
     wins, dives, reeled: num(d?.reeled), best: wins ? 1 : num(d?.best),
@@ -41,8 +41,10 @@ export function merge(a, b) {
 }
 
 export class Locker {
-  constructor() { this.d = clean(read(LOCKER)); this.run = null; this.doc = null; this.busy = false; this.dirty = false; this.onchange = () => {}; this.onsaved = () => {}; this.cloud = 'off'; this.oncloud = () => {}; }   // onsaved: only for what you did here, not for what arrived
+  constructor() { this.d = clean(read(LOCKER)); this.member = false; this.run = null; this.doc = null; this.busy = false; this.dirty = false; this.onchange = () => {}; this.onsaved = () => {}; this.cloud = 'off'; this.oncloud = () => {}; }   // onsaved: only for what you did here, not for what arrived. member: signed in with Claude, see account.js
   has(p) { return this.d.owned.includes(p); }
+  // Who you are: what you chose, unless you have to be signed in for it and are not. Then it waits until you are.
+  get skin() { const { skin } = this.d, k = skinOf(skin); return k?.by === 'claude' && !this.member ? '' : skin; }
   worn(p) { return isSkin(p) ? this.d.skin === p : this.d.on.includes(p); }
   #in(of) { const p = this.d.on.find((q) => PRIZE[q].of === of); return p && PRIZE[p].finish; }
   // How your bell is painted, what trails behind it, and what you do when you win. '' for the plain ones.
@@ -102,16 +104,16 @@ export class Locker {
   // Yours from this moment, even if the chest is never opened.
   daily(day, like) { if (this.did(day)) return null; const p = this.bonus(like), d = this.d; d.days = [...d.days, day].sort().slice(-DAYS); this.#grant(p); this.#gain(POINTS.day); const c = setOf(themeOf(d.sn)).find((q) => q.id === 'days'); if (c) this.#tick(c, 1); this.save(); return p; }
 
-  // ---- skins, unlocked by wins, by dives, by daily challenges or by a season's own ----
-  left(k) { const n = toGo(k, { ...this.d, days: this.d.days.length }), s = n && k.by === 'season' && this.season; return s && s.theme.id === k.season ? Math.max(1, ENOUGH - s.done) : n; }
+  // ---- skins, unlocked by wins, by dives, by daily challenges, by a season's own or by signing in ----
+  left(k) { const n = toGo(k, { ...this.d, days: this.d.days.length, member: this.member }), s = n && k.by === 'season' && this.season; return s && s.theme.id === k.season ? Math.max(1, ENOUGH - s.done) : n; }
   can(id) { const k = skinOf(id); return k ? !this.left(k) : isSkin(id) && this.has(id); }
   get news() { return this.d.look < PEOPLE.length; }
   look() { if (this.news) { this.d.look = PEOPLE.length; this.save(); } }
   // Do you play as one of the people? Then that is who you stay: a new skin or suit waits in the locker until you put it on yourself.
-  get someone() { return !!skinOf(this.d.skin)?.by; }
+  get someone() { return !!skinOf(this.skin)?.by; }
   dress(id) { if (this.can(id) && this.d.skin !== id) { this.d.skin = id; this.save(); } }
   // The one you are nearest to. A win takes about three dives, and there is one challenge a day. The season has its own place on the page, and so do its divers.
-  get next() { const far = (k) => this.left(k) * ({ dives: 1, days: 2.5 }[k.by] || 3); return [...PEOPLE, ...SKINS].filter((k) => k.by !== 'season' && this.left(k)).sort((a, b) => far(a) - far(b))[0] || null; }
+  get next() { const far = (k) => this.left(k) * ({ dives: 1, days: 2.5 }[k.by] || 3); return [...PEOPLE, ...SKINS].filter((k) => k.by !== 'season' && k.by !== 'claude' && this.left(k)).sort((a, b) => far(a) - far(b))[0] || null; }
 
   // Everything won and not yet seen, in the order to show it.
   get waiting() { const d = this.d; return [...(d.pending.length ? [{ kind: 'prize', list: d.pending }] : []), ...d.fresh.map((p) => (isDiver(p) ? { kind: 'skin', k: skinOf(p), p } : { kind: PRIZE[p].season ? 'season' : 'bonus', p })), ...[...PEOPLE.filter((k) => k.need && k.by !== 'season' && !this.left(k) && !d.met.includes(k.id)), ...SKINS.filter((k) => k.need > d.shown && !this.left(k))].map((k) => ({ kind: 'skin', k }))]; }

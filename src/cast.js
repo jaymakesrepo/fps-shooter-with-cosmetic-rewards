@@ -1,6 +1,7 @@
-// The cast: who the people are, and everything each of them wears. The eight who come with the seasons are in guests.js.
+// The cast: who the people are, and everything each of them wears. The eight who come with the seasons are in guests.js, and the three who come with signing in are in claude.js.
 import * as THREE from 'three';
 import { cut, egg, limb, melt } from './clay.js';
+import { SIGNED } from './claude.js';
 import { GUESTS } from './guests.js';
 import { LOOK, profile, xf } from './kit.js';
 import { BONE, face, hand, place, shoe, sleeve } from './people.js';
@@ -8,7 +9,7 @@ import { ball, clay, cyl, dome, Fit, lin, lock, loft, onto, out, pill, press, rb
 import { clamp, lerp, sat, smooth, TAU } from './util.js';
 import { ALL, band, belt, BRASS, cloth, denim, drape, edgeOf, fin, flesh, glasses, gloss, hairline, hairy, inside, knit, lines, loop, mask, metal, plait, rubber, skinOf, slacks, spot2, STEEL, strap, stripe, tail, TOP, tufts, wellies, wrist } from './wardrobe.js';
 
-export const CAST = { ...GUESTS,
+export const CAST = { ...GUESTS, ...SIGNED,
   // ---- Juno Reef: grew up on the reef, faster in the water than out of it ----------------------------------
   juno: {
     name: 'Juno Reef', P: { sh: 0.158, hw: 0.082, eye: [0.186, -0.084] },
@@ -273,5 +274,5 @@ export const CAST = { ...GUESTS,
 };
 
 // Build somebody, with a rest wherever make() yields: a step is a few hundredths of a second at most. fine: 1 for close up, less for further away. cut: a little less again, for somebody with a lot of fur.
-export function* steps(id, fine = 1) { const c = CAST[id], K = new Fit(fine * (c.cut || 1)), W = place(K, c.P); for (const _ of c.make(W)) { K.rest(); yield; K.again(); } return { geometry: K.body(), P: c.P, R: W.R, chains: W.chains, close: W.close }; }
+export function* steps(id, fine = 1) { const c = CAST[id], K = new Fit(fine * (c.cut || 1)), W = place(K, c.P); for (const _ of c.make(W)) { K.rest(); yield; K.again(); } return { geometry: K.body(), P: c.P, R: W.R, chains: W.chains, close: W.close, flat: !!W.flat }; }
 export function person(id, fine) { const s = steps(id, fine); for (;;) { const r = s.next(); if (r.done) return r.value; } }
