@@ -150,7 +150,7 @@ export async function start(show01, fail, opening) {
   }
 
   // ---- what just happened -------------------------------------------------------------------------
-  const D3 = new V3(), P3 = new V3();
+  const D3 = new V3(), E3 = new V3(), P3 = new V3();
   const jolt = (v) => { S.shake = Math.min(1.4, S.shake + (set.v.sway ? v : v * 0.25)); };
   const gunOf = (a) => { const y = a.y + a.h * 0.78 * a.big, c = Math.cos(a.pitch); return P3.set(a.x + Math.cos(a.yaw) * 0.12 - Math.sin(a.yaw) * c * 0.9, y + Math.sin(a.pitch) * 0.9, a.z - Math.sin(a.yaw) * 0.12 - Math.cos(a.yaw) * c * 0.9); };
   function happen(e) {
@@ -224,7 +224,7 @@ export async function start(show01, fail, opening) {
   }
   // If you were reeled in and your crew won it for you, one of them has the picture.
   function win() {
-    const star = (S.star = you.alive ? you : pals()[0] || you), blink = mode === 'out'; if (blink) S.blink = 1; mode = 'won'; S.wonT = 0; S.conf = 0; S.done = false; quiet(); view.root.visible = false; hud.reset(g, S.knife); S.land = { t: +blink, p: cam.position.clone(), q: cam.quaternion.clone(), f: cam.fov }; S.face = star.yaw; sound.setMusic('none'); finish(true); star.cur = 0; star.use = null; star.useT = 0; if (g.crews) gather(star); $('won').firstElementChild.textContent = g.crews ? 'Last crew dry' : 'Last one dry'; show();
+    const star = (S.star = you.alive ? you : pals()[0] || you), blink = mode === 'out'; if (blink) S.blink = 1; mode = 'won'; S.wonT = 0; S.conf = 0; S.done = false; quiet(); view.root.visible = false; hud.reset(g, S.knife); S.land = { t: +blink, p: cam.position.clone(), q: cam.quaternion.clone(), f: cam.fov }; S.face = star.yaw = facing(star); sound.setMusic('none'); finish(true); star.cur = 0; star.use = null; star.useT = 0; if (g.crews) gather(star); $('won').firstElementChild.textContent = g.crews ? 'Last crew dry' : 'Last one dry'; show();
   }
   // The others come and stand on either side, wherever there is room.
   function gather(star) {
@@ -268,6 +268,10 @@ export async function start(show01, fail, opening) {
   const clear = (from, to, pad = 0.35) => { D3.subVectors(to, from); const d = D3.length(); D3.divideScalar(d || 1); const h = g.trace(from.x, from.y, from.z, D3.x, D3.y, D3.z, d + pad, null, false); if (h) to.copy(from).addScaledVector(D3, Math.max(0.4, h.t - pad)); const y = T.height(to.x, to.z) + 0.4; if (to.y < y) to.y = y; return to; };
   const slowmo = () => (mode === 'won' ? lerp(0.22, 1, smooth(0.9, 2.2, S.wonT)) : 1);   // the moment you win
   const mark = landing(scene); let calm = false; try { calm = matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { /* no preference known */ }
+  // Once around the winner, k seconds in, for the picture of the win: what it looks at in B3, and from where in A3.
+  const around = (w, face, k) => { const an = face + Math.PI + 0.55 - k * 0.24, z = !g.crews && personOf(w.skin)?.small ? 0.7 : 1, R = lerp(3.1, 4.6, sat(k / 6)) * (cam.aspect < 1.1 ? 1.35 : 1) * (g.crews ? 1.22 : 1) * z; B3.set(w.x, w.y + 1.32 * z, w.z); A3.set(w.x + Math.sin(an) * R, w.y + (1.0 + k * 0.10) * z, w.z + Math.cos(an) * R); S.room = 1 / R; clear(E3.copy(B3), A3); S.room *= A3.distanceTo(B3); return z; };
+  // Which way to face for it: the way you already do, if there is room, or else a little to one side, or the other.
+  const facing = (w) => { let best = 0, most = -1; for (const o of [0, 0.5, -0.5, 1, -1, 1.6, -1.6, 2.3, -2.3, 3.1]) { let m = 1; for (const k of [0.4, 1.4, 2.6, 4, 5.5]) { around(w, w.yaw + o, k); m = Math.min(m, S.room); } if (m > most + 0.02) { most = m; best = o; } if (m > 0.97) break; } return w.yaw + best; };
   function camera(dt) {
     const port = cam.aspect < 1.1; S.base = Math.max((360 / Math.PI) * Math.atan(Math.tan((set.v.fov * Math.PI) / 360) / (16 / 9)), Math.min(98, (360 / Math.PI) * Math.atan(Math.tan((58 * Math.PI) / 360) / cam.aspect))); let fov = S.base; mark.visible = false;
     if (mode === 'title') {
@@ -283,7 +287,7 @@ export async function start(show01, fail, opening) {
     } else if (mode === 'out') {
       S.outT += dt; const L = S.land, k = S.outT; if (k < 3) { A3.set(you.x + Math.sin(you.yaw) * 3.4, you.y + 3 + k * 1.5, you.z + Math.cos(you.yaw) * 3.4); B3.set(you.x, you.y + 1, you.z); clear(B3.clone(), A3); const q = easeOut(sat(k / 0.9)); cam.position.lerpVectors(L.p, A3, q); cam.quaternion.copy(L.q).slerp(lookAt(cam.position, B3), sat(k / 0.8)); if (k > 1.5 && !S.done && !waiting()) { S.done = true; finish(false); card('end'); } } else { if (!S.done) { S.done = true; if (waiting()) { score(); sum(); card('watching'); } else { finish(false); card('end'); } } follow(dt, k < 3.05); } fov = lerp(S.base, 58, sat(k));
     } else if (mode === 'won') {
-      S.wonT += dt; const k = S.wonT, L = S.land, w = S.star, an = S.face + Math.PI + 0.55 - k * 0.24, R = lerp(3.1, 4.6, sat(k / 6)) * (port ? 1.35 : 1) * (g.crews ? 1.22 : 1), z = !g.crews && personOf(w.skin)?.small ? 0.7 : 1; B3.set(w.x, w.y + 1.32 * z, w.z); A3.set(w.x + Math.sin(an) * R * z, w.y + (1.0 + k * 0.10) * z, w.z + Math.cos(an) * R * z); clear(B3.clone(), A3); B3.y += 0.25 * z; const q = L.t || easeInOut(sat(k / 1.1)); cam.position.lerpVectors(L.p, A3, q); cam.quaternion.copy(L.q).slerp(lookAt(A3, B3), q); fov = lerp(L.f, port ? 62 : 50, q); w.cheer = 1; if (w === you && k > 0.6) you.moveT += dt * slowmo();
+      S.wonT += dt; const k = S.wonT, L = S.land, w = S.star, z = around(w, S.face, k); B3.y += 0.25 * z; const q = L.t || easeInOut(sat(k / 1.1)); cam.position.lerpVectors(L.p, A3, q); cam.quaternion.copy(L.q).slerp(lookAt(A3, B3), q); fov = lerp(L.f, port ? 62 : 50, q); w.cheer = 1; if (w === you && k > 0.6) you.moveT += dt * slowmo();
     }
     // While the score card is up, keep whoever you are watching clear of it: beside it, or above it on an upright screen.
     const lid = mode === 'out' && S.card === 'end', wide = cam.aspect > 1.2; S.side = damp(S.side || 0, lid && wide ? 0.2 : 0, 4, dt); S.high = damp(S.high || 0, lid && !wide ? 0.24 : 0, 4, dt); if (S.side + S.high > 0.002) cam.setViewOffset(cam.aspect, 1, -S.side * cam.aspect, S.high, cam.aspect, 1); else if (cam.view?.enabled) cam.clearViewOffset();
@@ -329,7 +333,7 @@ export async function start(show01, fail, opening) {
   // ---- ready ------------------------------------------------------------------------------------------------------------------
   await step(0.95, 'Opening the hatch'); pic.fit(); title(); document.body.dataset.at = 'load'; while (thumbs.tick() || view.sew(locker.skin)) await step(0.95); stage.freeThumbs(); camera(0); sea.update(0, 0.016, g.tide, cam.position); divers.update(0.016, 0, g.actors, null); things.update(g, cam.position, null); fx.update(0.016); divers.wear('reef', 0.06).show(true); r.setRenderTarget(post.main); try { await Promise.race([r.compileAsync(scene, cam), new Promise((q) => setTimeout(q, 6000))]); } catch { /* it will compile as it goes */ } r.setRenderTarget(null); divers.drop('reef');
   await step(1); await opening; $('intro').remove(); fadeTo = 0; fade = 1; document.body.classList.add('ready', 'first'); setTimeout(() => document.body.classList.remove('first'), 2600); show(); last = performance.now(); requestAnimationFrame(frame); pic.sorry(); account.find(window.claude);
-  if (location.hostname === 'localhost') window.app = { THREE, S, sight, things, sea, divers, set, locker, account, pic, pace: pic.pace, post, scene, cam, view, sound, input, hud, fx, stage, nav, T, W, r, sun, title, dive, gifts, board, wins, check, resume, pause, fit: pic.fit, opts, note, KNIFE, get g() { return g; }, get you() { return you; }, get mode() { return mode; }, get t() { return t; }, SHOTS, step: (n, dt) => { for (let i = 0; i < n; i++) world(dt); }, draw: () => { look(cam); tend(); post.render(scene, cam, t); } };
+  if (location.hostname === 'localhost') window.app = { THREE, S, sight, things, sea, divers, set, locker, account, pic, pace: pic.pace, post, scene, cam, view, sound, input, hud, fx, stage, nav, T, W, r, sun, title, dive, facing, around, gifts, board, wins, check, resume, pause, fit: pic.fit, opts, note, KNIFE, get g() { return g; }, get you() { return you; }, get mode() { return mode; }, get t() { return t; }, SHOTS, step: (n, dt) => { for (let i = 0; i < n; i++) world(dt); }, draw: () => { look(cam); tend(); post.render(scene, cam, t); } };
 }
 
 // Where the bell will come down: a ring on the ground and a thin column of light.
