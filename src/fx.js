@@ -16,7 +16,7 @@ const DUST = [[0.62, 0.46, 0.33], [0.42, 0.40, 0.42], [0.30, 0.32, 0.33], [0.42,
 
 export class FX {
   constructor(scene) {
-    this.scene = scene; this.n = 0; this.p = Array.from({ length: CAP }, () => ({ on: false })); this.free = 0;
+    this.scene = scene; this.hard = true; this.n = 0; this.p = Array.from({ length: CAP }, () => ({ on: false })); this.free = 0;
     const quad = () => { const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, -1, 1, 0, 1, 1, 0], 3)); g.setIndex([0, 1, 2, 1, 3, 2]); return g; };
     const attr = (g, name, n, size) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(n * size), size); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(name, a); return a; };
     // Particles.
@@ -76,8 +76,13 @@ export class FX {
     if (surf === 2 || surf === 1) for (let i = 0; i < (surf === 2 ? 6 : 2); i++) this.add(P.spark, x, y, z, nx * rnd(1, 6) + rnd(3), ny * rnd(1, 6) + rnd(3), nz * rnd(1, 6) + rnd(3), { size: 0.012, life: rnd(0.12, 0.35), color: [1, 0.6, 0.22], g: 9 });
   }
   // A hit on a diver: air escaping, never blood.
-  puncture(x, y, z, dx, dz, suit, head) { const c = suit ? [0.55, 0.8, 1] : [0.85, 0.95, 1]; for (let i = 0; i < (head ? 9 : 5); i++) this.add(P.bubble, x, y, z, -dx * rnd(0.4, 2) + rnd(0.9), rnd(0.4, 2.4), -dz * rnd(0.4, 2) + rnd(0.9), { size: rnd(0.02, 0.06), grow: 0.05, life: rnd(0.4, 0.95), color: c, a: 0.95, g: -1.5, drag: 2, wob: 1 }); if (head) this.add(P.star, x, y, z, 0, 0, 0, { size: 0.42, life: 0.1, color: [1, 0.8, 0.35] }); if (suit) this.add(P.glow, x, y, z, 0, 0, 0, { size: 0.28, life: 0.12, color: [0.25, 0.6, 1], a: 0.6 }); }
-  suitBreak(x, y, z) { for (let i = 0; i < 16; i++) { const a = rnd(0, TAU); this.add(P.bubble, x, y, z, Math.cos(a) * rnd(1, 3), rnd(0.2, 3), Math.sin(a) * rnd(1, 3), { size: rnd(0.03, 0.09), grow: 0.05, life: rnd(0.5, 1.2), color: [0.5, 0.8, 1], a: 1, g: -1.4, drag: 2.4, wob: 1 }); } this.add(P.glow, x, y, z, 0, 0, 0, { size: 1.1, life: 0.2, color: [0.2, 0.55, 1], a: 0.9 }); }
+  puncture(x, y, z, dx, dz, suit, head, d = 0) {
+    if (this.hard) { const n = Math.min(12, 2 + d / 7), c = suit ? [0.45, 0.75, 1] : [1, 0.68, 0.3]; for (let i = 0; i < n; i++) this.add(P.spark, x, y, z, -dx * rnd(1, 7) + rnd(3.4), rnd(-0.6, 4.4), -dz * rnd(1, 7) + rnd(3.4), { size: rnd(0.011, 0.02), life: rnd(0.12, 0.34), color: c, g: 10 }); if (d > 45) this.add(P.star, x, y, z, 0, 0, 0, { size: 0.75, life: 0.1, color: c }); }
+    const c = suit ? [0.55, 0.8, 1] : [0.85, 0.95, 1]; for (let i = 0; i < (head ? 9 : 5); i++) this.add(P.bubble, x, y, z, -dx * rnd(0.4, 2) + rnd(0.9), rnd(0.4, 2.4), -dz * rnd(0.4, 2) + rnd(0.9), { size: rnd(0.02, 0.06), grow: 0.05, life: rnd(0.4, 0.95), color: c, a: 0.95, g: -1.5, drag: 2, wob: 1 }); if (head) this.add(P.star, x, y, z, 0, 0, 0, { size: 0.42, life: 0.1, color: [1, 0.8, 0.35] }); if (suit) this.add(P.glow, x, y, z, 0, 0, 0, { size: 0.28, life: 0.12, color: [0.25, 0.6, 1], a: 0.6 }); }
+  // The end of a shield. It goes to pieces, and the pieces go everywhere.
+  suitBreak(x, y, z) {
+    if (this.hard) { this.flash(x, y, z, 46, 0.14, 0x62b4ff); for (let i = 0; i < 22; i++) { const a = rnd(0, TAU), s = rnd(1.5, 6); this.add(P.chip, x + Math.cos(a) * 0.3, y + rnd(0.7), z + Math.sin(a) * 0.3, Math.cos(a) * s, rnd(0.5, 5), Math.sin(a) * s, { size: rnd(0.02, 0.06), life: rnd(0.4, 1), color: i % 3 ? [0.4, 0.95, 1.9] : [1.4, 1.8, 2], g: 12 }); } for (let i = 0; i < 14; i++) { const a = rnd(0, TAU), s = rnd(3, 9); this.add(P.spark, x, y, z, Math.cos(a) * s, rnd(-1, 5), Math.sin(a) * s, { size: 0.016, life: rnd(0.15, 0.4), color: [0.35, 0.7, 1], g: 8 }); } }
+    for (let i = 0; i < 16; i++) { const a = rnd(0, TAU); this.add(P.bubble, x, y, z, Math.cos(a) * rnd(1, 3), rnd(0.2, 3), Math.sin(a) * rnd(1, 3), { size: rnd(0.03, 0.09), grow: 0.05, life: rnd(0.5, 1.2), color: [0.5, 0.8, 1], a: 1, g: -1.4, drag: 2.4, wob: 1 }); } this.add(P.glow, x, y, z, 0, 0, 0, { size: 1.1, life: 0.2, color: [0.2, 0.55, 1], a: 0.9 }); }
   muzzle(x, y, z, dx, dy, dz, big) { this.add(P.star, x + dx * 0.12, y + dy * 0.12, z + dz * 0.12, dx * 2, dy * 2, dz * 2, { size: big ? 0.62 : 0.4, life: 0.055, color: [1, 0.62, 0.25] }); this.smoke(x, y, z, dx, dy, dz, big ? 1.6 : 0.8); }
   smoke(x, y, z, dx, dy, dz, k = 1) { for (let i = 0; i < 2; i++) this.add(P.puff, x, y, z, dx * rnd(0.8, 2.4) + rnd(0.2), dy * 2 + rnd(0.1, 0.5), dz * rnd(0.8, 2.4) + rnd(0.2), { size: 0.035 * k, grow: 0.5 * k, life: rnd(0.3, 0.7), color: [0.62, 0.66, 0.68], a: 0.22, drag: 3.6 }); }
   casing(x, y, z, rx, rz, vx, vz, floor, big) { if (this.cs.length >= CS) this.cs.shift(); this.cs.push({ x, y, z, vx: rx * rnd(1.4, 2.4) + vx, vy: rnd(1.6, 2.8), vz: rz * rnd(1.4, 2.4) + vz, a: rnd(0, 6), b: rnd(0, 6), w: rnd(8, 22), t: 0, fl: floor, s: big ? 1.7 : 1 }); }
@@ -93,6 +98,19 @@ export class FX {
     for (let i = 0; i < 24; i++) { const a = rnd(0, TAU), s = rnd(2, 9); this.add(P.chip, x, y + 0.2, z, Math.cos(a) * s, rnd(4, 12), Math.sin(a) * s, { size: rnd(0.02, 0.07), life: rnd(0.8, 1.6), color: [0.36, 0.26, 0.18], g: 16 }); }
     this.mark(x, y - 0.1, z, 0, 1, 0, 0, 2.6);
   }
+  // A torpedo: a ball of fire, black smoke rolling out of it, sparks, and whatever it hit flying about. n: which way that was facing.
+  blast(x, y, z, n) {
+    const [nx, ny, nz] = n || [0, 1, 0], S = [[0.16, 0.15, 0.16], [0.24, 0.22, 0.22], [0.36, 0.31, 0.28]], F = [[1, 0.36, 0.05], [1, 0.6, 0.16], [1, 0.24, 0.03]]; x += nx * 0.2; y += ny * 0.2; z += nz * 0.2;
+    this.flash(x, y + 0.6, z, 290, 0.4, 0xff9a45); this.add(P.glow, x, y + 0.4, z, 0, 0, 0, { size: 6.4, life: 0.16, color: [1, 0.74, 0.36], a: 1 }); this.add(P.star, x, y + 0.4, z, 0, 0, 0, { size: 3.6, life: 0.11, color: [1, 0.72, 0.3] });
+    for (let i = 0; i < 26; i++) { const a = rnd(0, TAU), e = rnd(-0.2, 1.3), s = rnd(1.5, 7.5), c = Math.cos(e); this.add(P.puff, x, y + 0.2, z, Math.cos(a) * c * s + nx * 2, Math.sin(e) * s * 1.1 + 0.8, Math.sin(a) * c * s + nz * 2, { size: rnd(0.35, 0.6), grow: rnd(1.3, 2.3), life: rnd(1, 2.1), color: S[i % 3], a: 0.86, drag: 3.1, g: -0.9, fadeIn: 0.05 }); }
+    for (let i = 0; i < 20; i++) { const a = rnd(0, TAU), e = rnd(-0.3, 1.4), s = rnd(1, 8), c = Math.cos(e); this.add(P.glow, x, y + 0.25, z, Math.cos(a) * c * s + nx * 2, Math.sin(e) * s + 0.6, Math.sin(a) * c * s + nz * 2, { size: rnd(0.8, 1.6), grow: 1.4, life: rnd(0.22, 0.52), color: F[i % 3], a: 0.8, drag: 4 }); }
+    for (let i = 0; i < 38; i++) { const a = rnd(0, TAU), e = rnd(-0.1, 1.4), s = rnd(6, 21), c = Math.cos(e); this.add(P.spark, x, y + 0.2, z, Math.cos(a) * c * s + nx * 3, Math.sin(e) * s, Math.sin(a) * c * s + nz * 3, { size: rnd(0.014, 0.03), life: rnd(0.3, 0.95), color: i % 3 ? [1, 0.55, 0.16] : [1, 0.85, 0.5], g: 13, drag: 0.8 }); }
+    for (let i = 0; i < 26; i++) { const a = rnd(0, TAU), s = rnd(2, 10); this.add(P.chip, x, y + 0.2, z, Math.cos(a) * s + nx * 3, rnd(3, 11), Math.sin(a) * s + nz * 3, { size: rnd(0.02, 0.08), life: rnd(0.8, 1.7), color: i % 2 ? [0.36, 0.26, 0.18] : [0.1, 0.09, 0.09], g: 16 }); }
+    if (ny > 0.4) for (let i = 0; i < 22; i++) { const a = (i / 22) * TAU; this.add(P.puff, x + Math.cos(a) * 0.5, y, z + Math.sin(a) * 0.5, Math.cos(a) * rnd(11, 15), rnd(0.2, 0.9), Math.sin(a) * rnd(11, 15), { size: 0.32, grow: 1.4, life: rnd(0.6, 1), color: [0.82, 0.68, 0.52], a: 0.5, drag: 4 }); }
+    this.mark(x - nx * 0.18, y - ny * 0.18, z - nz * 0.18, nx, ny, nz, 0, 2.3);
+  }
+  // What a torpedo leaves behind it on the way.
+  churn(p, dt) { p.wake = (p.wake || 0) + dt * 95; while (p.wake > 1) { p.wake--; const k = rnd(0, dt) * p.blast.swim, x = p.x - p.dx * (0.35 + k), y = p.y - p.dy * (0.35 + k), z = p.z - p.dz * (0.35 + k); this.add(P.puff, x, y, z, rnd(0.35), rnd(0.35) + 0.2, rnd(0.35), { size: 0.06, grow: rnd(0.25, 0.5), life: rnd(0.5, 1), color: [0.72, 0.76, 0.78], a: 0.36, drag: 2 }); if (Math.random() < 0.5) this.add(P.glow, x, y, z, p.dx * 9, p.dy * 9, p.dz * 9, { size: rnd(0.1, 0.2), life: rnd(0.08, 0.2), color: [1, 0.5, 0.12], a: 0.9 }); } }
   spray(x, y, z, life = 1, power = 1) { this.sprays.push({ x, y, z, t: 0, life, power, a: 0 }); }
   chest(x, y, z) { this.flash(x, y + 0.7, z, 30, 0.7, 0xffc050); for (let i = 0; i < 34; i++) { const a = rnd(0, TAU), s = rnd(0.2, 1.8); this.add(P.glow, x, y + 0.45, z, Math.cos(a) * s, rnd(1.2, 4), Math.sin(a) * s, { size: rnd(0.02, 0.06), life: rnd(0.6, 1.5), color: [1, 0.72, 0.25], a: 0.9, g: 3, drag: 1 }); } }
   pop(x, y, z, c) { for (let i = 0; i < 9; i++) { const a = rnd(0, TAU), b = rnd(1); this.add(P.drop, x + Math.cos(a) * 0.3, y + b * 0.3, z + Math.sin(a) * 0.3, Math.cos(a) * 1.6, b * 1.6 + 0.6, Math.sin(a) * 1.6, { size: rnd(0.008, 0.02), life: 0.4, color: c, a: 0.95, g: 6 }); } }

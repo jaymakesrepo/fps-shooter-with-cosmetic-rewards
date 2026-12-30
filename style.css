@@ -183,6 +183,9 @@ h3{font:700 21px/1.2 var(--tall);margin:16px 0 6px}#n-how{display:grid;grid-temp
 #hud{position:fixed;inset:0;z-index:3;display:none;pointer-events:none;font-family:var(--tall);text-shadow:0 1px 3px rgba(3,25,30,.75)}
 body[data-at~=drop] #hud,body[data-at~=play] #hud,body[data-at~=out] #hud{display:block}
 #hud>*{position:absolute}
+/* Cracks in the visor. */
+#glass{inset:0;overflow:hidden}#glass svg{position:absolute;width:72vmin;height:72vmin;overflow:visible;fill:#f2feff;fill-opacity:.86;opacity:0;visibility:hidden;transition:opacity .9s,visibility 0s .9s}#glass .dark{fill:#03191e;fill-opacity:.55;transform:translate(1.1px,1.5px)}#glass .bits{fill-opacity:.2}#glass .on{opacity:1;visibility:visible;transition:opacity .06s}
+#glass svg:nth-child(1){right:0;top:12%}#glass svg:nth-child(2){left:0;bottom:4%}#glass svg:nth-child(3){left:26%;top:0}#glass svg:nth-child(4){width:46vmin;height:46vmin;margin:-23vmin}#glass .blue{fill:#7cc6ff}
 #top{top:var(--t);left:50%;transform:translateX(-50%);width:min(360px,38vw);text-align:center}
 #compass{width:100%;height:auto;display:block}
 #tide{font:600 19px/1.2 var(--tall);margin-top:3px;white-space:nowrap}#tide b{font-weight:700;font-variant-numeric:tabular-nums;margin-right:7px;font-size:22px}
@@ -204,6 +207,7 @@ body[data-at~=drop] #hud,body[data-at~=play] #hud,body[data-at~=out] #hud{displa
 #tags span,#ping{position:absolute;left:0;top:0;opacity:0;will-change:transform;white-space:nowrap;font:600 16px/1.1 var(--tall);text-align:center;text-shadow:0 0 3px #03191e,0 1px 2px #03191e}#tags b{font-weight:600}#tags small{font:inherit;margin-left:5px;color:var(--soft)}#tags small:empty{display:none}
 #tags span::after{content:"";display:block;width:0;margin:3px auto 0;border:6px solid transparent;border-top:8px solid var(--blue);border-bottom:0;filter:drop-shadow(0 1px 1px #03191e)}
 #tags .down{background:#a9141f;border-radius:3px;padding:4px 9px 5px;text-shadow:none}#tags .down small{color:#fff}#tags .down::after{display:none}
+#tags .boss{color:#ff7a70;font:900 18px/1 var(--stencil);text-transform:uppercase}#tags .boss i{display:block;width:136px;height:7px;margin:4px auto 0;padding:0;background:rgba(3,25,30,.78);border-radius:2px;overflow:hidden}#tags .boss u{display:block;height:100%;background:var(--red);transform-origin:0 50%}#tags .boss .suit{height:5px}#tags .boss .suit u{background:var(--blue)}#tags .boss::after{border-top-color:var(--red)}
 #ping i{display:block;width:15px;height:15px;margin:0 auto 6px;transform:rotate(45deg);background:var(--yellow);box-shadow:0 0 0 2px #03191e}#ping.who i{background:var(--red)}#tags,#ping{z-index:1}#big,#scope{z-index:2}
 #life{left:var(--l);bottom:var(--b);width:clamp(210px,24vw,320px)}
 .bar{position:relative;height:27px;background:rgba(3,25,30,.62);margin-top:5px;overflow:hidden;border-radius:3px}
@@ -231,12 +235,12 @@ body[data-at~=drop] #hud,body[data-at~=play] #hud,body[data-at~=out] #hud{displa
 #prompt{left:50%;top:60%;transform:translateX(-50%);display:none;align-items:center;gap:9px;background:var(--panel);padding:8px 13px 8px 9px;border-radius:4px;font:600 20px/1.15 var(--tall);white-space:nowrap}#prompt.on{display:flex}#prompt small{font:500 16px/1.1 var(--text);color:var(--soft)}
 #use{left:50%;top:73%;width:220px;margin-left:-110px;text-align:center;font:600 18px/1.2 var(--tall);display:none}#use.on{display:block}#use::before{content:"";display:block;height:8px;border-radius:4px;background:rgba(3,25,30,.7)}#use i{position:absolute;left:0;top:0;height:8px;border-radius:4px;background:var(--yellow)}#use span{display:block;margin-top:5px;white-space:nowrap}#use.air i{background:var(--red)}
 .floored :is(#arms,#aim,#prompt,#life){visibility:hidden}
-#marks span{position:absolute;left:0;top:0;font:900 clamp(17px,2vw,25px)/1 var(--stencil);text-transform:uppercase;white-space:nowrap;will-change:transform;text-shadow:0 0 6px #03191e,0 1px 2px #03191e}
+#marks small{display:table;margin:5px auto 0;padding:2px 8px 3px;border-radius:3px;background:#b3121c;font:700 16px/1.1 var(--tall);text-transform:none;text-shadow:none}#marks span{position:absolute;left:0;top:0;font:900 clamp(17px,2vw,25px)/1 var(--stencil);text-transform:uppercase;white-space:nowrap;will-change:transform;text-shadow:0 0 6px #03191e,0 1px 2px #03191e}
 #scope{inset:0;display:none;background:radial-gradient(circle at 50% 50%,transparent 0 calc(42vmin - 2px),#020c0f 42vmin calc(42vmin + 9px),#d9a94e calc(42vmin + 10px),#8b6322 calc(42vmin + 17px),#2a1c08 calc(42vmin + 19px),#020c0f calc(42vmin + 21px))}#scope.on{display:block}
 #scope::before,#scope::after,#scope i{content:"";position:absolute;background:rgba(2,12,15,.88)}#scope::before{left:50%;top:calc(50% - 42vmin);width:1.5px;height:84vmin;margin-left:-.75px}#scope::after{top:50%;left:calc(50% - 42vmin);height:1.5px;width:84vmin;margin-top:-.75px}#scope i{left:50%;top:50%;width:18px;height:20vmin;margin-left:-9px;background:repeating-linear-gradient(180deg,transparent 0 calc(4vmin - 1.5px),rgba(2,12,15,.88) calc(4vmin - 1.5px) 4vmin)}
 #big{inset:0;display:none;align-items:center;justify-content:center;background:rgba(3,25,30,.42)}#big.on{display:flex}#big .chart{width:min(84vh,92vw)}body.pad :is(button:focus,label:has(:focus)){outline:3px solid var(--yellow);outline-offset:3px}
 body[data-at~=drop] :is(#life,#arms,#aim,#mark,#prompt){display:none}
-body[data-at~=out] :is(#life,#arms,#aim,#mark,#prompt,#use,#scope,#arcs,#toast,#got,#big),body[data-at~=end] :is(#crew,#tags,#ping),body[data-at~=out] #ping{display:none}
+body[data-at~=out] :is(#life,#arms,#aim,#mark,#prompt,#use,#scope,#arcs,#toast,#got,#big,#glass),body[data-at~=end] :is(#crew,#tags,#ping),body[data-at~=out] #ping{display:none}
 body:is([data-at~=pause],[data-at~=settings],[data-at~=controls],[data-at~=board],[data-at~=season],[data-at~=account]) #hud{display:none}
 
 /* ---- thumbs: sideways first, then upright ---- */

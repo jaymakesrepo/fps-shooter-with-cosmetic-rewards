@@ -1,6 +1,7 @@
 // The other divers: brass-helmeted figures drawn as shared rigid parts, posed every frame.
 import * as THREE from 'three';
-import { personOf, SUIT, suitOf, SUITS, TIERS, YOU } from './data.js';
+import { DREDGER } from './boss.js';
+import { BOSS, personOf, SUIT, suitOf, SUITS, TIERS, YOU } from './data.js';
 import { coat, gunGeometry, keyOf, prop } from './guns.js';
 import { ball, cyl, Kit, lathe, LOOK, pill, rbox, ring, tube, xf } from './kit.js';
 import { material } from './materials.js';
@@ -50,7 +51,7 @@ const PARTS = {
   boot(K) { K.add(cyl(0.088, 0.078, 0.12, 16), xf(0, 0.0, 0.0), DARK); K.add(rbox(0.155, 0.1, 0.29, 0.045, 3), xf(0, -0.055, -0.05), { color: 0x2a1408, rough: 0.55, look: LOOK.rubber }); K.add(rbox(0.158, 0.07, 0.1, 0.032, 3), xf(0, -0.066, -0.15), BRASS); K.add(rbox(0.17, 0.036, 0.32, 0.012, 2), xf(0, -0.104, -0.05), LEAD); K.add(rbox(0.162, 0.022, 0.035, 0.006, 1), xf(0, -0.01, -0.06), BRASS); },
 };
 // The parts that take the finish of a suit.
-const dressed = (part, finish) => { const k = `${part}*${finish}`; if (!shapes[k]) { const K = new Kit(), c = coat(finish); PARTS[part](K, c.shell, c.trim); shapes[k] = K.geometry(); } return shapes[k]; };
+const dressed = (part, finish) => { const k = `${part}*${finish}`; if (!shapes[k]) { const K = new Kit(), c = finish !== BOSS.skin && coat(finish); if (c) PARTS[part](K, c.shell, c.trim); else DREDGER[part](K); shapes[k] = K.geometry(); } return shapes[k]; };
 const N_PER = { helmet: 1, torso: 1, pole: 1, mast: 1, flag: 1, hips: 1, uarm: 2, farm: 2, glove: 2, glove2: 2, thigh: 2, shin: 2, boot: 2 };
 const UA = 0.29, FA = 0.27, TH = 0.42, SH = 0.40, LEGS = [TH, SH], THEIRS = [PEOPLE.TH, PEOPLE.SH];   // THEIRS: people's, who stand straighter
 // Which bone of a person goes where each part of a brass diver would.
@@ -58,7 +59,7 @@ const AS = { hips: ['hips'], torso: ['chest'], helmet: ['head'], uarm: ['uarm0',
 const FIST = [-0.012, -0.086, 0];   // the middle of a person's closed hand, from the wrist
 
 const REACH = 1.9, BELL = 4.2;   // how far somebody reaches from their middle, and a bell from its foot
-const v = () => new THREE.Vector3(), a1 = v(), a2 = v(), a3 = v(), X = v(), Y = v(), Z = v(), M = new THREE.Matrix4(), M2 = new THREE.Matrix4(), MB = new THREE.Matrix4(), MC = new THREE.Matrix4(), MG = new THREE.Matrix4(), E = new THREE.Euler(), QQ = new THREE.Quaternion(), P = v(), ONE = new THREE.Vector3(1, 1, 1), BIG = new THREE.Vector3(1.18, 1.18, 1.18), joint = v();
+const v = () => new THREE.Vector3(), a1 = v(), a2 = v(), a3 = v(), X = v(), Y = v(), Z = v(), M = new THREE.Matrix4(), M2 = new THREE.Matrix4(), MB = new THREE.Matrix4(), MC = new THREE.Matrix4(), MG = new THREE.Matrix4(), ML = new THREE.Matrix4(), ML2 = new THREE.Matrix4(), E = new THREE.Euler(), QQ = new THREE.Quaternion(), P = v(), ONE = new THREE.Vector3(1, 1, 1), BIG = new THREE.Vector3(1.18, 1.18, 1.18), joint = v();
 // Matrix with its -Y axis running from a to b and -Z leaning toward `front`.
 function seg(a, b, front, out) {
   Y.subVectors(a, b).normalize(); Z.copy(front).negate(); X.crossVectors(Y, Z); if (X.lengthSq() < 1e-6) X.set(1, 0, 0); X.normalize(); Z.crossVectors(X, Y);
@@ -79,7 +80,7 @@ const shapes = {}, share = (g) => { const o = new THREE.BufferGeometry(); for (c
 export class Divers {
   constructor(scene, max = MAX, fine = 0.55) {
     this.max = max; this.fine = fine; this.all = []; this.lay = new Layout(); this.k = 0; this.people = new Map(); this.who = null; this.scene = scene; this.mesh = {}; this.more = new Map(); this.guns = new Map(); this.st = new Map(); this.head = v();
-    const lin = (h) => [((h >> 16) & 255) / 255, ((h >> 8) & 255) / 255, (h & 255) / 255]; this.octo = new Map(); this.plain = SUITS.length + 1; const glove = (h) => lin(h).map((c) => c * c * 1.7); this.hands = { ...Object.fromEntries(Object.entries(KIND).map(([id, k]) => [id, glove(k.hand)])), ...Object.fromEntries(Object.entries(SUIT).map(([id, s]) => [id, glove(s[1])])) }; this.wears = [...Object.keys(KIND), ...Object.keys(SUIT)]; this.suits = [...SUITS, YOU, ...Object.values(KIND).map((k) => k.suit), ...Object.values(SUIT).map(([cloth, , flag]) => [flag, cloth])].map(([a, b]) => { const p = lin(a), q = lin(b); return [p.map((c) => c * c * 1.1), q.map((c) => c * c * 0.9)]; });
+    const lin = (h) => [((h >> 16) & 255) / 255, ((h >> 8) & 255) / 255, (h & 255) / 255]; this.octo = new Map(); this.plain = SUITS.length + 1; const glove = (h) => lin(h).map((c) => c * c * 1.7); this.hands = { ...Object.fromEntries(Object.entries(KIND).map(([id, k]) => [id, glove(k.hand)])), ...Object.fromEntries(Object.entries(SUIT).map(([id, s]) => [id, glove(s[1])])), [BOSS.skin]: glove(0x4a2c1c) }; this.wears = [...Object.keys(KIND), ...Object.keys(SUIT), BOSS.skin]; this.suits = [...SUITS, YOU, ...Object.values(KIND).map((k) => k.suit), ...Object.values(SUIT).map(([cloth, , flag]) => [flag, cloth]), [0xc01810, 0x2c2622]].map(([a, b]) => { const p = lin(a), q = lin(b); return [p.map((c) => c * c * 1.1), q.map((c) => c * c * 0.9)]; });
     for (const k in PARTS) { if (!shapes[k]) { const K = new Kit(); PARTS[k](K); shapes[k] = K.geometry(); } this.mesh[k] = this.#inst(share(shapes[k]), N_PER[k] * max); }
     this.bells = this.#inst(share(prop('bell')), max); this.cable = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.02, 0.02, 1, 6).translate(0, 0.5, 0), new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.6 }), max * 2); this.cable.frustumCulled = false; scene.add(this.cable);
   }
@@ -87,12 +88,13 @@ export class Divers {
     g.setAttribute('iTintA', new THREE.InstancedBufferAttribute(new Float32Array(n * 3).fill(1), 3)); g.setAttribute('iTintB', new THREE.InstancedBufferAttribute(new Float32Array(n * 3).fill(1), 3));
     const m = crowd(new THREE.InstancedMesh(g, material('diver'), n)); m.castShadow = m.receiveShadow = true; m.count = 0; this.scene.add(m); this.all.push(m); return m;
   }
-  #put(m, mat, s, tint) { const c = this.suits[s]; this.lay.add(m, mat, this.k, tint || c[0], c[1]); }
+  // Somebody bigger is posed at the usual size, and everything is then spread out from where they stand.
+  #put(m, mat, s, tint) { const c = this.suits[s]; if (this.big > 1) mat = ML2.multiplyMatrices(ML, mat); this.lay.add(m, mat, this.k, tint || c[0], c[1]); }
   #gun(id, finish) { const k = keyOf(id, finish); if (!this.guns.has(k)) this.guns.set(k, this.#inst(share(gunGeometry(id, finish).geometry), this.max)); return this.guns.get(k); }
   // A part or a bell in one of the finishes. Hardly anyone has one, so each is made when first needed, for one diver.
-  #fine(part, finish) { const k = `${part}*${finish}`; if (!this.more.has(k)) this.more.set(k, this.#inst(share(part === 'bell' ? prop(k) : dressed(part, finish)), 1)); return this.more.get(k); }
+  #fine(part, finish) { const k = `${part}*${finish}`; if (!this.more.has(k)) this.more.set(k, this.#inst(share(part === 'bell' ? prop(k) : dressed(part, finish)), N_PER[part] || 1)); return this.more.get(k); }
   // A part of whoever is being posed: a bone of a person, or one more of the shared shapes.
-  #part(k, i, mat, s, finish) { if (this.who) this.who.set(AS[k][i], mat); else this.#put(finish ? this.#fine(k, finish) : this.mesh[k], mat, s); }
+  #part(k, i, mat, s, finish) { if (this.who) this.who.set(AS[k][i], mat); else this.#put(this.iron ? this.#fine(k, BOSS.skin) : finish ? this.#fine(k, finish) : this.mesh[k], mat, s); }
   // The nth person of this name on the field, made the first time there is one.
   person(id, n = 0) { if (!this.people.has(id)) this.people.set(id, []); const l = this.people.get(id); while (l.length <= n) l.push(new Person(this.scene, id, this.fine)); return l[n]; }
   sharpen(id) { for (const p of this.people.get(id) || []) p.sharpen(); }
@@ -108,10 +110,11 @@ export class Divers {
     this.cable.count = 0; for (const o of this.octo.values()) o.used = false; for (const l of this.people.values()) l.n = 0;
     for (const d of list) {
       const w = suitOf(d.skin), who = personOf(d.skin), s = d.skin && !who ? this.plain + this.wears.indexOf(w || d.skin) : d.suitId % this.plain;
-      if (d.bell) { const b = d.bell; this.k = bay ? round(b.x, b.y, b.z, BELL) : 0; M.compose(P.set(b.x, b.y, b.z), QQ.setFromEuler(E.set(b.tx || 0, b.yaw || 0, b.tz || 0)), ONE); this.#put(d.dome ? this.#fine('bell', d.dome) : this.bells, M, s); if (b.falling) this.#wire(P.set(b.x, b.y + 2.8, b.z), 0.05); }
-      if (d === skip || d.state === 'bell' || d.state === 'gone') continue; this.k = bay ? round(d.x, d.y + 1, d.z, REACH) : 0; if (this.k === GONE) { if (d.state !== 'reel') continue; this.k = 1; }   // the line somebody is reeled in on goes a long way up
-      this.who = who ? this.person(d.skin, this.people.get(d.skin)?.n || 0) : null; if (who) this.people.get(d.skin).n++; this.#pose(d, s, w, dt, t); if (who) this.who.finish(dt, d.cheer > 0 ? 0.4 : 0);
+      this.big = 1; if (d.bell) { const b = d.bell; this.k = bay ? round(b.x, b.y, b.z, BELL) : 0; M.compose(P.set(b.x, b.y, b.z), QQ.setFromEuler(E.set(b.tx || 0, b.yaw || 0, b.tz || 0)), ONE); this.#put(d.dome ? this.#fine('bell', d.dome) : this.bells, M, s); if (b.falling) this.#wire(P.set(b.x, b.y + 2.8, b.z), 0.05); }
+      if (d === skip || d.state === 'bell' || d.state === 'gone') continue; const big = (this.big = d.big || 1); this.k = bay ? round(d.x, d.y + big, d.z, REACH * big) : 0; if (this.k === GONE) { if (d.state !== 'reel') continue; this.k = 1; }   // the line somebody is reeled in on goes a long way up
+      this.who = who ? this.person(d.skin, this.people.get(d.skin)?.n || 0) : null; if (who) this.people.get(d.skin).n++; this.iron = d.skin === BOSS.skin; if (big > 1) ML.makeScale(big, big, big).setPosition(d.x * (1 - big), d.y * (1 - big), d.z * (1 - big)); this.#pose(d, s, w, dt, t); if (who) this.who.finish(dt, d.cheer > 0 ? 0.4 : 0);
     }
+    this.iron = false;
     for (const l of this.people.values()) l.forEach((p, i) => { if (!(p.mesh.visible = i < l.n)) p.at = null; });
     this.lay.settle(this.all); for (const o of this.octo.values()) if (o.on !== o.used) o.show(o.used); this.cable.instanceMatrix.needsUpdate = true; this.cable.visible = this.cable.count > 0;
   }
@@ -132,11 +135,12 @@ export class Divers {
     // Body frame at the hips.
     MB.compose(P.set(d.x, by + hip, d.z), QQ.setFromEuler(E.set(rx, turn, rz, 'YXZ')), ONE); this.#part('hips', 0, MB, s);
     const twist = angDiff(q.legs, d.yaw), nod = reel ? 0.35 : clamp(d.pitch, -1.2, 1.2);
-    M.compose(P.set(0, 0.03, 0), QQ.setFromEuler(E.set(-q.lean + nod * 0.22 * q.aim - q.flinch * 0.25 - (mv ? mv.lean * k : 0), twist * 0.85 + (mv ? mv.twist * k : 0), Math.sin(q.ph) * 0.04 * q.mv + (mv ? mv.side * k : 0), 'YXZ')), ONE); MC.multiplyMatrices(MB, M); this.#part('torso', 0, MC, s, w); const oct = d.skin && !w && !this.who;
+    M.compose(P.set(0, 0.03, 0), QQ.setFromEuler(E.set(-q.lean + nod * 0.22 * q.aim - q.flinch * 0.25 - (mv ? mv.lean * k : 0), twist * 0.85 + (mv ? mv.twist * k : 0), Math.sin(q.ph) * 0.04 * q.mv + (mv ? mv.side * k : 0), 'YXZ')), ONE); MC.multiplyMatrices(MB, M); this.#part('torso', 0, MC, s, w); const oct = d.skin && !w && !this.who && !this.iron;
+    if (this.iron) this.#put(this.#fine('screw', BOSS.skin), M2.multiplyMatrices(MC, M.compose(P.set(0, 0.235, 0.41), QQ.setFromEuler(E.set(0, 0, t * (3 + sp * 2.4))), ONE)), s);
     if (!oct && (!this.who || d.mates?.length)) { this.#put(this.who ? m.mast : m.pole, MC, s); M.compose(this.who ? P.set(0.305, 0.862, 0.194) : P.set(0.125, 0.86, 0.285), QQ.setFromEuler(E.set(0, -1.2 + Math.sin(t * 5 + d.id) * 0.25 - Math.min(1.1, sp * 0.1), Math.sin(t * 7 + d.id) * 0.08, 'YXZ')), ONE); M2.multiplyMatrices(MC, M); this.#put(m.flag, M2, s); }
     // Helmet looks where they look.
     a3.set(0, 0.475, 0).applyMatrix4(MC); M.compose(a3, QQ.setFromEuler(E.set(nod * 0.8 + (reel ? Math.sin(d.reelT * 3) * 0.15 : 0), d.yaw + (reel ? rz : 0), 0, 'YXZ')), ONE); if (mv) M.multiplyMatrices(MC, M2.compose(P.set(0, 0.475, 0), QQ.setFromEuler(E.set(mv.nod * k, mv.look * k, 0, 'YXZ')), ONE)); if (oct) { const o = this.wear(d.skin); o.used = true; o.update(real, t, M, MC, { cheer: d.cheer > 0 && !mv?.air ? 1 : 0, loose: reel ? 1 : 0 }); } else this.#part('helmet', 0, M, s, w); this.head.copy(a3);
-    if (reel) this.#wire(P.set(a3.x, a3.y + 0.42, a3.z), 0.013);
+    if (reel) this.#wire(P.set(a3.x, d.y + (a3.y + 0.42 - d.y) * this.big, a3.z), 0.013);
     this.#legs(d, q, s, reel); this.#arms(d, q, s, w, dt, t, reel, sp);
   }
 

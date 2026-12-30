@@ -7,8 +7,11 @@ export const GUNS = {
   marlin: { name: 'Marlin', kind: 'Rifle', ammo: 'heavy', dmg: 28, head: 1.7, rate: 6.2, mag: 30, reload: 2.2, hip: 1.35, ads: 0.24, bloom: 0.2, auto: true, kick: 0.78, side: 0.26, near: 48, far: 110, low: 0.62, zoom: 1.45, adsT: 0.19, move: 0.96, range: [12, 48], price: 3 },
   grouper: { name: 'Grouper', kind: 'Shotgun', ammo: 'shells', dmg: 9, pellets: 10, head: 1.35, rate: 1.1, mag: 6, reload: 0.5, single: true, hip: 4.3, ads: 3.4, bloom: 0, auto: false, kick: 4.6, side: 0.8, near: 9, far: 26, low: 0.22, zoom: 1.12, adsT: 0.18, move: 0.96, range: [2, 10], price: 2 },
   longfin: { name: 'Longfin', kind: 'Sniper', ammo: 'bolts', dmg: 95, head: 2.2, rate: 0.75, mag: 5, reload: 2.6, hip: 5, ads: 0.0, bloom: 0, auto: false, kick: 5.2, side: 0.9, near: 300, far: 400, low: 1, zoom: 4, scope: true, adsT: 0.28, move: 0.9, range: [30, 90], price: 3 },
+  // Fires a torpedo, which swims straight on and blows up on whatever it meets. swim: metres a second. r: how far the blast reaches. wall: what it does to a breakwater.
+  mako: { name: 'Mako', kind: 'Torpedo launcher', ammo: 'torps', dmg: 88, head: 1, rate: 0.9, mag: 1, reload: 2.5, hip: 0.7, ads: 0.1, bloom: 0, auto: false, kick: 5.6, side: 1.1, near: 300, far: 90, low: 1, zoom: 1.3, adsT: 0.24, move: 0.88, range: [9, 42], price: 4, swim: 34, r: 5.2, wall: 380 },
 };
-export const GUN_IDS = Object.keys(GUNS);
+// ARMS: every gun there is. GUN_IDS: those that come in finishes to win. The launcher is only ever found on the sand.
+export const ARMS = Object.keys(GUNS), GUN_IDS = ARMS.filter((g) => !GUNS[g].swim);
 export const KNIFE = { name: 'Shucker', dmg: 45, back: 1.6, reach: 2.1, rate: 2.1 };
 
 // Loot grades, flown as signal flags: white, blue, red, yellow.
@@ -24,6 +27,7 @@ export const AMMO = {
   heavy: { name: 'Heavy rounds', tin: 30, max: 150, start: 0 },
   shells: { name: 'Shells', tin: 6, max: 30, start: 0 },
   bolts: { name: 'Bolts', tin: 5, max: 20, start: 0 },
+  torps: { name: 'Torpedoes', tin: 2, max: 8, start: 0 },
 };
 export const AMMO_IDS = Object.keys(AMMO);
 
@@ -41,7 +45,7 @@ export const ITEM_IDS = Object.keys(ITEMS), HEALS = ITEM_IDS.filter((k) => ITEMS
 // so that it is always under the same key. guns: how many you pick up just by walking over them; beyond that you have to ask.
 // order: the places as they are on screen, from left to right, under the keys 1 to 9 and then 0.
 export const BAG = { size: 10, guns: 3, home: { small: 4, big: 5, wrap: 6, med: 7, charge: 8, wall: 9 }, start: { small: 1, med: 1, wall: 1 }, order: [1, 2, 3, 0, 4, 5, 6, 7, 8, 9] };
-export const CHARGE = { dmg: 95, r: 6.2, fuse: 1.9, speed: 19 };
+export const CHARGE = { dmg: 95, r: 6.2, fuse: 1.9, speed: 19, wall: 260 };
 export const WALL = { w: 3.2, h: 2.15, d: 0.34, hp: 250, rise: 0.32 };
 
 // The sea comes in five steps: wait, then close to the next radius.
@@ -60,6 +64,9 @@ export const PLAYERS = 20;
 // last on the ground without help, less each time. reach: how close you have to be to help.
 // guard: how much of the damage your crewmates take while you are the one on the ground, so that they can get to you.
 export const CREW = { size: 4, names: ['Alfa', 'Bravo', 'Charlie', 'Delta', 'Echo'], suits: [19, 0, 5, 2, 3], help: 4, up: 40, guard: 0.45, air: [45, 30, 18], reach: 2.5 };
+// One rival in every dive is the boss: bigger, tougher (see SKILL), and waiting at one of the named places with the best guns there are.
+// big: how much bigger than anybody else. keep: how far from that place the boss will go for something, and sees: from how far off a fight starts.
+export const BOSS = { name: 'The Dredger', skin: 'dredger', big: 1.16, keep: 20, sees: 30, guns: [['mako', 3], ['marlin', 2]], ammo: { torps: 7, heavy: 120 }, items: { big: 2, med: 1, charge: 2, wall: 2 } };
 export const NAMES = ['Barnaby', 'Old Kettle', 'Pickle', 'Mrs. Tansy', 'Dogfish', 'Wick', 'Moss', 'Juno Reef', 'Tollan', 'Bosun Bea', 'Captain Nim', 'Eel', 'Salt', 'Cobble', 'Marlow', 'Sprocket', 'Ferris', 'Oona', 'Quill', 'Hob'];
 
 // Suit and helmet colours for the other divers (linear light).
@@ -129,10 +136,11 @@ export const toGo = (k, { wins, dives, days, owned = [] }) => (k.by === 'season'
 
 // Measured over 60 solo matches each with a stand-in player: an ordinary one wins about 8 in 10 calm dives, 3 in 10 choppy ones and
 // 1 in 25 in a gale; a beginner about 8 in 10 calm ones and 1 or 2 in 10 choppy ones. 'open' and 'first' are the gentler first minute.
+// boss: the health and the shield of the boss. Everybody else starts with 100 and 50.
 export const SKILL = {
-  calm: { name: 'Calm', err: 2.2, react: 1.3, toYou: 0.36, onYou: 1, burst: 0.75, sight: 0.75, open: 0.5, first: 1, mercy: 9 },
-  choppy: { name: 'Choppy', err: 1.5, react: 0.85, toYou: 0.55, onYou: 2, burst: 1, sight: 0.95, open: 0.5, first: 1, mercy: 1.15 },
-  gale: { name: 'Gale', err: 1.1, react: 0.6, toYou: 0.7, onYou: 3, burst: 1.2, sight: 1.1, open: 0.85, first: 2, mercy: 0.95 },
+  calm: { name: 'Calm', err: 2.2, react: 1.3, toYou: 0.36, onYou: 1, burst: 0.75, sight: 0.75, open: 0.5, first: 1, mercy: 9, boss: [100, 100] },
+  choppy: { name: 'Choppy', err: 1.5, react: 0.85, toYou: 0.55, onYou: 2, burst: 1, sight: 0.95, open: 0.5, first: 1, mercy: 1.15, boss: [150, 150] },
+  gale: { name: 'Gale', err: 1.1, react: 0.6, toYou: 0.7, onYou: 3, burst: 1.2, sight: 1.1, open: 0.85, first: 2, mercy: 0.95, boss: [200, 200] },
 };
 // Where you play, if you want it on the wins board. Dives have no server, so this changes nothing in them.
 export const REGIONS = { nae: 'NA East', naw: 'NA West', sa: 'South America', eu: 'Europe', me: 'Middle East', af: 'Africa', as: 'Asia', oc: 'Oceania' }, regionOf = (x) => (typeof x === 'string' && Object.hasOwn(REGIONS, x) ? x : '');

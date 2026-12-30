@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { AMMO, BAG, CREW, GUNS, ITEMS, KNIFE, PRIZE, TIERS } from './data.js';
 import { keyOf } from './guns.js';
 import { PLACES } from './terrain.js';
-import { clamp, hyp, sat, TAU } from './util.js';
+import { clamp, hyp, rng, sat, TAU } from './util.js';
 
 const $ = (id) => document.getElementById(id);
 const say = (el, s) => { s = String(s); if (el._t !== s) { el._t = s; el.textContent = s; } };
@@ -16,6 +16,15 @@ export const nth = (n) => `${n}${n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 's
 const called = (s) => (s.kind === 'gun' ? `${TIERS[s.tier].name} ${GUNS[s.gun || s.id].name}` : ITEMS[s.kind].name);
 // How many seconds of air somebody on the ground has left.
 const airOf = (a) => Math.ceil((a.air / 100) * CREW.air[Math.min(Math.max(a.falls, 1), 3) - 1]);
+// Cracks in the visor: splits that run out from where it was hit and get thinner, some of them forking, with a few chips of glass close in. On a square of 400, struck at (cx, cy). Gives back the splits and the chips.
+const crack = (seed, cx, cy, reach) => {
+  const r = rng(seed), n = 13, rays = [], cuts = [], bits = [], at = (x, y) => `${x.toFixed(1)} ${y.toFixed(1)}`;
+  const split = (x, y, a, L, w, steps, forks) => { const p = [[x, y]], one = [], two = []; for (let k = 1; k <= steps; k++) { a += r.range(-0.2, 0.2) + (r() < 0.25 ? r.range(-0.4, 0.4) : 0); const l = (L / steps) * r.range(0.6, 1.4); x += Math.cos(a) * l; y += Math.sin(a) * l; p.push([x, y]); if (forks && k > 1 && k < steps && r() < 0.42) split(x, y, a + r.sign() * r.range(0.35, 0.8), L * r.range(0.16, 0.4), w * 0.55, 3, false); }
+    p.forEach(([u, v], k) => { const [b, c] = p[Math.max(0, k - 1)], [e, f] = p[Math.min(steps, k + 1)], t = Math.hypot(e - b, f - c) || 1, h = (w * (1 - k / steps)) / 2; one.push(at(u - ((f - c) / t) * h, v + ((e - b) / t) * h)); two.unshift(at(u + ((f - c) / t) * h, v - ((e - b) / t) * h)); }); cuts.push(`M${one.join('L')}L${two.join('L')}Z`); return p; };
+  let a = r() * TAU; for (let i = 0; i < n; i++) { a += (TAU / n) * r.range(0.45, 1.55); rays.push(split(cx, cy, a, reach * (r() < 0.3 ? r.range(0.7, 1) : r.range(0.2, 0.55)), r.range(1.8, 3.4), 7, true)); }
+  for (let i = 0; i < n; i++) if (r() < 0.55) { const p = rays[i], q = rays[(i + 1) % n]; bits.push(`M${at(cx, cy)}L${at(...p[1])}L${at(...q[1])}Z`); if (r() < 0.45) { const [x, y] = p[2], [u, v] = q[2], j = r.range(-5, 5); cuts.push(`M${at(x, y)}L${at((x + u) / 2 + j, (y + v) / 2 - j)}L${at(u, v)}L${at((x + u) / 2 + j + 1.1, (y + v) / 2 - j + 1.1)}Z`); } }
+  return [cuts.join(''), bits.join('')];
+};
 const SPAN = 300, PX = 4;   // metres across the chart, and its pixels per metre
 
 // The chart is the one you would have sailed by when all this was under water:
@@ -38,6 +47,7 @@ export class Hud {
   constructor(cam) {
     this.cam = cam; this.root = $('hud'); this.v = new THREE.Vector3(); this.nums = []; this.arcs = []; this.feed = []; this.markT = 0; this.frame = 0; this.act = 'E'; this.w = innerWidth; this.h = innerHeight; this.rows = []; this.gx = $('compass').getContext('2d'); this.mx = $('map').getContext('2d'); this.bx = $('big').querySelector('canvas').getContext('2d'); this.fire = [];
     for (let i = 0; i < 26; i++) { const e = el('b', $('nums')); e.style.opacity = 0; this.nums.push({ e, t: 9, who: null, sum: 0 }); } for (let i = 0; i < 5; i++) this.arcs.push({ e: el('i', $('arcs')), t: 9, x: 0, z: 0 });
+    this.glass = [[7, 372, 190], [21, 26, 230], [40, 200, 24], [64, 200, 200]].map(([seed, x, y], i) => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), [cuts, bits] = crack(seed, x, y, i === 3 ? 200 : 340); s.setAttribute('viewBox', '0 0 400 400'); for (const [c, d] of [['bits', bits], ['dark', cuts], ['', cuts]]) { const p = document.createElementNS(s.namespaceURI, 'path'); p.setAttribute('d', d); p.setAttribute('class', c); s.append(p); } $('glass').append(s); return s; }); this.crackT = 0;
     this.marks = PLACES.map((p) => { const e = el('span', $('marks')); e.textContent = p.name; e.style.opacity = 0; return { e, p }; });
     // The bag, all ten places: guns and the knife in one group, the rest in another, which small screens put somewhere else.
     const hand = el('div', $('slots'), 'hand'), pack = el('div', $('slots'), 'pack'); this.slots = BAG.order.map((n, i) => { const e = el('button', i < 4 ? hand : pack); e.dataset.act = `s${n}`; e.tabIndex = -1; const c = el('canvas', e); c.width = 150; c.height = 100; return { e, n, x: c.getContext('2d'), b: el('b', e), k: el('kbd', e), num: (i + 1) % 10, key: '?' }; });
@@ -47,7 +57,7 @@ export class Hud {
   hold(kind) { this.pad = kind === 'pad'; this.act = this.pad ? 'X' : 'E'; for (const s of this.slots) s.key = '?'; }
   setup({ chart, thumbs }) { this.chart = chart; this.thumbs = thumbs; }
   reset(g, knife) {
-    this.g = g; this.knife = knife; this.#crew(g); for (const s of this.slots) s.key = '?'; for (const n of this.nums) { n.t = 9; n.e.style.opacity = 0; } for (const a of this.arcs) { a.t = 9; a.e.style.opacity = 0; } for (const f of this.feed) f.e.remove(); this.feed.length = 0; this.fire.length = 0; for (const id of ['say', 'toast', 'got', 'prompt', 'use', 'scope', 'big']) flip($(id), 'on', false); flip(document.querySelector('#pad .act'), 'on2', false); this.sayT = this.toastT = this.gotT = 0; this.place = null; this.got = []; for (const m of this.marks) m.e.style.opacity = 0; $('mark').style.opacity = 0; this.markT = 0; flip(this.root, 'floored', false); flip($('use'), 'air', false); css($('ping'), 'opacity', '0');
+    this.g = g; this.knife = knife; this.#crew(g); for (const s of this.slots) s.key = '?'; for (const n of this.nums) { n.t = 9; n.e.style.opacity = 0; } for (const a of this.arcs) { a.t = 9; a.e.style.opacity = 0; } for (const f of this.feed) f.e.remove(); this.feed.length = 0; this.fire.length = 0; for (const id of ['say', 'toast', 'got', 'prompt', 'use', 'scope', 'big']) flip($(id), 'on', false); flip(document.querySelector('#pad .act'), 'on2', false); this.sayT = this.toastT = this.gotT = 0; this.place = null; this.got = []; for (const m of this.marks) { const b = g.boss.post.id === m.p.id; m.e.style.opacity = 0; if (!!m.boss !== b) { m.boss = b; m.w = m.h = 0; m.e.textContent = m.p.name; if (b) el('small', m.e).textContent = g.boss.name; } } this.crackT = 0; for (const s of this.glass) flip(s, 'on', false); $('mark').style.opacity = 0; this.markT = 0; flip(this.root, 'floored', false); flip($('use'), 'air', false); css($('ping'), 'opacity', '0');
   }
 
   // ---- messages --------------------------------------------------------------------
@@ -61,6 +71,10 @@ export class Hud {
   }
   // Today's challenge, one line under the chart. p: how it stands, or nothing to hide the line.
   goal(goal, p) { const e = $('goal'), [, text, n] = e.children; flip(e, 'on', !!p); if (!p) return; flip(e, 'done', p.done); flip(e, 'off', p.off && !p.done); say(text, p.done ? 'Challenge done' : p.off ? 'Off for this dive' : goal.hud); say(n, p.done || p.off || p.need < 2 ? '' : `${p.n}/${p.need}`); }
+  // Something hit you hard: a star in the glass, off to one side, that is gone again in a moment. blue: that was your shield.
+  crunch(blue) { const s = this.glass[3], l = Math.random() < 0.5; s.style.left = `${l ? 12 + Math.random() * 14 : 74 + Math.random() * 14}%`; s.style.top = `${24 + Math.random() * 40}%`; s.style.rotate = `${Math.round(Math.random() * 360)}deg`; s.classList.toggle('blue', !!blue); flip(s, 'on', true); this.crackT = 0.7; }
+  // The rest of them follow your health, and close up as you heal.
+  #visor(dt, a, on) { const L = [60, 35, 15]; for (let i = 0; i < 3; i++) flip(this.glass[i], 'on', on && a && (a.hp < L[i] || a.state === 'felled')); if (this.crackT > 0 && ((this.crackT -= dt) <= 0 || !on)) { this.crackT = 0; flip(this.glass[3], 'on', false); } }
   mark(kind) { const m = $('mark'); m.setAttribute('class', kind); this.markT = kind === 'kill' ? 0.45 : 0.22; this.markL = this.markT; }
   // Hits on the same diver in quick succession add up into one number.
   number(o) { let n = this.nums.find((q) => q.who === o.v && q.t < 0.5); if (!n) { n = this.nums.reduce((a, b) => (b.t > a.t ? b : a)); n.sum = 0; n.who = o.v; n.side = (Math.random() - 0.5) * 26; n.head = false; } n.t = 0; n.sum += o.d; n.x = o.x; n.y = o.y + 0.25; n.z = o.z; n.head ||= !!o.head; const c = n.head ? 'head' : o.suit > 0 ? 'suit' : ''; if (n.e.className !== c) n.e.className = c; say(n.e, n.sum); }
@@ -81,6 +95,10 @@ export class Hud {
     g.fillStyle = 'rgba(6,64,78,.78)'; g.beginPath(); g.rect(0, 0, size, size); g.arc(X(t.x), Y(t.z), Math.max(0, t.r * s), 0, TAU, true); g.fill(); g.strokeStyle = '#0b8fa6'; g.lineWidth = big ? 7 : 6; g.beginPath(); g.arc(X(t.x), Y(t.z), Math.max(0, t.r * s), 0, TAU); g.stroke();
     if (t.mode !== 'done' && t.to.r > 1) { g.strokeStyle = '#c0187a'; g.lineWidth = big ? 5 : 4; g.setLineDash(big ? [16, 10] : [12, 8]); g.beginPath(); g.arc(X(t.to.x), Y(t.to.z), t.to.r * s, 0, TAU); g.stroke(); g.setLineDash([]); if (a && hyp(a.x - t.to.x, a.z - t.to.z) > t.to.r) { g.lineWidth = 3; g.beginPath(); g.moveTo(X(a.x), Y(a.z)); g.lineTo(X(t.to.x), Y(t.to.z)); g.stroke(); } }
     if (big) { g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.font = '800 38px "Big Shoulders Stencil",Impact,sans-serif'; for (const p of PLACES) { const x = X(p.x), y = Y(p.z), n = p.name.toUpperCase(); g.lineWidth = 9; g.strokeStyle = 'rgba(252,252,246,.92)'; g.strokeText(n, x, y); g.fillStyle = '#10262b'; g.fillText(n, x, y); } }
+    const lair = this.lair; if (lair) { // a red helmet with horns: where the boss is, or which way
+      const r = big ? 19 : 17, x = clamp(X(lair.x), r * 1.5, size - r * 1.5), y = clamp(Y(lair.z), r * 1.9, size - r * 1.3) - (big ? 44 : 0); g.fillStyle = '#d3202f'; g.strokeStyle = '#fff'; g.lineWidth = 4; g.lineJoin = 'round'; g.beginPath(); g.moveTo(x - r * 1.3, y - r * 1.45); g.quadraticCurveTo(x - r * 1.5, y - r * 0.3, x - r * 0.96, y - r * 0.1); g.arc(x, y, r, Math.PI * 1.03, Math.PI * -0.03, true); g.quadraticCurveTo(x + r * 1.5, y - r * 0.3, x + r * 1.3, y - r * 1.45); g.quadraticCurveTo(x + r * 1.1, y - r * 0.8, x + r * 0.5, y - r * 0.86); g.quadraticCurveTo(x, y - r * 1.12, x - r * 0.5, y - r * 0.86); g.quadraticCurveTo(x - r * 1.1, y - r * 0.8, x - r * 1.3, y - r * 1.45); g.closePath(); g.stroke(); g.fill();
+      g.fillStyle = '#fff'; for (const s of [-1, 1]) { g.beginPath(); g.ellipse(x + s * r * 0.4, y + r * 0.02, r * 0.25, r * 0.16, s * 0.4, 0, TAU); g.fill(); }
+    }
     for (const f of this.fire) if (f.a.alive) { const x = clamp(X(f.a.x), 12, size - 12), y = clamp(Y(f.a.z), 12, size - 12), r = big ? 11 : 10; g.globalAlpha = sat(2.4 - f.t * 1.2); g.fillStyle = '#d3202f'; g.strokeStyle = '#fff'; g.lineWidth = 2.5; g.beginPath(); g.moveTo(x, y - r); g.lineTo(x + r, y); g.lineTo(x, y + r); g.lineTo(x - r, y); g.closePath(); g.fill(); g.stroke(); g.globalAlpha = 1; }
     const arrow = (x, z, w, color, r) => { g.save(); g.translate(X(x), Y(z)); g.rotate(-w); g.fillStyle = color; g.strokeStyle = '#10262b'; g.lineWidth = 4; g.lineJoin = 'round'; g.beginPath(); g.moveTo(0, -r); g.lineTo(r * 0.72, r * 0.8); g.lineTo(0, r * 0.38); g.lineTo(-r * 0.72, r * 0.8); g.closePath(); g.stroke(); g.fill(); g.restore(); };
     const o = this.#order(a); if (o) { const x = clamp(X(o.x), 16, size - 16), y = clamp(Y(o.z), 16, size - 16); g.lineWidth = 9; g.strokeStyle = '#10262b'; g.beginPath(); g.arc(x, y, 13, 0, TAU); g.stroke(); g.lineWidth = 5; g.strokeStyle = o.who ? '#ff4a4f' : '#ffc800'; g.stroke(); }
@@ -93,6 +111,15 @@ export class Hud {
   #crew(g) {
     const box = $('crew'), tags = $('tags'), L = g.you?.mates || []; box.replaceChildren(); tags.replaceChildren(); document.body.classList.toggle('crewed', L.length > 0);
     this.rows = L.map((m) => { const li = el('li', box), name = el('b', li); el('small', li).textContent = 'bot'; const s = el('em', li), bar = el('i', li), fill = el('u', bar), t = el('span', tags), tn = el('b', t), far = el('small', t); name.textContent = tn.textContent = m.name; t.style.opacity = 0; return { m, li, s, fill, t, far }; });
+    const e = el('span', tags, 'boss'), bar = (c) => el('u', el('i', e, c)); el('b', e).textContent = g.boss.name; this.chief = { e, suit: bar('suit'), hp: bar('hp') }; e.style.opacity = 0; this.sees = false;
+  }
+  // The place the boss is looking after, for as long as it does.
+  get lair() { const b = this.g.boss; return (b?.alive && b.brain?.home) || null; }
+  // The boss's name, shield and health, over its head whenever you can see it.
+  #chief(a, o) {
+    const { g } = this, b = g.boss, { e, suit, hp } = this.chief; if (this.frame % 5 === 0) this.sees = !!a && a !== b && !o.drop && !o.card && !o.scoped && (b.state === 'live' || b.state === 'felled') && hyp(b.x - a.x, b.z - a.z) < 75 && g.sight(a.x, a.y + a.h - 0.15, a.z, b.x, b.y + b.h * b.big, b.z);
+    const p = this.sees && b.alive ? this.v.set(b.x, b.y + b.h * b.big + 0.5, b.z).project(this.cam) : null, on = p && p.z < 1 && Math.abs(p.x) < 0.97 && p.y > -1; css(e, 'opacity', on ? '1' : '0'); if (!on) return; const [H, U] = g.skill.boss; css(suit, 'transform', `scaleX(${sat(b.suit / U).toFixed(3)})`); css(hp, 'transform', `scaleX(${sat(b.hp / H).toFixed(3)})`);
+    e.style.transform = `translate(${((p.x * 0.5 + 0.5) * this.w).toFixed(1)}px,${Math.max((0.5 - p.y * 0.5) * this.h, this.h * 0.22).toFixed(1)}px) translate(-50%,-100%)`;
   }
   // Where you last pointed, for as long as your crew still cares.
   #order(a) { const { g } = this, o = g.order; return o && g.t - o.t < (o.who ? 12 : 30) && (!o.who || o.who.state === 'live') && !(a?.you && !o.who && hyp(a.x - o.x, a.z - o.z) < 3) ? o : null; }
@@ -132,7 +159,7 @@ export class Hud {
     for (const f of this.fire) f.t += dt; this.fire = this.fire.filter((f) => f.t < 2);
     for (let i = this.feed.length - 1; i >= 0; i--) { const f = this.feed[i]; f.t += dt; flip(f.e, 'gone', f.t > 6); if (f.t > 6.6) { f.e.remove(); this.feed.splice(i, 1); } }
     if (this.sayT > 0 && (this.sayT -= dt) <= 0) flip($('say'), 'on', false); if (this.toastT > 0 && (this.toastT -= dt) <= 0) flip($('toast'), 'on', false); if (this.gotT > 0 && (this.gotT -= dt) <= 0) flip($('got'), 'on', false);
-    if (this.rows.length) this.#mates(a, o); if (a && !o.drop && a.alive) this.#you(dt, a, o);
+    if (this.rows.length) this.#mates(a, o); this.#chief(a, o); this.#visor(dt, a, o.strong); if (a && !o.drop && a.alive) this.#you(dt, a, o);
     // Floating numbers.
     for (const n of this.nums) { if (n.t > 1) continue; n.t += dt; const p = this.v.set(n.x, n.y, n.z).project(this.cam), on = p.z < 1 && n.t < 0.95; css(n.e, 'opacity', on ? sat((0.95 - n.t) * 4).toFixed(2) : '0'); if (on) { const pop = 1 + 0.45 * sat(1 - n.t * 9), x = (p.x * 0.5 + 0.5) * this.w + n.side + 16, y = (0.5 - p.y * 0.5) * this.h - n.t * 34; n.e.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) scale(${pop.toFixed(2)})`; } }
     if (this.markT > 0) { this.markT -= dt; const m = $('mark'), q = sat(this.markT / this.markL); m.style.opacity = Math.min(1, q * 2).toFixed(2); m.style.transform = `scale(${(0.82 + 0.34 * q).toFixed(3)})`; }
@@ -144,14 +171,14 @@ export class Hud {
       s.key = key; flip(s.e, 'none', !key); css(s.e, 'border-color', gun ? TIERS[w.tier].color : I?.suit ? 'var(--blue)' : I?.heal ? 'var(--white)' : 'rgba(247,244,234,.3)'); s.e.setAttribute('aria-label', !s.n ? PRIZE[this.knife]?.name || KNIFE.name : w ? called(w) : 'Empty'); say(s.k, this.pad ? (I ? { charge: 'LB', wall: 'RB' }[w.kind] || '▲' : '') : s.num);
       s.x.clearRect(0, 0, 150, 100); if (pic) { const im = this.thumbs.get(pic), k = Math.min(146 / im.width, 96 / im.height); s.x.drawImage(im, 75 - (im.width * k) / 2, 50 - (im.height * k) / 2, im.width * k, im.height * k); }
     }
-    const A = $('ammo'), w = a.slot, gd = w && GUNS[w.id]; say(A.children[0], w ? w.mag : ''); say(A.children[1], w ? a.ammo[gd.ammo] : ''); say(A.children[2], w ? (a.reloadT > 0 ? 'Reloading' : w.mag === 0 && a.ammo[gd.ammo] === 0 ? 'Out of rounds' : AMMO[gd.ammo].name) : PRIZE[this.knife]?.name || KNIFE.name); flip(A, 'dry', w && w.mag <= gd.mag * 0.2);
+    const A = $('ammo'), w = a.slot, gd = w && GUNS[w.id]; say(A.children[0], w ? w.mag : ''); say(A.children[1], w ? a.ammo[gd.ammo] : ''); say(A.children[2], w ? (a.reloadT > 0 ? 'Reloading' : w.mag === 0 && a.ammo[gd.ammo] === 0 ? (gd.swim ? 'No torpedoes' : 'Out of rounds') : AMMO[gd.ammo].name) : PRIZE[this.knife]?.name || KNIFE.name); flip(A, 'dry', w && w.mag <= gd.mag * 0.2);
     const c = $('aim'); css(c, '--g', `${Math.round(o.spread)}px`); flip(c, 'foe', o.foe); flip(c, 'off', o.scoped || (w && a.ads > 0.55) || a.mantle || a.use); flip(c, 'dot', !w || a.running); flip($('scope'), 'on', o.scoped);
     const u = $('use'), fell = a.state === 'felled', h = fell && a.helper?.use ? a.helper : null, use = h ? h.use : a.use; flip(this.root, 'floored', fell); flip(u, 'on', fell || !!use); flip(u, 'air', fell && !h);
     if (use || fell) { u.children[0].style.width = `${(sat(use ? use.t : a.air / 100) * 100).toFixed(1)}%`; say(u.children[1], h ? `${h.name} is helping you up` : fell ? `${airOf(a)} s of air left` : use.mate ? `Helping ${use.mate.name} up` : ITEMS[use.id].name); }
     for (const q of this.arcs) { if (q.t > 1.6) continue; q.t += dt; css(q.e, 'opacity', sat((1.5 - q.t) * 1.6).toFixed(2)); q.e.style.transform = `rotate(${(Math.atan2(q.x - a.x, -(q.z - a.z)) + o.yaw).toFixed(3)}rad)`; }
     const f = o.offer; if (!f) this.prompt('', ''); else if (f.type === 'mate') this.prompt(this.act, `Help ${f.o.name} up`, `Takes ${CREW.help} seconds`); else if (f.type === 'chest') this.prompt(this.act, 'Open the chest'); else { const l = f.o, k = this.g.trade(a, l); this.prompt(this.act, `${k ? 'Swap for' : 'Take'} the ${called(l)}`, k ? `You leave your ${called(a.bag[k])}` : l.kind === 'gun' ? GUNS[l.gun].kind : ITEMS[l.kind].what); }
     // Name of the place you have just walked into.
-    if (this.frame % 20 === 0 && !o.card) { let p = null; for (const q of PLACES) if (hyp(a.x - q.x, a.z - q.z) < q.r) p = q; if (p && p !== this.place && !(this.sayT > 0)) this.shout(p.name, '', 2.2); if (p) this.place = p; }
+    if (this.frame % 20 === 0 && !o.card) { let p = null; for (const q of PLACES) if (hyp(a.x - q.x, a.z - q.z) < q.r) p = q; if (p && p !== this.place && !(this.sayT > 0)) { const b = this.lair?.id === p.id; this.shout(p.name, b ? `${this.g.boss.name} guards the best guns here` : '', b ? 3.2 : 2.2); } if (p) this.place = p; }
   }
   // Landmark names while dropping.
   names(on) {

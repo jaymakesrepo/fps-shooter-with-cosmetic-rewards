@@ -2,6 +2,8 @@
 
 **Slackwater** is a first-person battle royale that runs in a web browser. Twenty divers drop in brass bells onto a seabed the tide has left dry. The sea comes back in a ring, and the last one dry wins.
 
+One rival in every dive is the boss, The Dredger: bigger, much tougher, and waiting at a different place each time with the best guns in the bay. Beat it and they are yours. Its launcher, the Mako, fires torpedoes, and you may also find one in a chest.
+
 Your bag holds ten things: a knife, guns, small and big shields, kelp wraps, med kits, depth charges and breakwaters. What you find goes into it as you walk over it, and when it is full you choose what to swap.
 
 Dive solo against 19 rivals, or in a crew of four against four other crews. In a crew, a diver who runs out of health goes down first, and a crewmate can still help them up. Every diver but you is a bot, your crewmates included.
@@ -14,7 +16,7 @@ A new season begins every month, with its own light and weather. Every dive earn
 
 All prizes are for looks only: none makes you stronger, and there is nothing to buy.
 
-Made for ages 10 and up: cartoon action, no blood. That is a description, not an official rating.
+Made for ages 13 and up: shooting, explosions and a boss, but no blood. That is a description, not an official rating. Younger players can play too: nothing asks your age, the rivals can be set to Calm, and Settings can turn the strong hit effects off.
 
 Made with Claude Code.
 
@@ -72,7 +74,7 @@ Touch screens and gamepads work too.
 | `src/options.js`, `src/picture.js`, `src/post.js` | The settings, how much is drawn and how often, and the finishing touches on the picture |
 | `src/terrain.js`, `src/world.js`, `src/sea.js`, `src/growth.js` | The seabed, wrecks, water and plants |
 | `src/sight.js` | Leaves out what cannot be seen, shadows included, so there is less to draw |
-| `src/guns.js`, `src/divers.js`, `src/octo.js`, `src/view.js` | Weapons, divers, octopus skins and what you hold in front of you |
+| `src/guns.js`, `src/divers.js`, `src/boss.js`, `src/octo.js`, `src/view.js` | Weapons, divers, the boss's suit, octopus skins and what you hold in front of you |
 | `src/cast.js`, `src/guests.js`, `src/wardrobe.js` | The people and what each one wears: the first eight, the eight who come with the seasons, and clothes they share |
 | `src/people.js`, `src/person.js`, `src/hands.js` | Bodies and faces, how hair and cloth move, and hands |
 | `src/clay.js`, `src/tailor.js` | Soft shapes and cloth, which the people are made of |
@@ -88,6 +90,7 @@ cd tests
 node --import ./reg.mjs match.test.mjs 3
 node --import ./reg.mjs crew.test.mjs 1 3
 node --import ./reg.mjs bag.test.mjs
+node --import ./reg.mjs boss.test.mjs
 node --import ./reg.mjs season.test.mjs
 node --import ./reg.mjs people.test.mjs
 ```

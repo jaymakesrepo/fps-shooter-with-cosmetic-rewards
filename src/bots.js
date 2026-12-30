@@ -1,7 +1,7 @@
 // How the other divers think: loot up, stay out of the water, pick fights they can win,
 // break off when hurt. They play by the same rules and use the same controls as you.
 // In a crew they also keep together, join each other's fights and help up whoever is down.
-import { AMMO, BAG, CREW, GUNS, HEALS, ITEMS, MATE, TIDE, TIERS } from './data.js';
+import { AMMO, BAG, BOSS, CREW, GUNS, HEALS, ITEMS, MATE, TIDE, TIERS } from './data.js';
 import { angDiff, clamp, damp, hyp, lerp, sat, TAU } from './util.js';
 
 const D = 180 / Math.PI, onFeet = (a) => a.alive && a.state !== 'felled', gapTo = (a, b) => hyp(a.x - b.x, a.z - b.z);
@@ -14,6 +14,14 @@ export class Brain {
   }
   // How sharp this diver is. Your crewmates are the same on every setting; the rivals are what changes.
   get k() { return (this.kind ??= this.a.mates.some((m) => m.you) ? 1 : 2) === 1 ? MATE : this.g.skill; }
+
+  // ---- being the boss, and being afraid of the boss ---------------------------------------
+  // The place the boss looks after, for as long as the sea is going to leave it dry.
+  get home() { const p = this.a.post, s = this.g.tide.to; return p && hyp(p.x - s.x, p.z - s.z) < s.r - 3 ? p : null; }
+  // That same place for everybody else, while it is wiser to stay away from it.
+  get feared() { const { a, g } = this, b = g.boss; return b?.alive && b.crew !== a.crew && b.brain?.home && (!this.armed || a.hp + a.suit < 130 || g.clock < 50) ? b.post : null; }
+  // A few steps round the place, with a look about in between.
+  #patrol(h) { const { a, g, r } = this; if (gapTo(a, h) < BOSS.keep && r() > 0.16) return; const q = r() * TAU, k = r.range(1, BOSS.keep * 0.6), i = g.nav.nearest(h.x + Math.cos(q) * k, h.y, h.z + Math.sin(q) * k, 4); if (i >= 0) this.#setGoal({ type: 'roam', x: g.nav.x[i], y: g.nav.y[i], z: g.nav.z[i] }); }
 
   // ---- being in a crew --------------------------------------------------------------------
   // The one to keep to: you, if this is your crew, or else the first of them on their feet. The first has nobody to follow.
@@ -44,7 +52,7 @@ export class Brain {
   engage(o, k = 1) { if (this.target !== o) { this.target = o; this.react = this.k.react * k * this.r.range(0.8, 1.35) * (this.g.clock < 25 ? 1.5 : 1); this.track = 0; this.burst = 0; this.seen = this.g.t; Object.assign(this.last, { x: o.x, y: o.y, z: o.z }); } }
 
   // How far away a stranger can be before this diver picks a fight. Grows as the match goes on.
-reach(o) { const g = this.g, k = clamp((g.clock - 25) / 230 + g.ahead * 0.16, 0, 1); return (this.heard === o && g.t - this.heardT < 4 ? 8 : 0) + lerp(g.clock < 18 ? 5 : 8, 62, k) * this.nerve * (o.you ? (g.t - o.landedAt < 28 ? 0.6 : 1.3 * this.k.sight) : 1); }
+reach(o) { const g = this.g; if (this.home) return (this.heard === o && g.t - this.heardT < 4 ? 8 : 0) + (g.t - o.landedAt < 20 ? 10 : BOSS.sees) * (o.you ? this.k.sight : 1); const k = clamp((g.clock - 25) / 230 + g.ahead * 0.16, 0, 1); return (this.heard === o && g.t - this.heardT < 4 ? 8 : 0) + lerp(g.clock < 18 ? 5 : 8, 62, k) * this.nerve * (o.you ? (g.t - o.landedAt < 28 ? 0.6 : 1.3 * this.k.sight) : 1); }
 
   think(dt) {
     const { a, g } = this, i = a.in; i.mx = i.mz = 0; i.fire = i.ads = i.sprint = i.crouch = i.hold = false; if (a.state !== 'live' || a.mantle) return;
@@ -88,7 +96,7 @@ reach(o) { const g = this.g, k = clamp((g.clock - 25) / 230 + g.ahead * 0.16, 0,
       if (hurt && !this.fleeing && this.r() < 0.55 * this.nerve) { this.fleeing = g.t; if (a.has('wall') && this.vis && g.t - this.wallT > 4) { this.wallT = g.t; this.wantWall = true; } }
       if (this.fleeing && g.t - this.fleeing < 6 && !this.vis && since > 0.7 && meds) { if (!a.use) g.heal(a); this.mode = 'hold'; this.goal = null; return; }
       if (this.fleeing && g.t - this.fleeing < 5 && this.vis && d > 6) { if (this.goal?.type !== 'cover') this.#cover(t); if (this.goal) { this.mode = 'move'; return; } }
-      if (this.fleeing && g.t - this.fleeing > 9) this.fleeing = 0; this.mode = 'fight';
+      if (this.fleeing && g.t - this.fleeing > 9) this.fleeing = 0; if (this.vis && d > 46 && this.home && g.t - a.lastT < 4) { if (this.goal?.type !== 'cover') this.#cover(t); if (this.goal) { this.mode = 'move'; return; } } this.mode = 'fight';   // the boss will not be shot at from somewhere too far to go
       if (this.vis && a.has('charge') && d > 9 && d < 24 && this.r() < 0.05 * this.k.burst && !a.mates.some((m) => m.alive && gapTo(m, t) < 8)) this.wantToss = true; return;
     }
     if (t && !armed && this.vis && d < 24) { if (this.goal?.type !== 'cover' && this.goal?.type !== 'loot') this.#cover(t); if (d < 3) { this.mode = 'fight'; return; } }
@@ -102,13 +110,14 @@ reach(o) { const g = this.g, k = clamp((g.clock - 25) / 230 + g.ahead * 0.16, 0,
   #setGoal(o) { o.t = this.g.t; this.goal = o; this.path = null; return true; }
   #seaGoal() { const s = this.g.tide.to, q = this.r() * TAU, k = Math.sqrt(this.r()) * Math.max(0.5, s.r - 3) * 0.75, near = this.r() < 0.65; let x = s.x + Math.cos(q) * k, z = s.z + Math.sin(q) * k; if (near && s.r > 14) { const dx = this.a.x - s.x, dz = this.a.z - s.z, d = hyp(dx, dz) || 1, m = s.r * this.r.range(0.45, 0.82), w = this.r.range(-0.5, 0.5) * (this.a.mates.length ? 0.35 : 1), c = Math.cos(w), n = Math.sin(w); x = s.x + ((dx * c - dz * n) / d) * m; z = s.z + ((dx * n + dz * c) / d) * m; } this.#setGoal({ type: 'sea', x, y: this.g.T.height(x, z), z, phase: this.g.tide.phase }); }
   #pickGoal(armed) {
-    const c = this.anchor, gap = c ? gapTo(this.a, c) : 0, boss = c && c.you && onFeet(c) ? c : null; if (c && armed && gap > LEASH) return this.#beside(c);
+    const c = this.anchor, gap = c ? gapTo(this.a, c) : 0, boss = c && c.you && onFeet(c) ? c : null, home = this.home, feared = this.feared; if (c && armed && gap > LEASH) return this.#beside(c); if (home && gapTo(this.a, home) > BOSS.keep) return this.#patrol(home);
     const { a, g } = this, n = a.guns.length, worst = n < BAG.guns ? -1 : Math.min(...a.guns.map((q) => q.tier)), to = g.tide.to, far = armed ? lerp(46, 20, sat(g.clock / 160)) : 95; let best = null, bv = 0;
-    const value = (o, base, type) => { const d = hyp(o.x - a.x, o.z - a.z) + Math.abs(o.y - a.y) * 2; if (d > far) return; if (hyp(o.x - to.x, o.z - to.z) > to.r + (g.tide.mode === 'close' ? -4 : g.tide.left * 2.6)) return; if (hyp(o.x - g.tide.x, o.z - g.tide.z) > g.tide.r - 3) return; if (this.bad?.has(o)) return; if (c && hyp(o.x - c.x, o.z - c.z) > (armed ? LEASH + 5 : 60)) return; if (boss && gapTo(o, boss) < 4.5 && gapTo(o, boss) < d && (armed || g.t - a.landedAt < 14)) return; let v = base - d * 1.05 - (o.claim > g.t ? 30 : 0) + this.r() * 5; if (v > bv) { bv = v; best = { o, type }; } };
+    const value = (o, base, type) => { const d = hyp(o.x - a.x, o.z - a.z) + Math.abs(o.y - a.y) * 2; if (d > far) return; if (hyp(o.x - to.x, o.z - to.z) > to.r + (g.tide.mode === 'close' ? -4 : g.tide.left * 2.6)) return; if (hyp(o.x - g.tide.x, o.z - g.tide.z) > g.tide.r - 3) return; if (this.bad?.has(o)) return; if ((home && gapTo(o, home) > BOSS.keep) || (feared && gapTo(o, feared) < 24)) return; if (c && hyp(o.x - c.x, o.z - c.z) > (armed ? LEASH + 5 : 60)) return; if (boss && gapTo(o, boss) < 4.5 && gapTo(o, boss) < d && (armed || g.t - a.landedAt < 14)) return; let v = base - d * 1.05 - (o.claim > g.t ? 30 : 0) + this.r() * 5; if (v > bv) { bv = v; best = { o, type }; } };
     for (const c of g.chests) if (!c.open) value(c, armed ? 48 : 78, 'chest');
     for (const l of g.loot) { if (g.t - l.born < 0.6) continue; let v = 0; if (l.kind === 'gun') v = n < 2 ? (n ? 44 : 100) : n < 3 ? 26 : l.tier > worst ? 22 : 0; else if (l.kind === 'ammo') { const low = a.guns.some((q) => GUNS[q.id].ammo === l.ammo && a.ammo[l.ammo] < AMMO[l.ammo].tin); v = low ? 34 : 0; } else if (g.room(a, l)) v = ITEMS[l.kind].heal ? 22 : ITEMS[l.kind].suit ? (a.suit < 60 ? 30 : 20) : 14; if (v) value(l, v, 'loot'); }
     if (best) { best.o.claim = g.t + 9; return this.#setGoal({ type: best.type, x: best.o.x, y: best.o.y, z: best.o.z, ref: best.o }); }
     if (c) { if (gap > 9 || (gap > 2 && hyp(c.vx || 0, c.vz || 0) > 2)) this.#beside(c); return; }
+    if (home) return this.#patrol(home);
     // Nothing worth fetching: go looking for company.
     let x, z; const foes = g.actors.filter((o) => o.crew !== a.crew && o.alive && o.state === 'live' && !(o.you && this.crowded(o))); const keen = armed && this.r() < 0.35 + g.eager * 0.55;
     if (keen && foes.length) { let f = null, fd = 1e9; for (const o of foes) { const d = hyp(o.x - a.x, o.z - a.z) * this.r.range(0.7, 1.5); if (d < fd) { fd = d; f = o; } } const q = this.r() * TAU, k = this.r.range(4, 14); x = f.x + Math.cos(q) * k; z = f.z + Math.sin(q) * k; } else { const q = this.r() * TAU, k = Math.sqrt(this.r()) * Math.max(1, to.r - 4) * 0.9; x = to.x + Math.cos(q) * k; z = to.z + Math.sin(q) * k; }
@@ -120,7 +129,7 @@ reach(o) { const g = this.g, k = clamp((g.clock - 25) / 230 + g.ahead * 0.16, 0,
   }
   // Pick the right gun for the distance.
   #choose(d) {
-    const { a, g } = this; let k = 0, bs = -1e9; a.bag.forEach((q, i) => { if (q?.kind !== 'gun') return; const G = GUNS[q.id], has = q.mag > 0 || a.ammo[G.ammo] > 0; if (!has) return; const [lo, hi] = G.range, dd = d > 200 ? 20 : d; let s = (dd < lo ? -(lo - dd) * 1.6 : dd > hi ? -(dd - hi) * 1.1 : 6) + TIERS[q.tier].mul * 16 + G.price * 2; if (q.mag === 0) s -= this.vis && d < 25 ? 22 : 4; if (a.cur === i) s += 7; if (s > bs) { bs = s; k = i; } }); if (k && a.cur !== k && !(a.reloadT > 0 && !this.vis)) g.select(a, k);
+    const { a, g } = this; let k = 0, bs = -1e9; a.bag.forEach((q, i) => { if (q?.kind !== 'gun') return; const G = GUNS[q.id], has = q.mag > 0 || a.ammo[G.ammo] > 0; if (!has) return; const [lo, hi] = G.range, dd = d > 200 ? 20 : d; let s = (dd < lo ? -(lo - dd) * 1.6 : dd > hi ? -(dd - hi) * 1.1 : 6) + TIERS[q.tier].mul * 16 + G.price * 2; if (q.mag === 0) s -= this.vis && d < 25 ? 22 : 4; if (G.swim && dd < 8) s -= 40; if (a.cur === i) s += 7; if (s > bs) { bs = s; k = i; } }); if (k && a.cur !== k && !(a.reloadT > 0 && !this.vis)) g.select(a, k);
   }
 
   // ---- moving -------------------------------------------------------------------------
@@ -167,21 +176,23 @@ reach(o) { const g = this.g, k = clamp((g.clock - 25) / 230 + g.ahead * 0.16, 0,
   #aim(dt, t, d) {
     const { a, g } = this, k = this.k, s = a.slot, G = s && GUNS[s.id], ey = a.y + a.h - 0.13; this.react -= dt; if (this.vis) this.track += dt; else this.track = Math.max(0, this.track - dt * 2);
     const mv = hyp(t.vx, t.vz), w = g.t * 1.9 + this.phase, amp = k.err * this.skillK * (0.16 + 0.85 * Math.exp(-this.track * 0.85) + mv * 0.035 + (t.slideT > 0 || !t.ground ? 0.28 : 0) + hyp(a.vx, a.vz) * 0.02) * (0.55 + d * 0.021), ex = Math.sin(w * 1.3) * amp, ez = Math.sin(w * 0.9 + 2) * amp, eyy = Math.sin(w * 1.7 + 4) * amp * 0.55;
-    const tx = t.x + ex, tz = t.z + ez, high = G?.pellets || d > 45 ? 0.62 : 0.72, ty = t.y + t.h * high + eyy, dx = tx - a.x, dz = tz - a.z, yaw = Math.atan2(-dx, -dz), pitch = Math.atan2(ty - ey, hyp(dx, dz)); this.#turn(yaw, pitch, 11, dt); a.aimT = Math.max(a.aimT, 0.4);
-    if (!G || !this.vis || this.react > 0 || a.reloadT > 0 || g.t - this.seen > 0.35) return; const off = Math.hypot(angDiff(a.yaw, yaw), a.pitch - pitch) * D, tol = clamp((0.75 / d) * D, 0.7, 9); a.in.ads = d > 13 && !G.pellets; if (off > tol * 1.5) return; if (G.pellets && d > 17) return; if (G.scope && a.ads < 0.95) return;
+    // A torpedo takes its time, so it goes to where they will be, and to their feet, because there is always a floor to hit.
+    const lead = G?.swim ? (d / G.swim) * 0.8 : 0, tx = t.x + ex + t.vx * lead, tz = t.z + ez + t.vz * lead, high = G?.swim ? (t.ground ? 0.1 : 0.5) : G?.pellets || d > 45 ? 0.62 : 0.72, ty = t.y + t.h * high + eyy * (lead ? 0.3 : 1), dx = tx - a.x, dz = tz - a.z, yaw = Math.atan2(-dx, -dz), pitch = Math.atan2(ty - ey, hyp(dx, dz)); this.#turn(yaw, pitch, 11, dt); a.aimT = Math.max(a.aimT, 0.4);
+    if (!G || !this.vis || this.react > 0 || a.reloadT > 0 || g.t - this.seen > 0.35) return; const off = Math.hypot(angDiff(a.yaw, yaw), a.pitch - pitch) * D, tol = clamp((0.75 / d) * D, 0.7, 9); a.in.ads = d > 13 && !G.pellets; if (off > tol * 1.5) return; if (G.pellets && d > 17) return; if (G.scope && a.ads < 0.95) return; if (G.swim && (d < 6 || !g.sight(a.x, ey, a.z, a.x - Math.sin(a.yaw) * 5, ey + Math.sin(a.pitch) * 5, a.z - Math.cos(a.yaw) * 5))) return;
     if (G.auto) { if (this.burst > 0) { this.burst -= dt; a.in.fire = true; } else if ((this.rest -= dt) <= 0) { this.burst = this.r.range(0.28, 0.85) * k.burst * (d < 10 ? 1.7 : 1); this.rest = this.r.range(0.22, 0.6) / k.burst * (d > 30 ? 1.5 : 1); } }
-    else if ((this.rest -= dt) <= 0 && a.cool <= 0) { a.in.press = true; this.rest = s.id === 'minnow' ? this.r.range(0.17, 0.34) / k.burst : s.id === 'longfin' ? this.r.range(0.35, 1.1) / k.burst : this.r.range(0.05, 0.3); }
+    else if ((this.rest -= dt) <= 0 && a.cool <= 0) { a.in.press = true; this.rest = s.id === 'minnow' ? this.r.range(0.17, 0.34) / k.burst : s.id === 'longfin' || G.swim ? this.r.range(0.35, 1.1) / k.burst : this.r.range(0.05, 0.3); }
   }
   #fight(dt) {
     const { a, g, r } = this, t = this.target, p = this.vis ? t : this.last, d = hyp(p.x - a.x, p.z - a.z), s = a.slot, G = s && GUNS[s.id], i = a.in, n = g.nav;
     if (this.wantWall) { this.wantWall = false; if (Math.abs(angDiff(a.yaw, Math.atan2(a.x - t.x, a.z - t.z))) < 0.5) g.build(a); } if (this.wantToss) { this.wantToss = false; a.pitch = clamp(d * 0.012, 0, 0.35); g.toss(a, clamp(d / 17, 0.55, 1.15)); }
+    const h = this.home; if (!this.vis && h && gapTo(this.last, h) > BOSS.keep + 6) { this.target = this.goal = null; return; }   // let them go
     if (!this.vis) { // go and see where they went
       this.track = Math.max(0, this.track - dt); if (!this.goal || this.goal.type !== 'hunt' || hyp(this.goal.x - this.last.x, this.goal.z - this.last.z) > 4) this.#setGoal({ type: 'hunt', x: this.last.x, y: this.last.y, z: this.last.z }); this.#follow(dt, false); this.#turn(Math.atan2(a.x - this.last.x, a.z - this.last.z), 0, 6, dt); if (this.path === null && !this.goal) this.target = null; return;
     }
     this.#aim(dt, t, d); if (!G) { if (d < 2.2) { i.press = true; } this.#steer(t.x, t.z, true, dt, false); return; }
     // Keep to the gun's favourite distance and never stand still for long.
     const [lo, hi] = G.range, fx = (p.x - a.x) / (d || 1), fz = (p.z - a.z) / (d || 1), push = d > hi * 0.95 ? 0.9 : d < lo ? -0.8 : Math.sin(g.t * 0.6 + this.phase) * 0.25; if ((this.sideT -= dt) < 0) { this.sideT = r.range(0.5, 1.5); if (r() < 0.6) this.side *= -1; this.still = d > 26 && r() < 0.4; this.low = d > 16 && r() < 0.3; }
-    const sd = this.still ? 0 : this.side * (d < 12 ? 1 : 0.8); let mx = fx * push - fz * sd, mz = fz * push + fx * sd; const l = hyp(mx, mz); if (l > 0.15) { mx /= l; mz /= l; const x = a.x + mx * 1.5, z = a.z + mz * 1.5, q = n.nearest(x, a.y, z, 1), S = g.tide; if (q < 0 || hyp(n.x[q] - x, n.z[q] - z) > 1.25 || Math.abs(n.y[q] - a.y) > 1.6 || hyp(x - S.x, z - S.z) > S.r - 1.5) { this.side *= -1; this.sideT = 0.5; } else { i.mx = mx; i.mz = mz; } }
+    const sd = this.still ? 0 : this.side * (d < 12 ? 1 : 0.8); let mx = fx * push - fz * sd, mz = fz * push + fx * sd; const out = h ? gapTo(a, h) : 0; if (out > BOSS.keep) { mx = mx * 0.4 + (h.x - a.x) / out; mz = mz * 0.4 + (h.z - a.z) / out; } const l = hyp(mx, mz); if (l > 0.15) { mx /= l; mz /= l; const x = a.x + mx * 1.5, z = a.z + mz * 1.5, q = n.nearest(x, a.y, z, 1), S = g.tide; if (q < 0 || hyp(n.x[q] - x, n.z[q] - z) > 1.25 || Math.abs(n.y[q] - a.y) > 1.6 || hyp(x - S.x, z - S.z) > S.r - 1.5) { this.side *= -1; this.sideT = 0.5; } else { i.mx = mx; i.mz = mz; } }
     i.crouch = this.low; i.sprint = false; if ((this.hop -= dt) < 0) { this.hop = r.range(1.4, 5) / this.k.burst; if (d < 24 && r() < 0.5) i.jump = true; }
   }
 }

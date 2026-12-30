@@ -21,7 +21,7 @@ const key = (t, ...pts) => { for (let i = 1; i < pts.length; i++) if (t <= pts[i
 // Where each kind sits when held at the hip.
 const HOLD = {
   minnow: { p: [0.115, -0.125, -0.36], r: [0.02, 0.05, 0] }, sprat: { p: [0.125, -0.150, -0.34], r: [0.01, 0.045, -0.02] }, marlin: { p: [0.128, -0.158, -0.31], r: [0.01, 0.04, 0] },
-  grouper: { p: [0.128, -0.166, -0.29], r: [0.015, 0.045, 0] }, longfin: { p: [0.128, -0.176, -0.31], r: [0.01, 0.035, 0] }, knife: { p: [0.155, -0.125, -0.40], r: [0.12, 0.28, -0.12] },
+  grouper: { p: [0.128, -0.166, -0.29], r: [0.015, 0.045, 0] }, longfin: { p: [0.128, -0.176, -0.31], r: [0.01, 0.035, 0] }, mako: { p: [0.15, -0.205, -0.27], r: [0.015, 0.05, 0] }, knife: { p: [0.155, -0.125, -0.40], r: [0.12, 0.28, -0.12] },
 };
 
 export class View {
@@ -109,7 +109,7 @@ export class View {
     // Bringing it up, reloading, patching up.
     const eq = 1 - easeOut(sat(s.equip)); y -= eq * 0.24; rx -= eq * 0.9; rz += eq * 0.25;
     const P = this.cur.userData.parts, B = this.cur.userData.base; for (const n in P) { P[n].position.set(...B[n]); P[n].rotation.set(0, 0, 0); P[n].visible = true; }
-    let hx = 0, hy = 0, hz = 0, hold = 1;   // left hand offset from its rest on the gun
+    let hx = 0, hy = 0, hz = 0, hold = 1, free = 0;   // left hand offset from its rest on the gun
     this.shotT += dt; const st = this.shotT;
     if (P.slide) P.slide.position.z += s.empty ? 0.034 : 0.036 * sat(1 - st / 0.09); if (P.bolt && this.id !== 'longfin') P.bolt.position.z += 0.045 * sat(1 - st / 0.07);
     if (P.pump && st > 0.16 && st < 0.62) { const q = Math.sin(sat((st - 0.16) / 0.46) * Math.PI); P.pump.position.z += q * 0.075; hz += q * 0.075; rx += q * 0.05; }
@@ -118,10 +118,12 @@ export class View {
       const q = s.reload;
       if (GUNS[this.id].single) { const c = (q % 1), t = key(sat(q * 6), [0, 0], [1, 1]) * key(sat((1 - q) * 6), [0, 0], [1, 1]); rx += 0.16 * t; rz -= 0.5 * t; y -= 0.012 * t; const a = Math.sin(c * Math.PI); hx += -0.02 * t; hy += (-0.10 + a * 0.12) * t; hz += (0.2 + a * 0.02) * t; }
       else {
-        const tilt = key(q, [0, 0], [0.18, 1], [0.72, 1], [0.92, 0]), mag = key(q, [0.12, 0], [0.34, 1], [0.42, 1], [0.66, 0]), side = this.id === 'sprat';
-        rx += tilt * 0.26; rz += tilt * (side ? -0.5 : 0.42); y += tilt * -0.012; x += tilt * -0.035;
-        if (P.mag) { if (side) P.mag.position.x -= mag * 0.26; else { P.mag.position.y -= mag * 0.24; P.mag.position.z += mag * 0.03; } P.mag.position.y -= side ? mag * 0.1 : 0; P.mag.visible = !(q > 0.34 && q < 0.42); }
-        if (this.info.hold === 'long') { const at = side ? [-0.17, 0.02, 0.14] : this.id === 'longfin' ? [0, -0.02, 0.2] : [0, -0.05, 0.19]; const g = key(q, [0.05, 0], [0.16, 1], [0.68, 1], [0.8, 0]); hx += at[0] * g - (side ? mag * 0.22 : 0); hy += at[1] * g - mag * (side ? 0.1 : 0.22); hz += at[2] * g; } else { const g = key(q, [0.05, 0], [0.18, 1], [0.62, 1], [0.74, 0]); hy -= g * 0.06 + mag * 0.2; hx -= g * 0.02; }
+        const tilt = key(q, [0, 0], [0.18, 1], [0.72, 1], [0.92, 0]), mag = key(q, [0.12, 0], [0.34, 1], [0.42, 1], [0.66, 0]), side = this.id === 'sprat', mouth = this.info.mouth;
+        rx += tilt * (mouth ? 0.08 : 0.26); rz += tilt * (side ? -0.5 : mouth ? 0.16 : 0.42); y += tilt * (mouth ? 0.045 : -0.012); x += tilt * (mouth ? 0.05 : -0.035); if (mouth) ry += tilt * 1.02;
+        if (mouth) { // it goes in at the front, so the whole thing swings round, and the next one comes up in your hand
+          const dip = key(q, [0.05, 0], [0.2, 1], [0.38, 0], [1, 0]), out = key(q, [0, 0.24], [0.44, 0.24], [0.66, 0], [1, 0]); free = key(q, [0.05, 0], [0.16, 1], [0.7, 1], [0.84, 0]); P.mag.position.z -= out; P.mag.position.y -= dip * 0.36; P.mag.visible = q > 0.2; hy -= dip * 0.36 - free * 0.012; hz -= free * (0.2 + out);
+        } else if (P.mag) { if (side) P.mag.position.x -= mag * 0.26; else { P.mag.position.y -= mag * 0.24; P.mag.position.z += mag * 0.03; } P.mag.position.y -= side ? mag * 0.1 : 0; P.mag.visible = !(q > 0.34 && q < 0.42); }
+        if (mouth) { /* the hand is already on its way */ } else if (this.info.hold === 'long') { const at = side ? [-0.17, 0.02, 0.14] : this.id === 'longfin' ? [0, -0.02, 0.2] : [0, -0.05, 0.19]; const g = key(q, [0.05, 0], [0.16, 1], [0.68, 1], [0.8, 0]); hx += at[0] * g - (side ? mag * 0.22 : 0); hy += at[1] * g - mag * (side ? 0.1 : 0.22); hz += at[2] * g; } else { const g = key(q, [0.05, 0], [0.18, 1], [0.62, 1], [0.74, 0]); hy -= g * 0.06 + mag * 0.2; hx -= g * 0.02; }
         const rk = key(q, [0.74, 0], [0.84, 1], [0.93, 0]); if (P.bolt) { if (this.id === 'longfin') P.bolt.rotation.z = rk * 1.1; P.bolt.position.z += rk * 0.06; } if (P.slide) P.slide.position.z = Math.max(q < 0.84 ? 0.034 : 0, rk * 0.036); rx += rk * 0.05;
       }
     }
@@ -141,10 +143,10 @@ export class View {
     } else if (pt) {
       L.visible = true; this.gunG.updateMatrix(); const v = this.v || (this.v = new THREE.Vector3()), r = this.info.foreRot || [0, 0, 0];
       v.set(pt[0] + hx, pt[1] + hy, pt[2] + hz).applyMatrix4(this.gunG.matrix); if (hold < 1) v.lerp(new THREE.Vector3(-0.14, -0.34, -0.2), 1 - hold);
-      L.position.copy(v); L.rotation.set(rx + r[0], ry + r[1], rz + r[2], 'YXZ');
+      const at = 1 - free; L.position.copy(v); L.rotation.set(rx * at + r[0] + free * 0.1, ry * at + r[1] - free * 0.3, rz * at + r[2], 'YXZ');
     }
     // Flash and world points.
-    const f = this.fl, lit = sat(1 - st / 0.055); f.visible = lit > 0 && !this.knife && !s.scoped; this.gunG.updateMatrix(); const mz = this.info.muzzle; f.position.set(mz[0], mz[1], mz[2] - 0.03).applyMatrix4(this.gunG.matrix); f.scale.setScalar((this.id === 'grouper' ? 0.95 : this.id === 'longfin' ? 0.85 : this.id === 'minnow' ? 0.5 : 0.6) * (0.8 + 0.4 * lit)); f.material.uniforms.k.value = lit;
+    const f = this.fl, lit = sat(1 - st / 0.055); f.visible = lit > 0 && !this.knife && !s.scoped; this.gunG.updateMatrix(); const mz = this.info.muzzle; f.position.set(mz[0], mz[1], mz[2] - 0.03).applyMatrix4(this.gunG.matrix); f.scale.setScalar(({ grouper: 0.95, longfin: 0.85, minnow: 0.5, mako: 1.15 }[this.id] || 0.6) * (0.8 + 0.4 * lit)); f.material.uniforms.k.value = lit;
     this.sway.updateWorldMatrix(true, false); this.gunG.updateWorldMatrix(false, true); this.muzzle.set(...mz).applyMatrix4(this.gunG.matrixWorld); if (this.info.eject) this.eject.set(...this.info.eject).applyMatrix4(this.gunG.matrixWorld);
     this.#ribbon(show, dt);
   }
