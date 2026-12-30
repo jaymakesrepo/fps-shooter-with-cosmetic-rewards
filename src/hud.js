@@ -52,7 +52,7 @@ export class Hud {
     // The bag, all ten places: guns and the knife in one group, the rest in another, which small screens put somewhere else.
     const hand = el('div', $('slots'), 'hand'), pack = el('div', $('slots'), 'pack'); this.slots = BAG.order.map((n, i) => { const e = el('button', i < 4 ? hand : pack); e.dataset.act = `s${n}`; e.tabIndex = -1; const c = el('canvas', e); c.width = 150; c.height = 100; return { e, n, x: c.getContext('2d'), b: el('b', e), k: el('kbd', e), num: (i + 1) % 10, key: '?' }; });
   }
-  resize(w, h) { this.w = w; this.h = h; for (const m of this.marks) m.w = m.h = 0; }
+  resize(w, h) { this.w = w; this.h = h; this.boxes = null; for (const m of this.marks) m.w = m.h = 0; }
   // Label things with the buttons you are actually holding.
   hold(kind) { this.pad = kind === 'pad'; this.act = this.pad ? 'X' : 'E'; for (const s of this.slots) s.key = '?'; }
   setup({ chart, thumbs }) { this.chart = chart; this.thumbs = thumbs; }
@@ -118,8 +118,10 @@ export class Hud {
   // The boss's name, shield and health, over its head whenever you can see it.
   #chief(a, o) {
     const { g } = this, b = g.boss, { e, suit, hp } = this.chief; if (this.frame % 5 === 0) this.sees = !!a && a !== b && !o.drop && !o.card && !o.scoped && (b.state === 'live' || b.state === 'felled') && hyp(b.x - a.x, b.z - a.z) < 75 && g.sight(a.x, a.y + a.h - 0.15, a.z, b.x, b.y + b.h * b.big, b.z);
-    const p = this.sees && b.alive ? this.v.set(b.x, b.y + b.h * b.big + 0.5, b.z).project(this.cam) : null, on = p && p.z < 1 && Math.abs(p.x) < 0.97 && p.y > -1; css(e, 'opacity', on ? '1' : '0'); if (!on) return; const [H, U] = g.skill.boss; css(suit, 'transform', `scaleX(${sat(b.suit / U).toFixed(3)})`); css(hp, 'transform', `scaleX(${sat(b.hp / H).toFixed(3)})`);
-    e.style.transform = `translate(${((p.x * 0.5 + 0.5) * this.w).toFixed(1)}px,${Math.max((0.5 - p.y * 0.5) * this.h, this.h * 0.22).toFixed(1)}px) translate(-50%,-100%)`;
+    const p = this.sees && b.alive ? this.v.set(b.x, b.y + b.h * b.big + 0.5, b.z).project(this.cam) : null, there = p && p.z < 1 && Math.abs(p.x) < 0.97 && p.y > -1; let q = null;
+    if (there) { if (this.frame % 12 === 0) this.boxes = null; const x = (p.x * 0.5 + 0.5) * this.w, y = Math.max((0.5 - p.y * 0.5) * this.h, this.h * 0.22); q = this.#free(x, y, 74, 52); if (hyp(q[0] - x, q[1] - y) > 150) q = null; }
+    css(e, 'opacity', q ? '1' : '0'); if (!q) return; const [H, U] = g.skill.boss; css(suit, 'transform', `scaleX(${sat(b.suit / U).toFixed(3)})`); css(hp, 'transform', `scaleX(${sat(b.hp / H).toFixed(3)})`);
+    e.style.transform = `translate(${q[0].toFixed(1)}px,${q[1].toFixed(1)}px) translate(-50%,-100%)`;
   }
   // Where you last pointed, for as long as your crew still cares.
   #order(a) { const { g } = this, o = g.order; return o && g.t - o.t < (o.who ? 12 : 30) && (!o.who || o.who.state === 'live') && !(a?.you && !o.who && hyp(a.x - o.x, a.z - o.z) < 3) ? o : null; }
@@ -129,12 +131,13 @@ export class Hud {
     if (back) { const k = 2 / Math.max(Math.abs(u), Math.abs(v), 1e-3); u *= k; v *= k; } return this.#free((u * 0.5 + 0.5) * w, (0.5 - v * 0.5) * h);
   }
   // What is on the screen already: buttons, the chart, the list, an announcement.
-  #taken() { return (this.boxes ??= [...document.querySelectorAll('#life,#slots div,#crew,#corner,#goal span,#left,#top,#say.on,#toast.on,#use.on,#prompt.on,#pad .stick,#pad button')].filter((e) => !e.classList.contains('act') || e.classList.contains('on2')).map((e) => e.getBoundingClientRect()).filter((b) => b.width && b.height)); }
+  // Text can be wider than the box it is in.
+  #taken() { const R = (this.span ||= document.createRange()), box = (e) => { const b = e.getBoundingClientRect(); if (!e.matches('#left,#goal span,#top,#say,#toast,#prompt')) return b; R.selectNodeContents(e); const t = R.getBoundingClientRect(); return !t.width ? b : { left: Math.min(b.left, t.left), right: Math.max(b.right, t.right), top: Math.min(b.top, t.top), bottom: Math.max(b.bottom, t.bottom), width: b.width, height: b.height }; }; return (this.boxes ??= [...document.querySelectorAll('#life,#slots div,#crew,#corner,#goal span,#left,#top,#say.on,#toast.on,#use.on,#prompt.on,#pad .stick,#pad button')].filter((e) => !e.classList.contains('act') || e.classList.contains('on2')).map(box).filter((b) => b.width && b.height)); }
   // The nearest place to that which is on the screen and not on top of any of it.
-  #free(x, y) {
-    const { w, h } = this, R = 58, L = this.#taken();
-    x = clamp(x, R, w - R); y = clamp(y, h * 0.24, h * 0.76); const free = (x, y) => x >= R && x <= w - R && y >= h * 0.12 && y <= h * 0.86 && !L.some((b) => x + R > b.left && x - R < b.right && y > b.top && y - 40 < b.bottom); if (free(x, y)) return [x, y];
-    let best = [x, y], bd = 1e9; const X = [x], Y = [y]; for (const b of L) { X.push(b.left - R - 3, b.right + R + 3); Y.push(b.top - 5, b.bottom + 43); } for (const p of X) for (const q of Y) { const d = hyp(p - x, q - y); if (d < bd && free(p, q)) { bd = d; best = [p, q]; } } return best;
+  #free(x, y, R = 58, H = 40) {
+    const { w, h } = this, L = this.#taken();
+    x = clamp(x, R, w - R); y = clamp(y, h * 0.24, h * 0.76); const free = (x, y) => x >= R && x <= w - R && y >= h * 0.12 && y <= h * 0.86 && !L.some((b) => x + R > b.left && x - R < b.right && y > b.top && y - H < b.bottom); if (free(x, y)) return [x, y];
+    let best = [x, y], bd = 1e9; const X = [x], Y = [y]; for (const b of L) { X.push(b.left - R - 3, b.right + R + 3); Y.push(b.top - 5, b.bottom + H + 3); } for (const p of X) for (const q of Y) { const d = hyp(p - x, q - y); if (d < bd && free(p, q)) { bd = d; best = [p, q]; } } return best;
   }
   #mates(a, o) {
     if (this.frame % 12 === 0) this.boxes = null;   // look again at what is on the screen
