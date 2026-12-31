@@ -24,6 +24,9 @@ const HOLD = {
   grouper: { p: [0.128, -0.166, -0.29], r: [0.015, 0.045, 0] }, longfin: { p: [0.128, -0.176, -0.31], r: [0.01, 0.035, 0] }, mako: { p: [0.15, -0.205, -0.27], r: [0.015, 0.05, 0] }, knife: { p: [0.155, -0.125, -0.40], r: [0.12, 0.28, -0.12] },
 };
 
+// The same shape in another colour.
+const tinted = (g, c) => { const o = new THREE.BufferGeometry(); for (const k in g.attributes) o.setAttribute(k, g.attributes[k]); o.setIndex(g.index); o.setAttribute('color', new THREE.BufferAttribute(new Uint8Array(c), 4, true)); o.boundingSphere = g.boundingSphere; return o; };
+
 export class View {
   constructor(camera) {
     this.cam = camera; this.root = new THREE.Group(); camera.add(this.root); this.sway = new THREE.Group(); this.root.add(this.sway);
@@ -61,10 +64,10 @@ export class View {
   #model(id, finish, tier) {
     const k = keyOf(id, finish) + tier;
     if (!this.models.has(k)) {
-      const o = gun(id, finish), G = new THREE.Group(), C = new THREE.Color(TIERS[tier].hex); G.userData = { info: o.info, parts: {}, base: {} };
-      for (const [name, d] of o.parts) { // bake the grade colour into the tag band
+      const o = gun(id, finish), G = new THREE.Group(), C = new THREE.Color(TIERS[tier].hex), like = this.models.get(keyOf(id, finish) + 0)?.userData.parts; G.userData = { info: o.info, parts: {}, base: {} };
+      for (const [name, d] of o.parts) { // bake the grade colour into the tag band. All else is the same in every grade, so they share it
         const c = d.c.slice(); for (let i = 0; i < d.m.length; i += 4) if (d.m[i + 3] > 60) { c[i] = C.r * 255; c[i + 1] = C.g * 255; c[i + 2] = C.b * 255; }
-        const m = new THREE.Mesh(Kit.toGeometry({ ...d, c }), material('view')); m.receiveShadow = true; m.frustumCulled = false; const b = (name === 'bolt' || name === 'pump') && o.info[name] ? o.info[name] : [0, 0, 0]; m.position.set(...b); G.userData.base[name] = b; G.userData.parts[name] = m; G.add(m);
+        const m = new THREE.Mesh(like ? tinted(like[name].geometry, c) : Kit.toGeometry({ ...d, c }), material('view')); m.receiveShadow = true; m.frustumCulled = false; const b = (name === 'bolt' || name === 'pump') && o.info[name] ? o.info[name] : [0, 0, 0]; m.position.set(...b); G.userData.base[name] = b; G.userData.parts[name] = m; G.add(m);
       }
       this.models.set(k, G);
     }
@@ -73,6 +76,11 @@ export class View {
 
   // Have a weapon ready in every grade, so that picking it up does not hold up the picture.
   warm(id, finish) { for (let i = 0; i < TIERS.length; i++) this.#model(id, finish, i); }
+  // All of it at once, too small to see: put into one dark picture before a dive, it goes to the graphics chip then, and not when you first take it in hand.
+  crate() {
+    const G = new THREE.Group(), put = (o) => { const m = new THREE.Mesh(o.geometry, o.material); m.frustumCulled = false; m.receiveShadow = true; G.add(m); }; G.scale.setScalar(0);
+    for (const M of this.models.values()) for (const m of Object.values(M.userData.parts)) put(m); for (const m of [this.left, this.leftF, this.right, this.rightK, ...Object.values(this.items), this.fl, this.trail]) put(m); return G;
+  }
   // Swap to a weapon. id null = empty hands.
   set(id, finish = '', tier = 0) {
     if (this.cur) this.gunG.remove(this.cur);

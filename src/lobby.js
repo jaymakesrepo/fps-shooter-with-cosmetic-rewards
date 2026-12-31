@@ -51,9 +51,9 @@ export class Lobby {
 
   // box: the part of the screen that is free for you, in fractions of it: middle, top and bottom. Gives the angle, and how far the picture is to be shifted.
   camera(cam, box) {
-    const tall = cam.aspect < 1, small = this.on ? 1 : lerp(1, personOf(this.you.skin)?.small || 1, 0.75), fov = (this.on ? 40 : 36) + (tall ? 10 : 0), t = Math.tan(fov * EASY / 2), need = (this.on ? 2.5 : 2.12) * small, R = Math.min(8, Math.max(need / (2 * t * box.h), this.on ? 1.36 / (t * cam.aspect * box.w) : 0)), y = this.you.y + 1.02 * small, up = 0.95 * small;
+    const tall = cam.aspect < 1, small = this.on ? 1 : lerp(1, personOf(this.you.skin)?.small || 1, 0.75), fov = (this.on ? 40 : 36) + (tall ? 10 : 0), t0 = Math.tan(fov * EASY / 2), need = (this.on ? 2.5 : 2.12) * small, far = Math.max(need / (2 * t0 * box.h), this.on ? 1.36 / (t0 * cam.aspect * box.w) : 0), R = Math.min(8, far), t = t0 * (this.on ? Math.min(1.5, far / R) : 1), y = this.you.y + 1.02 * small, up = this.on ? 1.16 : 0.95 * small;   // no further back than that, or a rock gets in the way. A crew needs room for its names too, so for them the view gets wider instead
     const c = Math.cos(SPOT.to), s = Math.sin(SPOT.to); cam.position.set(SPOT.x + c * R, Math.max(y + 0.16, this.g.T.height(SPOT.x + c * R, SPOT.z + s * R) + 0.35), SPOT.z + s * R); cam.up.set(0, 1, 0); cam.lookAt(SPOT.x, cam.position.y, SPOT.z);
-    return { fov, side: box.x - 0.5, high: 0.5 - box.y + (cam.position.y - this.you.y - up) / (2 * t * R) };
+    return { fov: 2 * Math.atan(t) / EASY, side: box.x - 0.5, high: 0.5 - box.y + (cam.position.y - this.you.y - up) / (2 * t * R) };
   }
   // Where on the screen somebody's name goes, just over their head.
   over(f, cam) { const k = personOf(f.skin)?.small || 1; V.set(f.x, f.y + 2.02 * k, f.z).project(cam); return [V.x * 0.5 + 0.5, 0.5 - V.y * 0.5]; }

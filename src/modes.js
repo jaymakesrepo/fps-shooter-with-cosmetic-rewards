@@ -3,7 +3,7 @@ import { drawFlag } from './growth.js';
 import { $, make } from './menu.js';
 import { aim, asMode, lines, MINE, OFFICIAL, officialOf, pile, SHARED } from './rules.js';
 
-const FRESH = 60000, SLOW = 10000, ROOM = 60;   // how long an answer is good for, how long to wait for one, and how many people's modes are fetched
+const FRESH = 60000, SLOW = 10000, ROOM = 60, PAGE = 24;   // how long an answer is good for, how long to wait for one, how many people's modes are fetched, and how many modes are shown at once
 const open = (list) => pile(Array.isArray(list) ? list : []).filter((m) => !m.gone && m.open).slice(-SHARED);
 
 // What players have shared. Everybody has one place there, under their own account, and only they can write to it.
@@ -51,7 +51,7 @@ export function fly(c, m, thumbs) {
 const say = (e, s) => { if (e.textContent !== s) e.textContent = s; };
 // o: set, locker, account, shelf, thumbs, click, dive (set out), show (open the card), hide (close it), sign, sofa (what to do about signing in and Couch+), edit (the mode maker), picked (another mode is on)
 export function modesView(o) {
-  const { set, locker, account, shelf, thumbs, click } = o, tiles = new Map(); let at = null, sure = false; if (/^(?!you:).+:/.test(set.v.game)) shelf.wanted = true;   // somebody else's mode is on, so it is needed right away
+  const { set, locker, account, shelf, thumbs, click } = o, tiles = new Map(); let at = null, sure = false, room = PAGE; if (/^(?!you:).+:/.test(set.v.game)) shelf.wanted = true;   // somebody else's mode is on, so it is needed right away
   // Your own by its number, somebody's by theirs, or one of the official ones. One that is not there any more is a plain dive.
   const find = (id) => officialOf(id) || locker.modes.filter((m) => `you:${m.id}` === id).map((m) => asMode(m))[0] || shelf.list.find((m) => m.id === id) || null, now = () => find(set.v.game) || OFFICIAL[0];
 
@@ -63,7 +63,7 @@ export function modesView(o) {
   // What you still need before you can make one.
   const need = () => (!locker.member ? 'sign' : !locker.couch.on ? 'couch' : locker.modes.length >= MINE ? 'room' : ''), allowed = () => { const n = need(); if (n === 'sign') o.sign(); else if (n === 'couch') o.sofa(); return !n; };
   function draw() {
-    const fans = shelf.list, mine = locker.modes.map((m) => asMode(m)), { state } = shelf, n = need(); fill($('g-own'), OFFICIAL); fill($('g-fans'), fans.map((m) => (m.by === 'you' ? { ...m, id: `${m.id}+` } : m))); fill($('g-mine'), mine);
+    const fans = shelf.list, mine = locker.modes.map((m) => asMode(m)), { state } = shelf, n = need(); fill($('g-own'), OFFICIAL); fill($('g-fans'), fans.slice(0, room).map((m) => (m.by === 'you' ? { ...m, id: `${m.id}+` } : m))); $('g-more').hidden = fans.length <= room; fill($('g-mine'), mine);
     say($('g-say'), fans.length ? 'Made by people who can open this game. Just for fun: no coins, wins or prizes.' : state === 'wait' ? (shelf.db || account.state === 'wait' ? 'Fetching what players have shared.' : '') : state === 'none' ? 'Shared modes are not available in this view.' : state === 'lost' ? 'The shared modes are not answering right now. Scroll down again in a moment.' : 'Nobody has shared a mode yet. Yours could be the first.'); $('g-say').hidden = !$('g-say').textContent;
     say($('g-new').querySelector('small'), { sign: 'With your account and Couch+', couch: 'With Couch+, which costs coins', room: `You have ${MINE}, and there is no room for more` }[n] || 'With your own rules'); $('g-new').disabled = n === 'room';
   }
@@ -85,6 +85,7 @@ export function modesView(o) {
   on('g-edit', () => { if (at.by === 'you' ? !locker.couch.on && !allowed() : !allowed()) return; o.edit(at, at.by === 'you'); });
   on('g-share', () => { const m = locker.modes.find((q) => q.id === at.key); if (!m) return; if (!m.open && open(locker.d.modes).length >= SHARED) { say($('g-note'), `You share ${SHARED} already, which is as many as there is room for. Stop sharing another one first.`); $('g-note').hidden = false; return; } locker.mode({ ...m, open: !m.open }); card(); });
   on('g-gone', () => { if (!sure) { sure = true; card(at, false); return; } locker.mode({ id: at.key, gone: true }); o.hide(); });
+  on('g-more', () => { const n = room; room += PAGE; draw(); $('g-fans').children[n]?.focus({ preventScroll: true }); });
   on('g-new', () => { if (allowed()) o.edit(null, false); });
   return { now, draw, front, card, get at() { return at; } };
 }

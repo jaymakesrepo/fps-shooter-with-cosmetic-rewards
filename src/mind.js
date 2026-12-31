@@ -161,7 +161,7 @@ export function mindView({ mind, click, about, dive }) {
   // setting: you were on your way out, and this is the moment before.
   return (setting) => {
     const { state, why, who, next } = mind; if (setting !== undefined) ask = setting; if (state === 'none') ask = false;
-    $('to-mind').hidden = state === 'wait' || state === 'none'; $('to-mind').querySelector('small').textContent = !on() ? 'Built in' : state === 'rest' ? 'Resting' : 'Sonnet 5.6';
+    $('to-mind').hidden = state === 'wait' || state === 'none'; $('to-mind').classList.toggle('on', on()); $('to-mind').querySelector('small').textContent = !on() ? 'Built in' : state === 'rest' ? 'Resting' : 'Sonnet 5.6';
     put('m-head', ask ? 'Before you dive' : 'Rival AI'); put('m-what', ask ? '' : WHAT); put('m-cost', ask || state === 'none' ? '' : COST);
     put('m-say', state === 'none' ? 'Claude cannot be asked here, so your rivals think for themselves.' : why === 'no' ? 'You said no, so nothing is asked, and your rivals think for themselves. Open the game again if you change your mind.'
       : state === 'busy' ? `${ask ? 'Claude is planning for your rivals.' : 'Asking Claude for a plan.'} The first one can take up to a minute.` : state === 'rest' ? `${why === 'limit' ? 'Your Claude usage is at its limit for now' : 'Claude could not answer just now'}, so your rivals think for themselves.`

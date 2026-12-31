@@ -22,7 +22,7 @@ const LEGS = [[BONE.thigh0, BONE.shin0, 'thigh'], [BONE.thigh1, BONE.shin1, 'thi
 
 export class Person {
   constructor(parent, id, fine) {
-    const s = shape(id, fine), n = LEAD + s.chains.reduce((k, c) => k + c.pts.length - 1, 0), size = Math.max(4, Math.ceil(Math.sqrt(n * 4) / 4) * 4), tex = (this.tex = Array.from({ length: TURNS }, () => new THREE.DataTexture(new Float32Array(size * size * 4), size, size, THREE.RGBAFormat, THREE.FloatType)));
+    const s = shape(id, fine), n = LEAD + s.chains.reduce((k, c) => k + c.pts.length - 1, 0), size = Math.max(4, Math.ceil(Math.sqrt(n * 4) / 4) * 4), tex = (this.tex = Array.from({ length: TURNS }, () => { const t = new THREE.DataTexture(new Float32Array(size * size * 4), size, size, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true; return t; }));
     this.id = id; this.s = s; this.P = s.P; this.turn = 0; this.w = Array.from({ length: LEAD }, () => new THREE.Matrix4()); this.at = null; this.blink = 1 + Math.random() * 3; this.shut = 0;
     this.chains = s.chains.map((c) => ({ ...c, pts: c.pts.map((p) => new THREE.Vector3(...p)), way: c.out && new THREE.Vector3(...c.out), f: V(), d: c.pts.map(V), p: c.pts.map(V), q: c.pts.map(V), len: c.pts.map((p, i) => (i ? Math.hypot(p[0] - c.pts[i - 1][0], p[1] - c.pts[i - 1][1], p[2] - c.pts[i - 1][2]) : 0)) }));
     // Cloth is strings side by side, each holding its neighbour's hand: [one, the next, how far apart they hang at each step down].

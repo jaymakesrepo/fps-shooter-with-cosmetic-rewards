@@ -37,7 +37,7 @@ export class Input {
     const plain = () => { try { const p = el.requestPointerLock(); p?.catch?.(() => { this.free = true; }); } catch { this.free = true; } };
     try { const p = el.requestPointerLock({ unadjustedMovement: true }); if (p?.catch) p.catch((e) => (e?.name === 'NotSupportedError' ? plain() : (this.free = true))); } catch { plain(); }
   }
-  unlock() { this.edge = 0; if (document.pointerLockElement) document.exitPointerLock(); }
+  unlock() { this.edge = 0; if (document.pointerLockElement) { this.locked = false; document.exitPointerLock(); } }   // not locked from now on, though the browser takes a moment to say so: by then you may have gone on playing
   clear() { this.keys.clear(); this.m = [false, false, false]; this.press = false; this.taps.length = 0; this.lx = this.ly = 0; this.edge = 0; Object.assign(this.t, { fire: false, ads: false, crouch: false, jump: false }); this.stick.x = this.stick.y = 0; this.stick.id = this.look.id = null; this.#knob(); }
 
   // ---- thumbs ---------------------------------------------------------------------

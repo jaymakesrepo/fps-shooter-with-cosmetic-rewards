@@ -1,11 +1,11 @@
 // The other divers: brass-helmeted figures drawn as shared rigid parts, posed every frame.
 import * as THREE from 'three';
 import { DREDGER } from './boss.js';
-import { BOSS, HEALS, KNIFE, personOf, SUIT, suitOf, SUITS, TIERS, YOU } from './data.js';
+import { ARMS, BOSS, HEALS, KNIFE, personOf, SUIT, suitOf, SUITS, TIERS, YOU } from './data.js';
 import { coat, gunGeometry, keyOf, prop } from './guns.js';
 import { ball, cyl, Kit, lathe, LOOK, pill, rbox, ring, tube, xf } from './kit.js';
 import { material } from './materials.js';
-import { crowd, GONE, Layout, round } from './sight.js';
+import { crowd, GONE, Layout, opening, round } from './sight.js';
 import { MOVES } from './moves.js';
 import { KIND, Octo } from './octo.js';
 import * as PEOPLE from './people.js';
@@ -106,10 +106,11 @@ export class Divers {
   wear(id, h) { if (!this.octo.has(id)) this.octo.set(id, new Octo(this.scene, id, h)); return this.octo.get(id); }
 
   // Have ready whatever it takes to draw this diver, in all the finishes of theirs: before a dive, so that it need not wait for any of it.
-  ready(d, finish = {}) { if (personOf(d.skin)) this.person(d.skin); const w = suitOf(d.skin); if (w) for (const part of ['torso', 'helmet']) this.#fine(part, w); for (const id in finish) this.#gun(id, finish[id]); for (const k of new Set([KNIFE.plain, d.knife])) this.#gun(k); for (const k of HEALS) this.#gun(k); }
+  // list: everybody in it.
+  ready(d, finish = {}, list = [d]) { const n = {}; for (const { skin } of list) if (personOf(skin)) this.person(skin, (n[skin] = (n[skin] ?? -1) + 1)); for (const id of ARMS) this.#gun(id); const w = suitOf(d.skin); if (w) for (const part of ['torso', 'helmet']) this.#fine(part, w); for (const id in finish) this.#gun(id, finish[id]); for (const k of new Set([KNIFE.plain, d.knife])) this.#gun(k); for (const k of HEALS) this.#gun(k); }
 
   // Everybody's bones, sent before a picture is begun. Sent while it is being drawn, each would make an iPad put the picture away and take it out again.
-  send(r) { for (const l of this.people.values()) for (const p of l) if (p.mesh.visible) r.initTexture(p.mesh.skeleton.boneTexture); }
+  send(r) { const all = opening(); for (const l of this.people.values()) for (const p of l) if (all) for (const t of p.tex) r.initTexture(t); else if (p.mesh.visible) r.initTexture(p.mesh.skeleton.boneTexture); }
 
   // list: actors to draw. skip: the one whose eyes we are looking through. bay: they are out in the bay, so leave out whoever cannot be seen.
   update(dt, t, list, skip, bay = false) {
@@ -121,7 +122,7 @@ export class Divers {
       this.who = who ? this.person(d.skin, this.people.get(d.skin)?.n || 0) : null; if (who) this.people.get(d.skin).n++; this.iron = d.skin === BOSS.skin; if (big !== 1) ML.makeScale(big, big, big).setPosition(d.x * (1 - big), d.y * (1 - big), d.z * (1 - big)); this.#pose(d, s, w, dt, t); if (who) this.who.finish(dt, d.cheer > 0 ? 0.4 : 0);
     }
     this.iron = false;
-    for (const l of this.people.values()) l.forEach((p, i) => { if (!(p.mesh.visible = i < l.n)) p.at = null; });
+    for (const l of this.people.values()) l.forEach((p, i) => { const on = i < l.n; p.mesh.visible = on || opening(); if (!on) p.at = null; });
     this.lay.settle(this.all); for (const o of this.octo.values()) if (o.on !== o.used) o.show(o.used); this.cable.instanceMatrix.needsUpdate = true; this.cable.visible = this.cable.count > 0;
   }
   #wire(p, r = 0.02) { M2.makeScale(r / 0.02, 120, r / 0.02).setPosition(p); M2.toArray(this.cable.instanceMatrix.array, this.cable.count++ * 16); }
