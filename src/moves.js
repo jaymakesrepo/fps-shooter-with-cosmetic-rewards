@@ -44,6 +44,10 @@ const SALUTE = { y: 0.015, lean: -0.08, nod: 0.06, R: [0.2, 0.66, -0.25], L: [-0
 const up0 = (v) => Math.max(0, v);
 
 // at: the moment to take its picture. near: how much closer to stand for it.
+// Waiting in the lobby: the weight on one leg, a hand on the hip, and now and then a look round.
+export function easy(t) { const b = S(t * 1.7), turn = S(t * 0.53) * smooth(0.35, 0.8, Math.abs(S(t * 0.19))); return { ...REST, y: -0.018 + 0.005 * b, ry: 0.02, lean: -0.05 + 0.012 * b, twist: 0.1 + 0.05 * S(t * 0.41), side: 0.05, nod: 0.05 * S(t * 0.67), look: -0.08 + 0.55 * turn, R: [0.31, 0.0 + 0.007 * b, -0.05 + 0.012 * S(t * 0.9)], L: [-0.31, 0.075 + 0.006 * b, -0.02], r: [0.1, 0.13, 0.03], l: [-0.2, 0.13, -0.1] }; }
+export const between = blend;
+
 export const MOVES = {
   corkscrew: { at: 0.86, pose(t) { const q = t % 3, p = SPIN(q), j = leap(q, 0.44, 1.26, 0.78); p.y += j.y; p.ry = -TAU * 2 * easeInOut(j.s); return p; } },
   backflip: { at: 0.87, near: 0.68, pose(t) { const q = t % 3.1, p = FLIP(q), j = leap(q, 0.48, 1.34, 1.06); p.y += j.y; p.rx = TAU * smooth(0.04, 0.96, j.s); return p; } },

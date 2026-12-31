@@ -12,7 +12,7 @@ import * as PEOPLE from './people.js';
 import { Person } from './person.js';
 import { clamp, damp, dampAng, angDiff, easeInOut, lerp, sat, smooth, TAU } from './util.js';
 
-const MAX = 21;
+const MAX = 24;
 const BRASS = { color: 0xd9a548, metal: 1, rough: 0.24 }, DARK = { color: 0x0e1112, metal: 0.4, rough: 0.5 }, LEAD = { color: 0x3a4044, metal: 0.8, rough: 0.5 }, GLASS = { color: 0x061a20, rough: 0.04, look: LOOK.glass };
 const A = { tint: 1, rough: 0.24, metal: 0.15 }, B = { tint: 2, rough: 0.86, look: LOOK.rubber }, G = { color: 0x9c2003, rough: 0.5, look: LOOK.rubber }, G2 = { color: 0x9a9a9a, tint: 1, rough: 0.5, look: LOOK.rubber };
 const PAINT = A, FIT = BRASS;
@@ -138,7 +138,7 @@ export class Divers {
     q.lean = damp(q.lean, reel ? 0 : lerp(clamp(sp * 0.032 * back, -0.12, 0.26) + crouch * 0.26, -0.5, q.slide) * (box ? 0.35 : 1) * (1 - q.low) + q.low * (1.02 + Math.sin(t * 2.2) * 0.04) * (box ? 0.35 : 1), 9, dt);
     let rx = 0, rz = 0, by = d.y; if (reel) { const w = d.reelT; rx = Math.sin(w * 2.6) * 0.22 * Math.min(1, w); rz = Math.cos(w * 2.1) * 0.2 * Math.min(1, w); }
     // A victory move takes the whole body over, quickly but not at once.
-    const mv = d.cheer > 0 && MOVES[d.move] ? MOVES[d.move].pose(d.moveT || 0) : null, k = (q.act = mv ? damp(q.act || 0, 1, 14, dt) : 0); let hip = q.hip, turn = q.legs; q.mvd = mv; if (mv) { hip = lerp(q.hip, 0.89 + mv.y, k); rx = mv.rx * k; rz = mv.rz * k; turn += mv.ry; }
+    const mv = d.pose ? d.pose() : d.cheer > 0 && MOVES[d.move] ? MOVES[d.move].pose(d.moveT || 0) : null, k = (q.act = d.pose ? 1 : mv ? damp(q.act || 0, 1, 14, dt) : 0); let hip = q.hip, turn = q.legs; q.mvd = mv; if (mv) { hip = lerp(q.hip, 0.89 + mv.y, k); rx = mv.rx * k; rz = mv.rz * k; turn += mv.ry; }
     // Body frame at the hips.
     MB.compose(P.set(d.x, by + hip, d.z), QQ.setFromEuler(E.set(rx, turn, rz, 'YXZ')), ONE); this.#part('hips', 0, MB, s);
     const twist = angDiff(q.legs, d.yaw), nod = reel ? 0.35 : clamp(d.pitch, -1.2, 1.2);

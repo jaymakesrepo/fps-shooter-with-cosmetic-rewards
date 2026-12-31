@@ -23,5 +23,6 @@ export function wheelView({ locker, thumbs, keyFor, click, done }) {
   // A key or button pressed while it is open. Was it meant for the wheel?
   function key(t) { const i = TAPS.indexOf(t); if (i >= 0) { if (list()[i]) { point(i); take(); } return true; } if (t === 'emote' || t === 'jump' || t === 'act') { take(); return true; } return t === 's8' || t === 's9' || t === 'next' || t === 'prev'; }
   box.addEventListener('click', () => { click(); close(); });
-  return { W, get on() { return W.on; }, open, close, take, aim, key, point, fill: draw, warm: () => { list().forEach((p) => thumbs.get(keyFor(p))); draw(); } };
+  const pick = (i) => { if (list()[i]) { point(i); take(); } };
+  return { W, pick, get on() { return W.on; }, open, close, take, aim, key, point, fill: draw, warm: () => { list().forEach((p) => thumbs.get(keyFor(p))); draw(); } };
 }
