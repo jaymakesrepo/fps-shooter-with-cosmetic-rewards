@@ -20,7 +20,7 @@ export function options({ set, changed, locker, pic }) {
 
   // ---- the game ----
   const G = page.Game.box; choice(G, 'view', 'View', [['first', 'First person'], ['third', 'Third person']], (x) => { put('view', x); paint(); }); range(G, 'sens', 'Look speed', 0.2, 3, 0.05, (x) => x.toFixed(2)); range(G, 'fov', 'Field of view', 80, 120, 1, (x) => `${x}°`); range(G, 'vol', 'Sound', 0, 1, 0.05, pc); range(G, 'music', 'Music', 0, 1, 0.05, pc);
-  words(picks.view.note, 'You can switch in the middle of a dive, too: press B, tap the diver at the top, or press down on the D-pad.');
+  words(picks.view.note, 'You can switch in the middle of a dive, too: press N, tap the diver at the top, or press right on the D-pad.');
   tick(G, 'invert', 'Invert up and down'); tick(G, 'sprint', 'Always sprint'); tick(G, 'sway', 'Camera sway and shake'); tick(G, 'autofire', 'Fire by itself on touch'); tick(G, 'hits', 'Strong hit effects');
 
   // ---- the picture ----

@@ -79,7 +79,7 @@
         <button id="dive" class="main">Dive in</button><button class="sign"><img alt="" width="34" height="34" hidden><span>Sign in</span></button>
         <button id="to-locker"><canvas width="128" height="128" aria-hidden="true"></canvas>Locker<small id="new" hidden>New</small></button><button id="to-shop">Shop<small><i class="coin"></i><span></span></small></button><button id="to-board" aria-label="Wins board">Wins<span> board</span></button><button id="to-settings">Settings</button><button id="to-controls">Controls</button>
       </div>
-      <div class="ways"><fieldset class="seg" id="mode"><legend>Dive</legend></fieldset><fieldset class="seg" id="skill"><legend>Rivals</legend></fieldset></div>
+      <div class="ways"><fieldset class="seg" id="mode"><legend>Dive</legend></fieldset><fieldset class="seg" id="skill"><legend>Rivals</legend></fieldset><button id="to-mind" hidden>Rival AI<small></small></button></div>
     </div>
     <aside>
       <section id="prizes"><h2>Win a dive and keep one</h2><div></div></section>
@@ -94,7 +94,7 @@
 </main>
 
 <!-- Overlays -->
-<section id="pause" class="screen veil"><div class="card slim"><h2>Paused</h2><p class="day" id="p-day" hidden></p><button id="resume" class="main">Back to the dive</button><button id="p-quests">Season challenges</button><button id="p-settings">Settings</button><button id="p-controls">Controls</button><button id="leave">Leave this dive</button></div></section>
+<section id="pause" class="screen veil"><div class="card slim"><h2>Paused</h2><p class="day" id="p-day" hidden></p><p id="p-mind" hidden></p><button id="resume" class="main">Back to the dive</button><button id="p-quests">Season challenges</button><button id="p-settings">Settings</button><button id="p-controls">Controls</button><button id="leave">Leave this dive</button></div></section>
 
 <section id="settings" class="screen veil"><div class="card">
   <h2>Settings</h2>
@@ -154,14 +154,25 @@
   <div class="row end"><button id="c-in" class="main"></button><button class="back">Done</button></div>
 </div></section>
 
+<section id="mind" class="screen veil"><div class="card slim">
+  <h2 id="m-head"></h2>
+  <p id="m-what"></p>
+  <p id="m-cost"></p>
+  <p id="m-say" role="status"></p>
+  <p id="m-hi"></p>
+  <div class="row end"><button id="m-on" class="main"></button><button id="m-off" hidden>Turn it off</button><button id="m-back" class="back">Done</button></div>
+</div></section>
+
 <section id="end" class="screen"><div class="card">
   <p class="over" id="e-by"></p>
+  <p id="e-quote" hidden></p>
   <h2 id="e-head"></h2>
   <dl id="e-stats"></dl>
   <p class="day" id="e-day" hidden></p>
   <p class="day" id="e-season" hidden><span></span><b></b><em></em><span class="line"><i></i></span><span hidden></span></p>
   <p id="e-coins" hidden><i class="coin"></i><span></span></p>
   <p id="e-rank" hidden></p>
+  <p id="e-mind" hidden></p>
   <div class="row"><button id="e-gift" class="main" hidden>Open your bonus</button><button id="again" class="main">Dive again</button><button id="e-title">Back to the surface</button><button id="watch">Watch the rest</button></div>
 </div></section>
 
