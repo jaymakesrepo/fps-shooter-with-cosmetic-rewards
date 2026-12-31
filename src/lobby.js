@@ -27,7 +27,9 @@ export class Lobby {
     y.skin = who.skin; y.suitId = 19; put(y, 0, 0); this.on = !!who.mates; y.mates = who.mates ? this.crew : [];
     if (who.mates) this.crew.forEach((f, i) => { const m = who.mates[i]; Object.assign(f, { name: m.name, skin: m.skin, suitId: m.suitId, mates: [y] }); put(f, ...PLACE[i]); f.home = face + (i ? -0.24 : 0.3); });
     // Those who stand with you are not in the match too, and the others keep their distance.
-    if (fresh) { nav.block(SPOT.x, SPOT.z, CLEAR, true); let k = 7; for (const a of g.actors) if (hyp(a.x - SPOT.x, a.z - SPOT.z) < CLEAR + 9) { do k = (k + 1013) % nav.n; while (nav.blocked[k] || hyp(nav.x[k] - SPOT.x, nav.z[k] - SPOT.z) < 45 || hyp(nav.x[k], nav.z[k]) > 88); Object.assign(a, { x: nav.x[k], y: nav.y[k], z: nav.z[k] }); } for (const l of [g.loot, g.chests]) for (let i = l.length; i--;) if (hyp(l[i].x - SPOT.x, l[i].z - SPOT.z) < 9) l.splice(i, 1); }
+    if (fresh) { nav.block(SPOT.x, SPOT.z, CLEAR, true); let k = 7; for (const a of g.actors) if (hyp(a.x - SPOT.x, a.z - SPOT.z) < CLEAR + 9) { do k = (k + 1013) % nav.n; while (nav.blocked[k] || hyp(nav.x[k] - SPOT.x, nav.z[k] - SPOT.z) < 45 || hyp(nav.x[k], nav.z[k]) > 88); Object.assign(a, { x: nav.x[k], y: nav.y[k], z: nav.z[k] }); }
+      for (const a of g.actors) if (a.bell && hyp(a.bell.x - SPOT.x, a.bell.z - SPOT.z) < CLEAR + 9) { const i = g.solids.indexOf(a.bell.solid); if (i >= 0) g.solids.splice(i, 1); a.bell = null; }   // nor does a bell stand in front of you
+      for (const l of [g.loot, g.chests]) for (let i = l.length; i--;) if (hyp(l[i].x - SPOT.x, l[i].z - SPOT.z) < 9) l.splice(i, 1); }
     if (who.mates) for (const a of g.actors) if (a.state !== 'gone' && this.crew.some((f) => f.name === a.name)) { a.alive = false; a.state = 'gone'; g.alive--; g.left--; }
     this.all = [...g.actors, y, ...(this.on ? this.crew : [])];
   }
