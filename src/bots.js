@@ -95,8 +95,8 @@ export class Brain {
   }
 
   #plan() {
-    const { a, g } = this, t = this.target, armed = a.guns.some((q) => q.mag > 0 || a.ammo[GUNS[q.id].ammo] > 0), hp = a.hp + a.suit, d = t ? hyp(t.x - a.x, t.z - a.z) : 999, since = g.t - this.seen, w = this.w; this.armed = armed; if (this.stages) this.#stage(); if (armed) this.#choose(d);
-    const sea = g.tide, P = TIDE[sea.phase], toR = hyp(a.x - sea.to.x, a.z - sea.to.z) - sea.to.r + 3, now = hyp(a.x - sea.x, a.z - sea.z) - sea.r + 2.5; const late = P && toR > 0 && (sea.mode === 'close' ? toR > (sea.left / P.close) * 40 || toR > sea.left * 3.4 : sea.left < toR / 5.2 + 5); const must = now > 0 || late;
+    const { a, g } = this, t = this.target, armed = g.blades || a.guns.some((q) => q.mag > 0 || a.ammo[GUNS[q.id].ammo] > 0), hp = a.hp + a.suit, d = t ? hyp(t.x - a.x, t.z - a.z) : 999, since = g.t - this.seen, w = this.w; this.armed = armed; if (this.stages) this.#stage(); if (armed) this.#choose(d);
+    const sea = g.tide, P = TIDE[sea.phase], toR = hyp(a.x - sea.to.x, a.z - sea.to.z) - sea.to.r + 3, now = hyp(a.x - sea.x, a.z - sea.z) - sea.r + 2.5; const late = P && sea.mode !== 'still' && toR > 0 && (sea.mode === 'close' ? toR > (sea.left / P.close) * 40 || toR > sea.left * 3.4 : sea.left < toR / 5.2 + 5); const must = now > 0 || late;
     if (must && !(this.vis && armed && (this.home || (d < 9 && now < 0)))) { if (this.goal?.type !== 'sea' || this.goal.phase !== sea.phase) this.#seaGoal(); this.mode = 'move'; return; }
     if (this.goal?.type === 'sea' && !must) this.goal = null;
     if (a.mates.length) { // help comes before most things, but not before a rival at arm's length
@@ -106,7 +106,7 @@ export class Brain {
       const o = g.order; if (o?.who && this.k === MATE && g.t - o.t < 12 && o !== this.done && armed) { this.done = o; if (o.who.alive && o.who.state === 'live') { this.warn(o.who); this.engage(o.who, 0.8); return; } }
     }
     if (t && armed && (this.vis || since < 5)) {
-      const hurt = hp < (w?.leave ?? 62) && t.hp + t.suit > hp * 0.8, meds = HEALS.some((k) => a.has(k));
+      const hurt = hp < (w?.leave ?? 62) * Math.min(1, a.most[0] / 100) && t.hp + t.suit > hp * 0.8, meds = HEALS.some((k) => a.has(k));
       if (hurt && !this.fleeing && this.r() < 0.55 * this.nerve) { this.fleeing = g.t; if (a.has('wall') && this.vis && g.t - this.wallT > 4) { this.wallT = g.t; this.wantWall = true; } }
       if (this.fleeing && g.t - this.fleeing < 6 && !this.vis && since > 0.7 && meds) { if (!a.use) g.heal(a); this.mode = 'hold'; this.goal = null; return; }
       if (this.fleeing && g.t - this.fleeing < 5 && this.vis && d > 6) { if (this.goal?.type !== 'cover') this.#cover(t); if (this.goal) { this.mode = 'move'; return; } }
@@ -129,15 +129,16 @@ export class Brain {
     const q = this.r() * TAU, k = Math.sqrt(this.r()) * Math.max(0.5, s.r - 3) * 0.75, near = this.r() < 0.65; let x = s.x + Math.cos(q) * k, z = s.z + Math.sin(q) * k; if (near && s.r > 14) { const dx = this.a.x - s.x, dz = this.a.z - s.z, d = hyp(dx, dz) || 1, m = s.r * this.r.range(0.45, 0.82), w = this.r.range(-0.5, 0.5) * (this.a.mates.length ? 0.35 : 1), c = Math.cos(w), n = Math.sin(w); x = s.x + ((dx * c - dz * n) / d) * m; z = s.z + ((dx * n + dz * c) / d) * m; } this.#setGoal({ type: 'sea', x, y: this.g.T.height(x, z), z, phase: this.g.tide.phase }); }
   #pickGoal(armed) {
     const c = this.anchor, gap = c ? gapTo(this.a, c) : 0, boss = c && c.you && onFeet(c) ? c : null, home = this.home, feared = this.feared; if (c && armed && gap > LEASH) return this.#beside(c); if (home && gapTo(this.a, home) > BOSS.keep) return this.#patrol(home);
-    const { a, g } = this, n = a.guns.length, worst = n < BAG.guns ? -1 : Math.min(...a.guns.map((q) => q.tier)), to = g.tide.to, w = this.w, far = armed ? lerp(46, 20, sat(g.clock / 160)) * (w?.greedy ? 1.6 : 1) : 95; let best = null, bv = 0;
+    const { a, g } = this, n = a.guns.length, worst = n < BAG.guns ? -1 : Math.min(...a.guns.map((q) => q.tier)), to = g.tide.to, w = this.w, race = g.R.goal === 'chests' && (a.you || g.score(a) <= g.want), far = armed && !race ? lerp(46, 20, sat(g.clock / 160)) * (w?.greedy ? 1.6 : 1) : 95; let best = null, bv = 0;
     const value = (o, base, type) => { const d = hyp(o.x - a.x, o.z - a.z) + Math.abs(o.y - a.y) * 2; if (d > far) return; if (hyp(o.x - to.x, o.z - to.z) > to.r + (g.tide.mode === 'close' ? -4 : g.tide.left * 2.6)) return; if (hyp(o.x - g.tide.x, o.z - g.tide.z) > g.tide.r - 3) return; if (this.bad?.has(o)) return; if ((home && gapTo(o, home) > BOSS.keep) || (feared && gapTo(o, feared) < 24)) return; if (c && hyp(o.x - c.x, o.z - c.z) > (armed ? LEASH + 5 : 60)) return; if (boss && gapTo(o, boss) < 4.5 && gapTo(o, boss) < d && (armed || g.t - a.landedAt < 14)) return; let v = base - d * 1.05 - (o.claim > g.t ? 30 : 0) + this.r() * 5; if (v > bv) { bv = v; best = { o, type }; } };
-    for (const c of g.chests) if (!c.open) value(c, (armed ? 48 : 78) * (w?.greedy ? 1.5 : 1), 'chest');
+    for (const c of g.chests) if (!c.open) value(c, (race ? 84 : g.R.goal === 'chests' && armed ? 8 : armed ? 48 : 78) * (w?.greedy ? 1.5 : 1), 'chest'); if (g.blades && g.clock > 40) bv = 14;   // with nothing but knives about there is not much to collect
     for (const l of g.loot) { if (g.t - l.born < 0.6) continue; let v = 0; if (l.kind === 'gun') { const m = GUNS[l.gun].range[1]; v = n < 2 ? (n ? 44 : 100) : n < 3 ? 26 : l.tier > worst ? 22 : 0; if (v && w) v += (w.far && m > 40 ? 26 : 0) + (w.close && m < 20 ? 16 : 0); } else if (l.kind === 'ammo') { const low = a.guns.some((q) => GUNS[q.id].ammo === l.ammo && a.ammo[l.ammo] < AMMO[l.ammo].tin); v = low ? 34 : 0; } else if (g.room(a, l)) v = ITEMS[l.kind].heal ? 22 : ITEMS[l.kind].suit ? (a.suit < 60 ? 30 : 20) : 14; if (v) value(l, v, 'loot'); }
     if (best) { best.o.claim = g.t + 9; return this.#setGoal({ type: best.type, x: best.o.x, y: best.o.y, z: best.o.z, ref: best.o }); }
     if (c) { if (gap > 9 || (gap > 2 && hyp(c.vx || 0, c.vz || 0) > 2)) this.#beside(c); return; }
     if (home) return this.#patrol(home);
-    // Nothing worth fetching: go looking for company.
-    let x, z; const foes = g.actors.filter((o) => o.crew !== a.crew && o.alive && o.state === 'live' && !(o.you && this.crowded(o))); const keen = armed && this.r() < (w ? w.seek : 0.35) + g.eager * (w?.sit ? 0.35 : 0.55); if (w?.sit && armed && !keen && this.#ambush()) return;
+    // Nothing worth fetching: go looking for company. If beating the boss is what counts, that is where they go once they are ready for it.
+    if (g.R.goal === 'boss' && armed && g.boss?.alive && a.hp + a.suit > 90 && this.r() < 0.6) { const b = g.boss, q = this.r() * TAU, k = this.r.range(8, 18), i = g.nav.nearest(b.x + Math.cos(q) * k, b.y, b.z + Math.sin(q) * k, 4); if (i >= 0) { this.#setGoal({ type: 'roam', x: g.nav.x[i], y: g.nav.y[i], z: g.nav.z[i] }); return; } }
+    let x, z; const foes = g.actors.filter((o) => o.crew !== a.crew && o.alive && o.state === 'live' && !(o.you && this.crowded(o))); const keen = armed && this.r() < (w ? w.seek : g.R.sides === 'you' ? 0.75 : 0.35) + g.eager * (w?.sit ? 0.35 : 0.55); if (w?.sit && armed && !keen && this.#ambush()) return;
     if (keen && foes.length) { let f = null, fd = 1e9; for (const o of foes) { const d = hyp(o.x - a.x, o.z - a.z) * this.r.range(0.7, 1.5); if (d < fd) { fd = d; f = o; } } const q = this.r() * TAU, k = this.r.range(4, 14); x = f.x + Math.cos(q) * k; z = f.z + Math.sin(q) * k; } else { const q = this.r() * TAU, k = Math.sqrt(this.r()) * Math.max(1, to.r - 4) * 0.9; x = to.x + Math.cos(q) * k; z = to.z + Math.sin(q) * k; }
     const d = hyp(x - g.tide.x, z - g.tide.z), m = Math.max(0.5, g.tide.r - 4); if (d > m) { x = g.tide.x + ((x - g.tide.x) / d) * m; z = g.tide.z + ((z - g.tide.z) / d) * m; } this.#setGoal({ type: 'roam', x, y: g.T.height(x, z), z });
   }
