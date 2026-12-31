@@ -105,10 +105,34 @@ const GUESTS = {
 };
 for (const { id, adj, wake, knife: k, move, diver } of THEMES) Object.assign(PRIZE, Object.fromEntries([...GUN_IDS, 'bell', 'suit'].map((of) => [`${id}-${of}`, { ...kind(of, `${adj} ${GUNS[of]?.name || of}`, id), season: id }])), { [`${id}-wake`]: { ...kind('wake', wake, id), season: id }, [k]: knife(OWN[k], k, id), [move]: { ...kind('move', OWN[move], move), season: id }, [diver]: { name: GUESTS[diver][0], of: 'diver', model: diver, season: id } });
 export const WON = ['rainbow', ...GUN_IDS, 'gold-bell', 'corkscrew', 'cutlass', 'rainbow-bell', 'backflip', 'gold-suit', 'hornpipe', 'rainbow-suit'], BONUS = ['gilt', ...GUN_IDS.map((g) => `rainbow-${g}`)], SEASONAL = THEMES.flatMap((t) => [...t.prizes, t.diver]);
-export const ALL = [...WON, ...BONUS, ...SEASONAL], isDiver = (p) => PRIZE[p]?.of === 'diver';
+
+// ---- the shop ----
+// What coins buy (see coins.js), what comes with Couch+ and is yours for good, and the emotes everybody has.
+// An emote is something your diver does whenever you like. price: in coins, on an ordinary day.
+const emote = (id, name, what, price) => { PRIZE[id] = { ...kind('emote', name, id), what, ...(price && { price }) }; return id; };
+// A finish for every gun, the bell and the suit.
+const DEAR = { bell: 250, suit: 300 }, lot = (id, adj, sold) => [...GUN_IDS, 'bell', 'suit'].map((of) => { const p = `${id}-${of}`; PRIZE[p] = { ...kind(of, `${adj} ${GUNS[of]?.name || of}`, id), ...(sold && { price: DEAR[of] || 200 }) }; return p; });
+const trail = (id, name, price) => { const p = `${id}-wake`; PRIZE[p] = { ...kind('wake', name, id), ...(price && { price }) }; return p; }, blade = (id, name, price) => { PRIZE[id] = { ...knife(name, id), ...(price && { price }) }; return id; };
+export const FREE = [emote('ahoy', 'Ahoy', 'Hello, from a safe distance.'), emote('ayeaye', 'Aye aye', 'For orders, and for looking as if you heard them.'), emote('hooray', 'Hooray', 'Three cheers. You do all three.')];
+const EMOTES = [
+  emote('crabwalk', 'Crab walk', 'Sideways is forwards, if you are a crab.', 150), emote('dryswim', 'Dry swim', 'The sea has gone. Nobody told your arms.', 150), emote('basssolo', 'Bass solo', 'It is a fish joke.', 250),
+  emote('lighthouse', 'Lighthouse', 'Nobody runs aground near you.', 100), emote('freshcatch', 'Fresh catch', 'Out of the water, and not happy about it.', 250), emote('clockwork', 'Clockwork', 'Somebody has wound you up.', 200),
+  emote('rowboat', 'Row your boat', 'There is no boat. The blisters are real.', 200), emote('backwash', 'Backwash', 'You walk forwards. You go backwards.', 300), emote('bigdrum', 'Big drum', 'You bring the beat. The drum is on its way.', 150),
+  emote('headstand', 'Headstand', 'The seabed is up there now.', 200), emote('tugofwar', 'Tug of war', 'Against nobody. It is still close.', 150), emote('whirlpool', 'Whirlpool', 'Round and round and down the plughole.', 250),
+  emote('cartwheel', 'Cartwheels', 'One that way, and one back.', 200), emote('bellylaugh', 'Belly laugh', 'You will remember what was so funny later.', 100),
+];
+const LOTS = [lot('duck', 'Duckie', true), lot('neon', 'Neon', true), lot('nacre', 'Pearl', true), lot('galleon', 'Galleon', true)], guns = (L) => L.slice(0, GUN_IDS.length);
+export const SHOP = [...EMOTES, ...LOTS.flatMap(guns), ...LOTS.map((L) => L[GUN_IDS.length + 1]), ...LOTS.map((L) => L[GUN_IDS.length]), blade('fishbone', 'Fishbone', 300), blade('paddle', 'Paddle', 200), trail('bunting', 'Bunting wake', 150), trail('ink', 'Ink wake', 150)];
+export const COUCH = [emote('couchtime', 'Couch time', 'Feet up. The sea can wait.'), ...lot('sofa', 'Sofa').reverse(), blade('remote', 'Remote'), trail('popcorn', 'Popcorn wake')];
+
+// EARNED is what diving has brought you, and what the wins board shows. ALL is everything there is to have.
+export const EARNED = [...WON, ...BONUS, ...SEASONAL], ALL = [...EARNED, ...SHOP, ...COUCH, ...FREE], isDiver = (p) => PRIZE[p]?.of === 'diver', isEmote = (p) => PRIZE[p]?.of === 'emote';
+// Your emote wheel has this many places. What you do when you win can go on it too.
+export const RING = 8, spins = (p) => isEmote(p) || PRIZE[p]?.of === 'move';
 
 // Suits by finish: cloth, gloves, flag. The helmet and the plates take the finish itself.
-export const SUIT = { gold: [0x23262e, 0xb87a1c, 0xe0a82c], rainbow: [0xe9e5da, 0x8a34e0, 0xff58b4], frost: [0xc2d9e8, 0x2458a0, 0x86bfe8], taffy: [0xfbe9dc, 0xf0689a, 0x6fd0b8], thunder: [0x39424e, 0x1c222b, 0xffd23c], bloom: [0xf0d6c2, 0xd0405a, 0xf06a50], starfall: [0x1c2c66, 0xd89c2e, 0xf4c95c], lagoon: [0xf0e2c4, 0x0c8c94, 0x1ab4b0], ember: [0x2a2422, 0x8f2c14, 0xff7a26], lantern: [0x2a2450, 0x4a38a0, 0x3cc8e8] };
+export const SUIT = { gold: [0x23262e, 0xb87a1c, 0xe0a82c], rainbow: [0xe9e5da, 0x8a34e0, 0xff58b4], frost: [0xc2d9e8, 0x2458a0, 0x86bfe8], taffy: [0xfbe9dc, 0xf0689a, 0x6fd0b8], thunder: [0x39424e, 0x1c222b, 0xffd23c], bloom: [0xf0d6c2, 0xd0405a, 0xf06a50], starfall: [0x1c2c66, 0xd89c2e, 0xf4c95c], lagoon: [0xf0e2c4, 0x0c8c94, 0x1ab4b0], ember: [0x2a2422, 0x8f2c14, 0xff7a26], lantern: [0x2a2450, 0x4a38a0, 0x3cc8e8],
+  duck: [0xf2b90f, 0xf06a12, 0xffd12e], neon: [0x17141f, 0x0fb6d8, 0xff2ea6], nacre: [0xe9e0e6, 0xb58a9e, 0xf2c4d0], galleon: [0x6b4a33, 0x33221a, 0xb5322c], sofa: [0x2f5a46, 0x8a4a26, 0xe8c27a] };
 export const suitOf = (skin) => (PRIZE[skin]?.of === 'suit' ? PRIZE[skin].finish : '');   // the finish of a suit, or '' for the octopuses and the brass
 
 // The people: divers with a face, a body and clothes of their own (see cast.js). A rival who goes by one of these names looks like this too.
