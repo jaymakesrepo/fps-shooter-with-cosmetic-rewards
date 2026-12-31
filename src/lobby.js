@@ -4,7 +4,7 @@ import { personOf, PRIZE } from './data.js';
 import { Actor } from './game.js';
 import { JIGS } from './jigs.js';
 import { between, easy, MOVES } from './moves.js';
-import { angDiff, damp, hyp, lerp, sat } from './util.js';
+import { angDiff, damp, hyp, lerp } from './util.js';
 
 const V = new THREE.Vector3();
 // Where you stand, and which way it is from there to the camera. The whole bay lies behind you.
@@ -58,4 +58,4 @@ export class Lobby {
   // Where on the screen somebody's name goes, just over their head.
   over(f, cam) { const k = personOf(f.skin)?.small || 1; V.set(f.x, f.y + 2.02 * k, f.z).project(cam); return [V.x * 0.5 + 0.5, 0.5 - V.y * 0.5]; }
 }
-void sat;
+

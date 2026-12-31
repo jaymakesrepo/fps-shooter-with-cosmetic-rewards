@@ -31,7 +31,7 @@
   <div id="aim"><i></i><i></i><i></i><i></i><b></b></div>
   <svg id="mark" viewBox="-20 -20 40 40" aria-hidden="true"><path d="M-14-14l7 7M14-14l-7 7M-14 14l7-7M14 14l-7-7"/></svg>
   <div id="top"><canvas id="compass" width="720" height="60"></canvas><p id="tide"><b></b><span></span></p></div>
-  <div id="corner"><button class="chart" data-act="map" tabindex="-1" aria-label="Open the chart"><canvas id="map" width="360" height="360"></canvas></button><p id="left"><b>20</b><span>left</span><b id="mine">0</b><span>reeled in</span></p><p id="goal"><i>Today</i><span></span><b></b></p></div>
+  <div id="corner"><button class="chart" data-act="map" tabindex="-1" aria-label="Open the chart"><canvas id="map" width="360" height="360"></canvas></button><p id="left"><b>20</b><span>left</span><b>0</b><span>reeled in</span><b></b><span></span></p><p id="goal"><i>Today</i><span></span><b></b></p></div>
   <ol id="feed"></ol>
   <ol id="crew"></ol>
   <div id="life">
@@ -76,6 +76,7 @@
         <button id="strip"><canvas width="300" height="120" aria-hidden="true"></canvas><span><b><span>Diver Pass</span><em></em></b><span class="line"><i></i></span><small><span></span><span></span></small></span></button>
         <button id="quests"><canvas width="128" height="128" aria-hidden="true"></canvas><span><b>Challenges</b><small></small></span></button>
       </section>
+      <button id="to-modes"><canvas width="144" height="104" aria-hidden="true"></canvas><span><small>Game mode</small><b>Last one dry</b></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg></button>
       <div class="play"><button id="dive" class="main">Dive in</button><fieldset class="seg" id="mode"><legend>Dive</legend></fieldset></div>
       <div class="ways"><fieldset class="seg" id="skill"><legend>Rivals</legend></fieldset><button id="to-mind" hidden>Rival AI<small></small></button></div>
     </div>
@@ -88,11 +89,21 @@
       </section>
     <p id="credit"><span id="ages">Ages 13 and up: action, explosions, no blood</span><span>Made with Claude Code</span><span>Built with Claude</span></p>
   </div>
+  <section id="modes">
+    <div class="top"><h2>Game modes</h2><button id="g-up">Back up<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg></button></div>
+    <h3>Official</h3>
+    <div class="tiles" id="g-own"></div>
+    <h3>Fan made</h3>
+    <p id="g-say" role="status"></p>
+    <div class="tiles" id="g-fans"></div>
+    <h3>Yours</h3>
+    <div class="tiles" id="g-mine"><button id="g-new"><i aria-hidden="true"></i><span><b>Make a mode</b><small></small></span></button></div>
+  </section>
   <div id="mates" aria-hidden="true"><span></span><span></span><span></span></div>
 </main>
 
 <!-- Overlays -->
-<section id="pause" class="screen veil"><div class="card slim"><h2>Paused</h2><p class="day" id="p-day" hidden></p><p id="p-mind" hidden></p><button id="resume" class="main">Back to the dive</button><button id="p-quests">Season challenges</button><button id="p-settings">Settings</button><button id="p-controls">Controls</button><button id="leave">Leave this dive</button></div></section>
+<section id="pause" class="screen veil"><div class="card slim"><h2>Paused</h2><p id="p-mode" hidden></p><p class="day" id="p-day" hidden></p><p id="p-mind" hidden></p><button id="resume" class="main">Back to the dive</button><button id="p-quests">Season challenges</button><button id="p-settings">Settings</button><button id="p-controls">Controls</button><button id="leave">Leave this dive</button></div></section>
 
 <section id="settings" class="screen veil"><div class="card">
   <h2>Settings</h2>
@@ -152,6 +163,22 @@
   <div class="row end"><button id="c-in" class="main"></button><button class="back">Done</button></div>
 </div></section>
 
+<section id="game" class="screen veil"><div class="card">
+  <div id="g-head"><canvas id="g-pic" width="288" height="208" aria-hidden="true"></canvas><div><h2 id="g-name"></h2><p id="g-by"></p></div></div>
+  <p id="g-text"></p>
+  <ul id="g-lines"></ul>
+  <p id="g-note"></p>
+  <div class="row end"><button id="g-gone">Throw it away</button><button id="g-share">Share it</button><button id="g-edit">Change it</button><button id="g-pick">Pick it</button><button id="g-dive" class="main">Dive in</button><button class="back">Back</button></div>
+</div></section>
+
+<section id="maker" class="screen veil"><div class="card">
+  <h2 id="k-head">Make a mode</h2>
+  <div id="k-top"><canvas id="k-pic" width="216" height="156" aria-hidden="true"></canvas><div><div id="k-name"></div><div class="row"><button id="k-mix" type="button">Another name</button><button id="k-art" type="button">Another picture</button></div></div></div>
+  <div class="tabs" id="k-tabs"></div>
+  <div id="k-in"><div id="k-body"></div><aside><h3>How it plays</h3><ul id="k-read"></ul></aside></div>
+  <div class="row end"><button id="k-try">Try it</button><button id="k-done" class="main">Done</button></div>
+</div></section>
+
 <section id="mind" class="screen veil"><div class="card slim">
   <h2 id="m-head"></h2>
   <p id="m-what"></p>
@@ -171,7 +198,7 @@
   <p id="e-coins" hidden><i class="coin"></i><span></span></p>
   <p id="e-rank" hidden></p>
   <p id="e-mind" hidden></p>
-  <div class="row"><button id="e-gift" class="main" hidden>Open your bonus</button><button id="again" class="main">Dive again</button><button id="e-title">Back to the surface</button><button id="watch">Watch the rest</button></div>
+  <div class="row"><button id="e-gift" class="main" hidden>Open your bonus</button><button id="again" class="main">Dive again</button><button id="e-edit" hidden>Change this mode</button><button id="e-title">Back to the surface</button><button id="watch">Watch the rest</button></div>
 </div></section>
 
 <section id="watching" class="screen"><p>Watching <b id="w-who"></b></p><p id="w-say" hidden>Your crew is still in it. If they win, you win.</p><div class="row"><button id="w-next">Next diver</button><button id="w-done" class="main">Back to my result</button></div></section>

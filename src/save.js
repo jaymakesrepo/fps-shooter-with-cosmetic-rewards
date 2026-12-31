@@ -5,6 +5,7 @@ import { setOf } from './challenges.js';
 import { backPay, PAY, PLUS, pooled, priceOf, receipts, spent, until, wages } from './coins.js';
 import { dayOf, isDay } from './daily.js';
 import { ALL, BONUS, COUCH, EARNED, FREE, GUN_IDS, isDiver, isEmote, PEOPLE, PRIZE, regionOf, RING, SHOP, skinOf, SKINS, spins, toGo, WON } from './data.js';
+import { pile } from './rules.js';
 import { earned, ENOUGH, levelOf, passed, pearlsAt, POINTS, seasonAt, stretch, themeOf } from './season.js';
 
 const LOCKER = 'slackwater.locker', OWNER = 'slackwater.owner', SETTINGS = 'slackwater.settings';
@@ -32,6 +33,7 @@ const clean = (d) => {
     sn, sp, sw: sn ? Math.min(wins, num(d?.sw)) : 0, sc,  // the season you last dived in, your points in it, your wins in it, and how far its challenges have got
     ce: Number.isFinite(d?.ce) ? num(d.ce) : backPay({ dives, reeled, wins, days: days.length }), got,  // every coin that ever came in, and what they went on. What you have is the difference
     ring: Array.isArray(d?.ring) ? [...new Set(d.ring)].filter((p) => spins(p) && (FREE.includes(p) || owned.includes(p))).slice(0, RING) : [...FREE],   // the emotes on your wheel
+    modes: pile(Array.isArray(d?.modes) ? d.modes : []),   // the game modes you made
     hide: d?.hide === true, rg: regionOf(d?.rg), at: num(d?.at),
   };
 };
@@ -39,7 +41,7 @@ const clean = (d) => {
 // Points, wins and counts in a season only ever grow, so the later season counts, and in the same one the higher number.
 export function merge(a, b) {
   a = clean(a); b = clean(b); const n = a.at >= b.at ? a : b, owned = [...a.owned, ...b.owned], top = (k) => Math.max(a[k], b[k]), sn = top('sn'), now = [a, b].filter((d) => d.sn === sn), late = (k) => Math.max(...now.map((d) => d[k])), sc = {}; for (const d of now) for (const k in d.sc) sc[k] = Math.max(sc[k] || 0, d.sc[k]);
-  const both = clean({ ...n, owned, on: n.on.filter((p) => owned.includes(p)), wins: top('wins'), dives: top('dives'), reeled: top('reeled'), best: a.best && b.best ? Math.min(a.best, b.best) : a.best || b.best, shown: top('shown'), met: [...a.met, ...b.met], look: top('look'), days: [...a.days, ...b.days], pearls: top('pearls'), ce: top('ce'), got: pooled(a.got, b.got), sn, sp: late('sp'), sw: late('sw'), sc });
+  const both = clean({ ...n, owned, on: n.on.filter((p) => owned.includes(p)), wins: top('wins'), dives: top('dives'), reeled: top('reeled'), best: a.best && b.best ? Math.min(a.best, b.best) : a.best || b.best, shown: top('shown'), met: [...a.met, ...b.met], look: top('look'), days: [...a.days, ...b.days], pearls: top('pearls'), ce: top('ce'), got: pooled(a.got, b.got), modes: [...a.modes, ...b.modes], sn, sp: late('sp'), sw: late('sw'), sc });
   for (const p of both.owned) if (isDiver(p) && !owned.includes(p)) both.fresh.push(p);   // enough challenges between the two of them, though in neither alone
   return both;
 }
@@ -125,6 +127,11 @@ export class Locker {
     this.#bill(`couch@${t}`, PLUS.price); if (first) { this.d.owned = ALL.filter((q) => COUCH.includes(q) || this.d.owned.includes(q)); this.#turn8('couchtime', true); } this.save(); return true;
   }
 
+  // ---- the game modes you made: see rules.js ----
+  get modes() { return this.d.modes.filter((m) => !m.gone).reverse(); }   // the latest first
+  // A new one, or a change to one. gone: throw it away. The later copy of each is the one that counts, on every device.
+  mode(m) { const was = this.d.modes.find((o) => o.id === m.id); this.d.modes = pile(this.d.modes, [{ ...m, at: Math.max(Date.now(), (was?.at || 0) + 1) }]); this.save(); }
+
   // ---- skins, unlocked by wins, by dives, by daily challenges, by a season's own or by signing in ----
   left(k) { const n = toGo(k, { ...this.d, days: this.d.days.length, member: this.member }), s = n && k.by === 'season' && this.season; return s && s.theme.id === k.season ? Math.max(1, ENOUGH - s.done) : n; }
   can(id) { const k = skinOf(id); return k ? !this.left(k) : isSkin(id) && this.has(id); }
@@ -168,7 +175,7 @@ export class Locker {
 const touch = () => { try { return matchMedia('(hover: none) and (pointer: coarse)').matches; } catch { return false; } };
 // The picture: quality is the choice under Graphics, and own means your own mix of PARTS instead. lines: 0 is Automatic. limit: 0 is Unlimited.
 export const LINES = [0, 720, 1080, 1440, 2160], LIMITS = [30, 60, 90, 120, 144, 240, 0], PARTS = ['shadows', 'edges', 'glow', 'corners', 'air', 'plants'];
-export const DEFAULTS = { sens: 1, fov: 104, vol: 0.8, music: 0.5, invert: false, quality: 'auto', own: false, lines: 0, limit: 0, fps: false, bright: 1, shadows: 1, edges: 0, glow: false, corners: false, air: true, plants: true, data: 'normal', view: 'first', turns: 0, waves: 0, mind: false, mode: 'solo', skill: 'choppy', autofire: true, sway: true, hits: true, sprint: false };
+export const DEFAULTS = { sens: 1, fov: 104, vol: 0.8, music: 0.5, invert: false, quality: 'auto', own: false, lines: 0, limit: 0, fps: false, bright: 1, shadows: 1, edges: 0, glow: false, corners: false, air: true, plants: true, data: 'normal', view: 'first', turns: 0, waves: 0, mind: false, game: 'dive', mode: 'solo', skill: 'choppy', autofire: true, sway: true, hits: true, sprint: false };
 const ONE_OF = { quality: ['auto', 'low', 'medium', 'high'], lines: LINES, limit: LIMITS, shadows: [0, 1, 2, 3], edges: [0, 2, 4], data: ['normal', 'low'], view: ['first', 'third'], mode: ['solo', 'crew'] };
 export class Settings {
   constructor() { this.touch = touch(); const s = read(SETTINGS) || {}; this.v = { ...DEFAULTS }; for (const k in DEFAULTS) if (typeof s[k] === typeof DEFAULTS[k]) this.v[k] = s[k]; let still = false; try { still = matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { /* no preference known */ } if (still) for (const k of ['sway', 'hits']) if (!(k in s)) this.v[k] = false; for (const k in ONE_OF) if (!ONE_OF[k].includes(this.v[k])) this.v[k] = DEFAULTS[k]; this.v.bright = Math.min(1.6, Math.max(0.6, this.v.bright)); }

@@ -57,7 +57,7 @@ export class Hud {
   hold(kind) { this.pad = kind === 'pad'; this.act = this.pad ? 'X' : 'E'; for (const s of this.slots) s.key = '?'; }
   setup({ chart, thumbs }) { this.chart = chart; this.thumbs = thumbs; }
   reset(g, knife) {
-    this.g = g; this.knife = knife; this.#crew(g); for (const s of this.slots) s.key = '?'; for (const n of this.nums) { n.t = 9; n.e.style.opacity = 0; } for (const a of this.arcs) { a.t = 9; a.e.style.opacity = 0; } for (const f of this.feed) f.e.remove(); this.feed.length = 0; this.fire.length = 0; for (const id of ['say', 'toast', 'got', 'prompt', 'use', 'scope', 'big']) flip($(id), 'on', false); flip(document.querySelector('#pad .act'), 'on2', false); this.sayT = this.toastT = this.gotT = 0; this.place = null; this.got = []; for (const m of this.marks) { const b = g.boss.post.id === m.p.id; m.e.style.opacity = 0; if (!!m.boss !== b) { m.boss = b; m.w = m.h = 0; m.e.textContent = m.p.name; if (b) el('small', m.e).textContent = `Boss: ${g.boss.name}`; } } this.dry = false; this.crackT = 0; for (const s of this.glass) flip(s, 'on', false); $('mark').style.opacity = 0; this.markT = 0; flip(this.root, 'floored', false); flip($('use'), 'air', false); css($('ping'), 'opacity', '0');
+    this.g = g; this.knife = knife; this.#crew(g); for (const s of this.slots) s.key = '?'; for (const n of this.nums) { n.t = 9; n.e.style.opacity = 0; } for (const a of this.arcs) { a.t = 9; a.e.style.opacity = 0; } for (const f of this.feed) f.e.remove(); this.feed.length = 0; this.fire.length = 0; for (const id of ['say', 'toast', 'got', 'prompt', 'use', 'scope', 'big']) flip($(id), 'on', false); flip(document.querySelector('#pad .act'), 'on2', false); this.sayT = this.toastT = this.gotT = 0; this.place = null; this.got = []; for (const m of this.marks) { const b = g.boss?.post.id === m.p.id; m.e.style.opacity = 0; if (!!m.boss !== b) { m.boss = b; m.w = m.h = 0; m.e.textContent = m.p.name; if (b) el('small', m.e).textContent = `Boss: ${g.boss.name}`; } } this.dry = false; this.crackT = 0; for (const s of this.glass) flip(s, 'on', false); $('mark').style.opacity = 0; this.markT = 0; flip(this.root, 'floored', false); flip($('use'), 'air', false); css($('ping'), 'opacity', '0');
   }
 
   // ---- messages --------------------------------------------------------------------
@@ -74,7 +74,7 @@ export class Hud {
   // Something hit you hard: a star in the glass, off to one side, that is gone again in a moment. blue: that was your shield.
   crunch(blue) { const s = this.glass[3], l = Math.random() < 0.5; s.style.left = `${l ? 12 + Math.random() * 14 : 74 + Math.random() * 14}%`; s.style.top = `${24 + Math.random() * 40}%`; s.style.rotate = `${Math.round(Math.random() * 360)}deg`; s.classList.toggle('blue', !!blue); flip(s, 'on', true); this.crackT = 0.7; }
   // The rest of them follow your health, and close up as you heal.
-  #visor(dt, a, on) { const L = [60, 35, 15]; for (let i = 0; i < 3; i++) flip(this.glass[i], 'on', on && a && (a.hp < L[i] || a.state === 'felled')); if (this.crackT > 0 && ((this.crackT -= dt) <= 0 || !on)) { this.crackT = 0; flip(this.glass[3], 'on', false); } }
+  #visor(dt, a, on) { const L = [60, 35, 15]; for (let i = 0; i < 3; i++) flip(this.glass[i], 'on', on && a && ((a.hp / a.most[0]) * 100 < L[i] || a.state === 'felled')); if (this.crackT > 0 && ((this.crackT -= dt) <= 0 || !on)) { this.crackT = 0; flip(this.glass[3], 'on', false); } }
   mark(kind) { const m = $('mark'); m.setAttribute('class', kind); this.markT = kind === 'kill' ? 0.45 : 0.22; this.markL = this.markT; }
   // Hits on the same diver in quick succession add up into one number.
   number(o) { let n = this.nums.find((q) => q.who === o.v && q.t < 0.5); if (!n) { n = this.nums.reduce((a, b) => (b.t > a.t ? b : a)); n.sum = 0; n.who = o.v; n.side = (Math.random() - 0.5) * 26; n.head = false; } n.t = 0; n.sum += o.d; n.x = o.x; n.y = o.y + 0.25; n.z = o.z; n.head ||= !!o.head; const c = n.head ? 'head' : o.suit > 0 ? 'suit' : ''; if (n.e.className !== c) n.e.className = c; say(n.e, n.sum); }
@@ -112,7 +112,7 @@ export class Hud {
   #crew(g) {
     const box = $('crew'), tags = $('tags'), L = g.you?.mates || []; box.replaceChildren(); tags.replaceChildren(); document.body.classList.toggle('crewed', L.length > 0);
     this.rows = L.map((m) => { const li = el('li', box), name = el('b', li); el('small', li).textContent = 'bot'; const s = el('em', li), bar = el('i', li), fill = el('u', bar), t = el('span', tags), tn = el('b', t), far = el('small', t); name.textContent = tn.textContent = m.name; t.style.opacity = 0; return { m, li, s, fill, t, far }; });
-    const e = el('span', tags, 'boss'), bar = (c) => el('u', el('i', e, c)); el('b', e).textContent = g.boss.name; this.chief = { e, suit: bar('suit'), hp: bar('hp') }; e.style.opacity = 0; this.sees = false;
+    this.chief = null; this.sees = false; if (!g.boss) return; const e = el('span', tags, 'boss'), bar = (c) => el('u', el('i', e, c)); el('b', e).textContent = g.boss.name; this.chief = { e, suit: bar('suit'), hp: bar('hp') }; e.style.opacity = 0;
   }
   // The place the boss is looking after, for as long as it does.
   get lair() { const b = this.g.boss; return (b?.alive && b.brain?.home) || null; }
@@ -145,10 +145,17 @@ export class Hud {
     const cx = this.w / 2, cy = this.h / 2, set = [], near = (q) => Math.abs(q[0] - cx) < 60 && Math.abs(q[1] - cy) < 44, put = (e, q, k) => { css(e, 'opacity', q ? k : '0'); if (q) e.style.transform = `translate(${q[0].toFixed(1)}px,${q[1].toFixed(1)}px) translate(-50%,-100%)`; };
     for (const r of this.rows) {
       const { m } = r, down = m.state === 'felled', h = down && m.helper?.use ? m.helper : null, d = a ? hyp(m.x - a.x, m.z - a.z) : 0; flip(r.li, 'down', down && !h); flip(r.li, 'up', !!h); flip(r.li, 'out', !m.alive);
-      say(r.s, !m.alive ? 'out' : down && !h ? `${airOf(m)} s` : ''); css(r.fill, 'transform', `scaleX(${(h ? h.use.t : m.hp / 100).toFixed(3)})`);
+      say(r.s, !m.alive ? 'out' : down && !h ? `${airOf(m)} s` : ''); css(r.fill, 'transform', `scaleX(${(h ? h.use.t : m.hp / m.most[0]).toFixed(3)})`);
       const q = !m.alive || m === a || o.scoped ? null : this.#spot(m.x, m.y + (m.state === 'bell' ? 3.2 : m.h + 0.32), m.z, down); flip(r.t, 'down', down); say(r.far, q && (down || d > 20) ? `${Math.round(d)} m` : ''); if (q) { for (const p of [...set, ...set]) if (Math.abs(q[0] - p[0]) < 90 && Math.abs(q[1] - p[1]) < 26) q[1] = p[1] - 26; set.push(q); } put(r.t, q, near(q || [0, 0]) && !down ? '.3' : '1');
     }
     const g = this.#order(a), e = $('ping'), q = g && !o.scoped ? this.#spot(g.x, g.y + (g.who ? 2.2 : 0.7), g.z, true) : null; flip(e, 'who', !!g?.who); if (q && a) say(e.children[1], `${Math.round(hyp(g.x - a.x, g.z - a.z))} m`); put(e, q, q && near(q) ? '.55' : '1');
+  }
+
+  // The numbers under the chart: what counts in this mode, and how many lives you have left if there is more than one.
+  #tally(g) {
+    const { R, you } = g; if (!you) return [[g.left, 'left']]; const lives = Number.isFinite(you.lives) && R.lives > 1 && [you.lives, you.lives === 1 ? 'life' : 'lives'], mine = [you.stats.kills, 'reeled in'];
+    if (R.goal === 'reels' || R.goal === 'chests' || R.goal === 'most') { const b = g.leader(you); return [[g.score(you), R.goal === 'most' ? 'for you' : `of ${R.n}`], [b ? g.score(b) : 0, 'best rival'], lives]; }
+    if (R.goal === 'boss' || R.goal === 'stay') return [g.actors.length > 2 || !lives ? mine : null, lives]; return [R.sides === 'you' ? [Math.max(0, g.left - 1), 'rivals'] : [g.left, g.crews ? (g.left === 1 ? 'crew' : 'crews') : 'left'], mine, lives];
   }
 
   // ---- once a frame --------------------------------------------------------------------
@@ -157,19 +164,19 @@ export class Hud {
     const { g } = this, a = o.a, t = g.tide; this.frame++;
     this.#compass(o.yaw, a, t); if (this.frame % 2 === 0) this.#map(this.mx, 360, o.drop ? 190 : 112, a ? a.x : t.x, a ? a.z : t.z, a, o.yaw, false); flip($('big'), 'on', o.big); if (o.big && this.frame % 2) this.#map(this.bx, 1200, SPAN, 0, 0, a, o.yaw, true);
     // The tide line: how long, and how far you are from dry ground.
-    const T = $('tide'), wet = a && hyp(a.x - t.x, a.z - t.z) > t.r, far = a && t.mode !== 'done' ? hyp(a.x - t.to.x, a.z - t.to.z) - t.to.r : 0; flip(T, 'wet', wet); flip(T, 'bad', !wet && (t.mode === 'close' || (far > 0 && t.left < 16)));
-    if (o.drop) { say(T.children[0], `${Math.max(0, Math.round(o.alt))} m`); say(T.children[1], 'to the seabed'); } else { say(T.children[0], t.mode === 'done' ? '' : clock(t.left)); say(T.children[1], wet ? 'You are in the water, get back inside' : t.mode === 'done' ? 'No dry ground left' : t.mode === 'close' ? (far > 0 ? `Sea closing, ${Math.ceil(far)} m to go` : 'Sea closing') : far > 0 ? `until the sea moves, ${Math.ceil(far)} m to go` : 'until the sea moves'); }
-    const L = $('left').children; say(L[0], g.left); say(L[1], g.crews ? (g.left === 1 ? 'crew' : 'crews') : 'left'); if (g.you) say(L[2], g.you.stats.kills);
+    const T = $('tide'), R = g.R, moves = t.left / (R.sea || 1), ends = g.limit ? g.limit - g.clock : 0, timed = g.limit && (R.goal === 'most' || R.goal === 'stay' || ends < 120), wet = a && hyp(a.x - t.x, a.z - t.z) > t.r, far = a && t.mode !== 'done' ? hyp(a.x - t.to.x, a.z - t.to.z) - t.to.r : 0; flip(T, 'wet', wet); flip(T, 'bad', !wet && (t.mode === 'close' || (far > 0 && moves < 16 && t.mode === 'hold')));
+    if (o.drop) { say(T.children[0], `${Math.max(0, Math.round(o.alt))} m`); say(T.children[1], 'to the seabed'); } else if (g.over) { say(T.children[0], ''); say(T.children[1], ''); } else { say(T.children[0], timed ? clock(ends) : t.mode === 'done' || t.mode === 'still' ? '' : clock(moves)); say(T.children[1], wet ? 'You are in the water, get back inside' : t.mode === 'done' ? 'No dry ground left' : timed && (t.mode === 'still' || (t.mode === 'hold' && moves > 15)) ? 'until time is up' : t.mode === 'still' ? 'The sea stays where it is' : t.mode === 'close' ? (far > 0 ? `Sea closing, ${Math.ceil(far)} m to go` : 'Sea closing') : timed ? `The sea moves in ${Math.ceil(moves)} s${far > 0 ? `, ${Math.ceil(far)} m to go` : ''}` : far > 0 ? `until the sea moves, ${Math.ceil(far)} m to go` : 'until the sea moves'); }
+    const L = $('left').children, P = this.#tally(g); for (let i = 0; i < 3; i++) { flip(L[i * 2], 'none', !P[i]); flip(L[i * 2 + 1], 'none', !P[i]); if (P[i]) { say(L[i * 2], P[i][0]); say(L[i * 2 + 1], P[i][1]); } }
     for (const f of this.fire) f.t += dt; this.fire = this.fire.filter((f) => f.t < 2);
     for (let i = this.feed.length - 1; i >= 0; i--) { const f = this.feed[i]; f.t += dt; flip(f.e, 'gone', f.t > 6); if (f.t > 6.6) { f.e.remove(); this.feed.splice(i, 1); } }
     if (this.sayT > 0 && (this.sayT -= dt) <= 0) flip($('say'), 'on', false); if (this.toastT > 0 && (this.toastT -= dt) <= 0) flip($('toast'), 'on', false); if (this.gotT > 0 && (this.gotT -= dt) <= 0) flip($('got'), 'on', false);
-    if (this.rows.length) this.#mates(a, o); this.#chief(a, o); this.#visor(dt, a, o.strong); if (a && !o.drop && a.alive) this.#you(dt, a, o);
+    if (this.rows.length) this.#mates(a, o); if (this.chief) this.#chief(a, o); this.#visor(dt, a, o.strong); if (a && !o.drop && a.alive) this.#you(dt, a, o);
     // Floating numbers.
     for (const n of this.nums) { if (n.t > 1) continue; n.t += dt; const p = this.v.set(n.x, n.y, n.z).project(this.cam), on = p.z < 1 && n.t < 0.95; css(n.e, 'opacity', on ? sat((0.95 - n.t) * 4).toFixed(2) : '0'); if (on) { const pop = 1 + 0.45 * sat(1 - n.t * 9), x = (p.x * 0.5 + 0.5) * this.w + n.side + 16, y = (0.5 - p.y * 0.5) * this.h - n.t * 34; n.e.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) scale(${pop.toFixed(2)})`; } }
     if (this.markT > 0) { this.markT -= dt; const m = $('mark'), q = sat(this.markT / this.markL); m.style.opacity = Math.min(1, q * 2).toFixed(2); m.style.transform = `scale(${(0.82 + 0.34 * q).toFixed(3)})`; }
   }
   #you(dt, a, o) {
-    const [suit, hp] = $('life').querySelectorAll('.bar'); css(suit.children[0], 'transform', `scaleX(${(a.suit / 100).toFixed(3)})`); css(hp.children[0], 'transform', `scaleX(${(a.hp / 100).toFixed(3)})`); say(suit.children[1], Math.ceil(a.suit)); say(hp.children[1], Math.ceil(a.hp)); flip(hp, 'low', a.hp < 35);
+    const [suit, hp] = $('life').querySelectorAll('.bar'); css(suit.children[0], 'transform', `scaleX(${(a.suit / 100).toFixed(3)})`); css(hp.children[0], 'transform', `scaleX(${(a.hp / a.most[0]).toFixed(3)})`); say(suit.children[1], Math.ceil(a.suit)); say(hp.children[1], Math.ceil(a.hp)); flip(hp, 'low', a.hp < a.most[0] * 0.35);
     for (const s of this.slots) { // what you hold, or are using, stands up from the rest
       const w = a.bag[s.n], gun = w?.kind === 'gun', I = w && ITEMS[w.kind], pic = !s.n ? this.knife : gun ? keyOf(w.id, w.finish) : w?.kind, key = pic ? `${pic} ${gun ? w.tier : ''}` : ''; flip(s.e, 'on', a.cur === s.n || (I && a.use?.id === w.kind)); say(s.b, w?.n || ''); if (key === s.key) continue;
       s.key = key; flip(s.e, 'none', !key); css(s.e, 'border-color', gun ? TIERS[w.tier].color : I?.suit ? 'var(--blue)' : I?.heal ? 'var(--white)' : 'rgba(247,244,234,.3)'); s.e.setAttribute('aria-label', !s.n ? PRIZE[this.knife]?.name || KNIFE.name : w ? called(w) : 'Empty'); say(s.k, this.pad ? (I ? { charge: 'LB', wall: 'RB' }[w.kind] || '▲' : '') : s.num);

@@ -51,9 +51,9 @@ export class Game {
     if (crews) for (const a of this.actors) { a.crew = a.squad = Math.floor(a.id / CREW.size); a.suitId = CREW.suits[a.crew]; } for (const a of this.actors) a.mates = this.actors.filter((o) => o !== a && o.crew === a.crew);
     // All against you: the others are on one side, but each of them counts, and nobody helps them up.
     if (R.sides === 'you') { const L = this.actors.filter((a) => a.crew); for (const a of L) { a.crew = 1; a.mates = []; } this.left = 1 + L.length; }
-    for (const a of this.actors) { const n = a.crew && R.theirs !== 'same' ? R.theirs : R.lives; a.lives = n || Infinity; a.most = [R.hp, 100]; a.hp = R.hp; a.suit = R.suit; }
+    for (const a of this.actors) { const n = a.crew && R.theirs !== 'same' ? R.theirs : R.lives; a.lives = n || Infinity; a.most = [R.hp, 100]; a.hp = R.hp; a.suit = R.suit; } this.many = this.actors.some((a) => a.lives > 1);
     const c = this.r() * TAU, d = this.r() * 6; this.tide = { x: 0, z: 0, r: R0, phase: 0, mode: 'hold', left: TIDE[0].hold, from: { x: 0, z: 0, r: R0 }, to: this.#nextRing(Math.cos(c) * d, Math.sin(c) * d, R0, TIDE[0].r) }; if (!R.sea) Object.assign(this.tide, { mode: 'still', to: { x: 0, z: 0, r: R0 } });
-    this.#stock(); if (R.boss) this.#crown(guest); this.#release(landed);
+    this.#stock(); this.#crown(guest); this.#release(landed);
   }
   emit(type, data = {}) { this.events.push({ type, ...data }); }
 
@@ -61,8 +61,9 @@ export class Game {
   // The last of the rivals, or, with crews, the first of one of the other crews, which makes the rest of it the guard.
   // Everybody with a face of their own is still there: whoever is missing takes the place of somebody in brass. The place is one that the sea leaves dry the first time it closes.
   #crown(guest) {
-    const { r, tide } = this, a = (this.boss = this.actors[this.crews ? CREW.size * r.int(1, this.crews - 1) : this.actors.length - 1]), dry = PLACES.filter((p) => hyp(p.x - tide.to.x, p.z - tide.to.z) < tide.to.r - 10 && hyp(p.x, p.z) < 100);
+    const { r, tide } = this, a = this.R.boss ? (this.boss = this.actors[this.crews ? CREW.size * r.int(1, this.crews - 1) : this.actors.length - 1]) : null, dry = PLACES.filter((p) => hyp(p.x - tide.to.x, p.z - tide.to.z) < tide.to.r - 10 && hyp(p.x, p.z) < 100);
     for (const { id, name } of PEOPLE.filter((k) => about(k, guest))) if (!this.actors.some((o) => o !== a && o.skin === id)) { const o = this.actors.findLast((o) => o !== a && !o.you && !o.skin && o.crew !== this.you?.crew); if (o) Object.assign(o, { name, skin: id }); }
+    if (!a) return;
     const p = r.pick(dry.length ? dry : PLACES.slice(0, 1)), n = this.landing(p.x, p.z); [a.hp, a.suit] = a.most = this.skill.boss.map((v) => v * this.R.boss); Object.assign(a, { lives: 1, name: BOSS.name, skin: BOSS.skin, big: BOSS.big, post: { id: p.id, x: this.nav.x[n], y: this.nav.y[n], z: this.nav.z[n], node: n } });
   }
   // Out of the bell with everything ready.
@@ -90,6 +91,10 @@ export class Game {
     else if (k === 'next') { a.rung++; a.bag = a.bag.map((s) => (s?.kind === 'gun' ? null : s)); a.cur = 0; const L = this.#any; this.#hand(a, L[a.rung % L.length], Math.min(3, Math.floor(a.rung / L.length) + 1)); } else if (k === 'any') this.#hand(a, this.r.pick(this.#any)); else if (GUNS[k]) this.#hand(a, k);
     if (a.you) this.emit('given', { a, what: k });
   }
+  // Whoever has won while on the way up, or back down, gets to stand on the ground for it.
+  #stand(a) { a.back = 0; if (a.state === 'bell') { this.#touch(a); return; } if (!a.alive) this.alive++; Object.assign(a, a.spot, { alive: true, state: 'live', hp: a.most[0], ground: true, vx: 0, vy: 0, vz: 0, reelT: 0 }); this.emit('stand', { a }); }
+  // The plain kind of dive, where everybody has one life and the last one in has won.
+  get lasting() { return this.R.goal === 'last' && this.R.sides === 'all' && !this.many; }
   // What a crew, or a diver without one, has got toward the goal, and who has the most: whoever got there first.
   score(a) { const k = this.R.goal === 'chests' ? 'chests' : 'kills'; let n = a.stats[k] + a.extra; for (const m of a.mates) n += m.stats[k] + m.extra; return n; }
   leader(not = null) { let best = null, bs = -1, bt = 0; for (const a of this.actors) { if (!a.still || a.crew === not?.crew || a === this.boss) continue; const s = this.score(a), t = Math.max(a.scoredT, ...a.mates.map((m) => m.scoredT)); if (s > bs || (s === bs && t < bt)) { best = a; bs = s; bt = t; } } return best; }
@@ -400,16 +405,16 @@ export class Game {
     return { by, how: own ? info.how : v.lastHow, via: info.how, head: info.head, dist, far: own && dist > 30, slid: own && this.t - (by.slidAt ?? -9) < 1, leapt: own && !by.ground && !by.mantle, early: own && !this.moved };
   }
   down(v, by, info = {}) {
-    if (!v.alive) return; const b = v.blame || this.#blame(v, by, info), rest = v.mates.filter((m) => m.alive); v.alive = false; v.hp = 0; v.state = 'reel'; v.reelT = 0; v.endT = this.clock; v.use = null; v.helper = null; this.alive--; if (v.lives > 1) { v.lives--; v.back = this.t + (v.you ? 3 : R.sides === 'you' ? this.r.range(8, 14) : this.r.range(4.5, 8)); }
+    if (!v.alive) return; const b = v.blame || this.#blame(v, by, info), rest = v.mates.filter((m) => m.alive); v.alive = false; v.hp = 0; v.state = 'reel'; v.reelT = 0; v.endT = this.clock; v.use = null; v.helper = null; this.alive--; v.spot = { x: v.x, z: v.z, y: this.floorAt(v.x, v.z, v.y + 0.6) }; if (v.lives > 1) { v.lives--; v.back = this.t + (v.you ? 3 : R.sides === 'you' ? this.r.range(8, 14) : this.r.range(4.5, 8)); }
     if (b) { const s = b.by.stats; s.kills++; if (v === this.boss) s.boss++; s.killsBy[b.how] = (s.killsBy[b.how] || 0) + 1; for (const k of ['far', 'slid', 'leapt', 'early']) if (b[k]) s[k]++; }
     const list = v.guns.map((g) => this.#loose(g)); for (const k of AMMO_IDS) if (v.ammo[k] > 0) list.push({ kind: 'ammo', ammo: k, n: Math.min(v.ammo[k], AMMO[k].tin * 2) }); if (!v.you && !v.ammo.light && !v.ammo.heavy) list.push({ kind: 'ammo', ammo: 'light', n: 30 }); for (const k of ITEM_IDS) if (v.has(k)) list.push({ kind: k, n: Math.min(v.has(k), 3) });
     if (v.back) list.length = Math.min(list.length, 2); v.bag.fill(null); v.cur = 0; if ((this.left > 2 || rest.some(up) || v.you) && (b || v !== this.boss)) this.scatter(list, v.x, v.y, v.z); this.emit('down', { v, by: b ? b.by : null, how: b ? b.via : info.how, head: b?.head, dist: b ? b.dist : 0, back: v.back });
     if (b) { this.#when('reel', b.by, v); if (this.R.goal !== 'chests') this.#scores(b.by); } if (v === this.boss) { if (b) this.#when('boss', b.by, v); if (this.R.goal === 'boss') { this.#finish(b ? b.by : this.leader(), 'boss'); return; } }
     // With nobody left on their feet the whole crew goes, and that decides the place of everyone in it.
-    if (this.over || rest.some(up)) return; for (const m of rest) this.down(m, null, { how: 'crew' }); if (!v.still || this.over || [v, ...v.mates].some((m) => m.back || m.alive)) return; const place = this.left--; for (const m of [v, ...v.mates]) { m.still = false; m.place = place; } if (this.crews) this.emit('out', { v, crew: v.crew, place }); if (this.left <= 1 || (this.R.sides === 'you' && !v.crew)) this.#finish();
+    if (this.over || rest.some(up)) return; for (const m of rest) this.down(m, null, { how: 'crew' }); if (!v.still || this.over || [v, ...v.mates].some((m) => m.back || m.alive)) return; const place = this.left--; for (const m of [v, ...v.mates]) { m.still = false; m.place = place; } if (this.crews && (this.R.sides !== 'you' || !v.crew)) this.emit('out', { v, crew: v.crew, place }); if (this.left <= 1 || (this.R.sides === 'you' && !v.crew)) this.#finish();
   }
   // w: who has won. why: they were the last ones in, or had the score, or time was up, or the boss was beaten. Whoever else is still in it gets a place by what they have.
-  #finish(w = this.leader() || this.actors.find((a) => a.still), why = 'last') { if (this.over) return; this.over = true; this.why = why; const all = this.R.goal === 'stay' && why === 'time'; if (w) for (const m of [w, ...w.mates]) { m.place = 1; if (m.alive) m.endT = this.clock; if (m.state === 'felled') this.#raise(m); } const L = []; for (const a of this.actors) if (a.still && !a.place && !L.some((o) => o === a || a.mates.includes(o))) L.push(a); L.sort((a, b) => this.score(b) - this.score(a) || a.scoredT - b.scoredT).forEach((a, i) => { for (const m of [a, ...a.mates]) { m.place = all ? 1 : i + 2; m.endT = this.clock; } }); this.winner = w || null; this.emit('over', { w }); }
+  #finish(w = this.leader() || this.actors.find((a) => a.still), why = 'last') { if (this.over) return; if (w && ![w, ...w.mates].some((m) => m.alive && m.state !== 'bell')) this.#stand([w, ...w.mates].find((m) => m.you) || w); this.over = true; this.why = why; const all = this.R.goal === 'stay' && why === 'time'; if (w) for (const m of [w, ...w.mates]) { m.place = 1; if (m.alive) m.endT = this.clock; if (m.state === 'felled') this.#raise(m); } const L = []; for (const a of this.actors) if (a.still && !a.place && !L.some((o) => o === a || a.mates.includes(o))) L.push(a); L.sort((a, b) => this.score(b) - this.score(a) || a.scoredT - b.scoredT).forEach((a, i) => { for (const m of [a, ...a.mates]) { m.place = all ? 1 : i + 2; m.endT = this.clock; } }); this.winner = w || null; this.emit('over', { w }); }
 
   // Rivals go easier on you while you find your feet and a gun.
   soft(a) { return lerp(this.skill.open, 1, sat((this.t - a.landedAt - 45) / 30)); }
@@ -485,7 +490,7 @@ export class Game {
   }
   // In a mode where people come back, or where something is counted, nobody has to be left over by a certain time. Instead the best of the rivals gets on at a steady pace, which depends on how hard you want it.
   #pace() {
-    const { R, clock } = this, k = { calm: 0.72, gale: 1.25 }[this.pacing] || 1, many = this.actors.some((a) => a.lives > 1 || a.back); if (R.goal === 'last' && !many) return;
+    const { R, clock } = this, k = { calm: 0.72, gale: 1.25 }[this.pacing] || 1, many = this.many && this.actors.some((a) => a.lives > 1 || a.back); if (R.goal === 'last' && !many) return;
     const b = this.leader(this.you), got = b ? this.score(b) : 0, want = (this.want = (clock * k) / (R.goal === 'chests' ? 23 : 10 + 90 / this.actors.length)); const late = want - got; this.ahead = 3; this.star = b; this.shine = clamp(1 + late * 0.7, 0.16, 3); this.damageScale = clamp(1 + late * 0.35, 0.16, 1); this.eager = clamp(0.6 + clock / 240, 0, 1.4);
   }
 }

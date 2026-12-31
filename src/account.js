@@ -8,9 +8,9 @@ const KEY = 'slackwater.account', SLOW = 10000;
 export class Account {
   // state: wait (Claude has not answered), none (no account can be used here), off (one can, and you have not said yes), on.
   // why, with none: 'away' (this copy is not running in Claude), 'out' (Claude offers no account), 'view' (you may look but not save).
-  constructor({ locker, board }) {
+  constructor({ locker, board, shelf }) {
     let k = null; try { k = JSON.parse(localStorage.getItem(KEY)); } catch { /* nothing kept, or nothing can be */ }
-    Object.assign(this, { locker, board, state: 'wait', why: '', slow: false, left: false, me: null, onchange: () => {} });
+    Object.assign(this, { locker, board, shelf, state: 'wait', why: '', slow: false, left: false, me: null, onchange: () => {} });
     // Before there was a button, everyone who played was using their account. They stay signed in.
     this.yes = typeof k?.on === 'boolean' ? k.on : locker.d.dives > 0; this.#keep(); locker.member = this.yes && !!locker.owner;   // whoever was signed in here the last time still is, until Claude says otherwise
     locker.oncloud = () => this.onchange();
@@ -24,16 +24,17 @@ export class Account {
   async find(claude) {
     const late = setTimeout(() => { if (this.state === 'wait') { this.slow = true; this.onchange(); } }, SLOW);
     try {
-      if (!claude?.use) { this.board.none(); this.#turn('none', 'away'); return; }
-      const [user, db] = await Promise.all([claude.use('user'), claude.use('db')]); if (!user || !db) { this.board.none(); this.#turn('none', 'out'); return; }
-      this.user = user; this.db = db; this.board.connect({ db, user }); const me = await user.me(); if (!me?.id) { this.#turn('none', 'out'); return; } this.me = me;
+      if (!claude?.use) { this.#nobody('away'); return; }
+      const [user, db] = await Promise.all([claude.use('user'), claude.use('db')]); if (!user || !db) { this.#nobody('out'); return; }
+      this.user = user; this.db = db; this.board.connect({ db, user }); this.shelf.connect({ db, user }); const me = await user.me(); if (!me?.id) { this.#turn('none', 'out'); return; } this.me = me;
       let can = null; try { can = await user.can('data.write'); } catch { /* not told: try, and see */ } if (can === false) { this.#turn('none', 'view'); return; }
       if (this.yes && !this.others) await this.enter(); else this.#turn('off');
-    } catch { if (this.state === 'wait') { this.board.none(); this.#turn('none', 'out'); } } finally { clearTimeout(late); }
+    } catch { if (this.state === 'wait') this.#nobody('out'); } finally { clearTimeout(late); }
   }
-  async enter() { const { id } = this.me; this.yes = true; this.left = false; this.#keep(); this.#turn('on'); await this.locker.connect({ id, db: this.db }); if (this.state === 'on') this.board.join(id); }
+  async enter() { const { id } = this.me; this.yes = true; this.left = false; this.#keep(); this.#turn('on'); await this.locker.connect({ id, db: this.db }); if (this.state === 'on') { this.board.join(id); this.shelf.join(id); } }
+  #nobody(why) { this.board.none(); this.shelf.none(); this.#turn('none', why); }
   // What is on your account stays there, and this browser keeps its copy. From here on the one no longer reaches the other.
-  leave() { this.yes = false; this.left = true; this.safe = this.locker.cloud === 'ok'; this.#keep(); this.locker.leave(); this.board.leave(); this.#turn('off'); }
+  leave() { this.yes = false; this.left = true; this.safe = this.locker.cloud === 'ok'; this.#keep(); this.locker.leave(); this.board.leave(); this.shelf.leave(); this.#turn('off'); }
 }
 
 // ---- the button on the title and the card behind it ------------------------------------------------------

@@ -27,14 +27,15 @@ const ONLY = 'Decide quickly. Answer with JSON only, in exactly this shape:';
 
 const who = (n) => { const p = PEOPLE.find((k) => k.name === n); return p ? `${n} (${p.what.replace(/\s+/g, ' ')})` : n; };
 // Setting out. names: everybody there is to think for. crews: whether they are in fours. last: how your last dive went, if there was one since you opened the game.
-export function askOpen({ names, crews, skill, last }) {
+export function askOpen({ names, crews, skill, last, rules = '' }) {
   return `${SCENE}
 
 ${WAYS}
 
 ${MOVES}
 
-This dive: ${crews ? 'crews of four that stay together and help each other up' : 'everybody for themselves'}. The player asked for ${{ calm: 'easy', gale: 'hard' }[skill] || 'normal'} rivals.
+This dive: ${crews ? 'crews of four that stay together and help each other up' : 'everybody for themselves'}. The player asked for ${{ calm: 'easy', gale: 'hard' }[skill] || 'normal'} rivals.${rules && `
+This dive has its own rules: ${rules}. Where they differ from the usual ones, they count.`}
 The player's last dive: ${last || 'not known'}
 Divers: ${names.map(who).join('; ')}
 
@@ -135,7 +136,7 @@ export class Mind {
   }
 
   // ---- in a dive ----
-  begin(g) { this.quit(); this.dive = { g, by: '', asked: {}, stop: new AbortController() }; if (this.next) this.#give(); else if (this.state === 'on') this.plan({ names: foes(g).filter((a) => a !== g.boss).map((a) => a.name), crews: !!g.crews, skill: this.set.v.skill }); }
+  begin(g, rules = '') { this.quit(); this.dive = { g, by: '', asked: {}, stop: new AbortController() }; if (this.next) this.#give(); else if (this.state === 'on') this.plan({ names: foes(g).filter((a) => a !== g.boss).map((a) => a.name), crews: !!g.crews, skill: this.set.v.skill, rules }); }
   // A dive is over, or you left it. A plan that is still on its way is for the next one.
   quit() { this.dive?.stop.abort(); this.dive = null; }
   after(g, you, by, how) { this.last = lastDive(g, you, by, how); this.dive?.stop.abort(); }

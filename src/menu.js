@@ -20,9 +20,9 @@ export function seg(box, name, list, value, onpick) {
   for (const [v, label] of list) { const l = make('label', box), i = make('input', l, { type: 'radio', name, value: v, id: `${name}-${v}`, checked: v === value }); l.append(label); i.addEventListener('change', () => i.checked && onpick(v)); }
 }
 
+export const lead = (mode) => { document.querySelector('.lead').textContent = LEAD[mode]; };
 export function buildMenus(set, changed) {
-  const v = set.v, put = (k, x) => { set.set(k, x); changed(k, x); };
-  const lead = () => { document.querySelector('.lead').textContent = LEAD[v.mode]; }; lead(); seg($('mode'), 'mode', [['solo', 'Solo'], ['crew', `Crew of ${CREW.size}`]], v.mode, (x) => { put('mode', x); lead(); });
+  const v = set.v, put = (k, x) => { set.set(k, x); changed(k, x); }; lead(v.mode); seg($('mode'), 'mode', [['solo', 'Solo'], ['crew', `Crew of ${CREW.size}`]], v.mode, (x) => { lead(x); put('mode', x); });
   seg($('skill'), 'skill', Object.entries(SKILL).map(([k, s]) => [k, s.name]), v.skill, (x) => put('skill', x));
   const pick = (name) => { for (const b of $('how').children) b.setAttribute('aria-pressed', b.textContent === name); $('keys').replaceChildren(...KEYS[name].map(([what, ...ks]) => { const d = document.createElement('div'); make('dt', d, { textContent: what }); const dd = make('dd', d); for (const k of ks.flatMap((s) => (/^[A-Z]( [A-Z])+$/.test(s) ? s.split(' ') : [s]))) make('kbd', dd, { textContent: k }); return d; })); };
   for (const n of Object.keys(KEYS)) make('button', $('how'), { textContent: n, type: 'button', onclick: () => pick(n) }); pick(set.touch ? 'Touch' : 'Keyboard');
