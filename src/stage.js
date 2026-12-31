@@ -11,7 +11,7 @@ import { bit, forget, shape } from './person.js';
 import { clamp, damp, easeInOut, easeOut, lerp, sat } from './util.js';
 
 const HOME = new THREE.Vector3(0, 0, 500);   // the bay it is lit for
-const PROPS = { small: 'small', big: 'big', wrap: 'wrap', med: 'med', charge: 'charge', wall: 'wallkit', pearl: 'pearl', bell: 'bell', wake: 'wake' }, TALL = { suit: 1, move: 1 };   // things shown as themselves, and things shown on a diver
+const PROPS = { small: 'small', big: 'big', wrap: 'wrap', med: 'med', charge: 'charge', wall: 'wallkit', pearl: 'pearl', bell: 'bell', wake: 'wake' }, TALL = { suit: 1, move: 1, emote: 1 }, ACT = { move: 1, emote: 1 };   // things shown as themselves, and things shown on a diver
 const POSE = { pearl: [0, 1.25, -0.3], bell: [0.04, 0.3, -0.12], wake: [0, 0.3, 0], wall: [0.1, 1, -0.42] }, ANGLE = [0.1, 0.75, -0.42];
 const HEAD = { clawd: [-1.15, 3.35], spark: [-0.13, 1.62], prompt: [-0.13, 1.62], juno: [-0.155, 1.3], wick: [-0.16, 1.3], dogfish: [-0.165, 1.32], tansy: [-0.15, 1.36], bea: [-0.175, 1.28], nim: [-0.17, 1.4], kettle: [-0.15, 1.52], oona: [-0.17, 1.4], tollan: [-0.17, 1.42], pickle: [-0.12, 1.5], sprocket: [-0.105, 1.62], moss: [-0.17, 1.5], quill: [-0.12, 1.52], marlow: [-0.17, 1.42], cobble: [-0.125, 1.62], hob: [-0.12, 1.55] };   // for the pictures of people: how far their middle is from an octopus's, and how close to stand
 const figure = (skin) => ({ id: 0, x: HOME.x, y: HOME.y, z: HOME.z, yaw: Math.PI + 0.45, pitch: 0, vx: 0, vz: 0, h: 1.75, ground: true, state: 'live', suitId: 19, skin, cheer: 0, aimT: 0, slashT: 0, useT: 0, shotT: 9, reloadT: 0, slideT: 0, gun: null, finish: '', tier: 0 });
@@ -58,7 +58,7 @@ export class Stage {
 
   // A figurine: a whole diver, small, wearing the suit or doing the move. There are never more than two, so they are kept.
   #doll(n, id, finish) {
-    const o = ((this.dolls ||= [])[n] ||= (() => { const at = new THREE.Group(); at.position.y = -0.95; return { at, crew: new Divers(at, 1) }; })()), G = new THREE.Group(), d = Object.assign(figure(id === 'suit' ? `${finish}-suit` : ''), { x: 0, y: 0, z: 0, yaw: 0, cheer: id === 'move' ? 1 : 0, move: finish });
+    const o = ((this.dolls ||= [])[n] ||= (() => { const at = new THREE.Group(); at.position.y = -0.95; return { at, crew: new Divers(at, 1) }; })()), G = new THREE.Group(), d = Object.assign(figure(id === 'suit' ? `${finish}-suit` : ''), { x: 0, y: 0, z: 0, yaw: 0, cheer: ACT[id] || 0, move: finish });
     G.add(o.at); G.userData = { len: 1.9, size: new THREE.Vector3(0.8, 1.9, 0.8), doll: true, tick: (dt, t, on) => { d.moveT = (d.moveT || 0) + dt; o.crew.update(dt, t, on ? [d] : [], null); } }; return G;
   }
   model(id, finish = '', n = 0) {
@@ -80,7 +80,7 @@ export class Stage {
 
   // A side-on picture on a clear background.
   thumb(id, finish = '', w = 300, h = 120) {
-    if (TALL[id]) return this.portrait(id === 'suit' ? `${finish}-suit` : '', w, h, id === 'move' ? finish : null);
+    if (TALL[id]) return this.portrait(id === 'suit' ? `${finish}-suit` : '', w, h, ACT[id] ? finish : null);
     const q = this.#studio(w, h), left = id === 'sprat', G = this.model(id, finish), a = w / h, big = id === 'bell' || id === 'wake', B = big && new THREE.Box3().setFromObject(G, true), z = big ? B.getSize(new THREE.Vector3()) : G.userData.size, fit = Math.max(z.z / a, z.y * (big ? 1 : 1.12)) * (big ? 0.515 : 0.56); if (big) G.children[0].position.sub(B.getCenter(new THREE.Vector3()));   // the sprat's magazine sticks out on the left
     G.position.copy(HOME); q.cam.left = -fit * a; q.cam.right = fit * a; q.cam.top = fit; q.cam.bottom = -fit; q.cam.position.set(HOME.x + (left ? -3 : 3), HOME.y + 0.18, HOME.z); q.cam.lookAt(HOME); q.cam.updateProjectionMatrix(); q.sc.add(G);
     const c = this.#snap(q.sc, q.cam); q.sc.remove(G); if (!left) return c;

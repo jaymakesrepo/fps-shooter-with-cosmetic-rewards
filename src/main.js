@@ -9,7 +9,7 @@ const opening = new Promise((ok) => {
   for (const k of ['pointerdown', 'keydown']) addEventListener(k, () => { document.body.classList.add('skip'); ok(); }, { once: true });
 });
 
-const files = ['util', 'bvh', 'kit', 'season', 'weather', 'data', 'terrain', 'materials', 'sight', 'growth', 'drift', 'builders', 'world', 'clay', 'tailor', 'people', 'wardrobe', 'guests', 'claude', 'cast', 'person', 'hands', 'sea', 'shoulder', 'snags', 'nav', 'post', 'octo', 'guns', 'moves', 'boss', 'stage', 'gallery', 'view', 'divers', 'things', 'fx', 'audio', 'bots', 'game', 'daily', 'challenges', 'save', 'picture', 'input', 'hud', 'menu', 'options', 'rewards', 'levels', 'board', 'account', 'app'];
+const files = ['util', 'bvh', 'kit', 'season', 'weather', 'data', 'terrain', 'materials', 'sight', 'growth', 'drift', 'builders', 'world', 'clay', 'tailor', 'people', 'wardrobe', 'guests', 'claude', 'cast', 'person', 'hands', 'sea', 'shoulder', 'snags', 'nav', 'post', 'octo', 'guns', 'moves', 'boss', 'stage', 'gallery', 'view', 'divers', 'things', 'fx', 'audio', 'bots', 'game', 'daily', 'challenges', 'coins', 'save', 'picture', 'input', 'hud', 'menu', 'options', 'rewards', 'couch', 'wheel', 'jigs', 'levels', 'board', 'account', 'app'];
 let done = 0;
 try {
   await Promise.all(['three', ...files.map((f) => `./${f}.js`)].map((f) => import(f).then(() => progress((++done / (files.length + 1)) * 0.3))));

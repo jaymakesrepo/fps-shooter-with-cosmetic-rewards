@@ -15,4 +15,6 @@ export class Gallery {
   // A person nobody has drawn yet is put together first, a piece each time.
   tick() { for (const [k, L] of this.want) { if (![...L.keys()].some((c) => c.isConnected)) { this.want.delete(k); continue; } const [id, skin] = k.split('*'); if ((id === 'face' || id === 'full') && !this.stage.knows(skin)) return true; this.want.delete(k); const im = this.get(k); for (const [c, draw] of L) draw(c, im); if (!this.want.size) this.stage.freeThumbs(); return true; } return false; }
 }
+// Only the middle of a wide picture, where the diver is.
+export const middle = (c, im) => { const g = c.getContext('2d'); g.clearRect(0, 0, c.width, c.height); g.drawImage(im, (im.width - im.height) / 2, 0, im.height, im.height, 0, 0, c.width, c.height); };
 const plain = (c, im) => { const g = c.getContext('2d'); g.clearRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height); };

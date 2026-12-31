@@ -54,10 +54,14 @@
     <button data-act="act" class="act" aria-label="Take or open"></button>
     <button data-act="point" class="point" aria-label="Point your crew"><svg viewBox="0 0 24 24"><path d="M12 21.5C8 16.6 5.6 13 5.6 9.6a6.4 6.4 0 0 1 12.8 0c0 3.4-2.4 7-6.4 11.9z"/><circle cx="12" cy="9.6" r="2.2" class="dot"/></svg></button>
     <button data-act="view" class="turn" id="turn" aria-label="Third person" aria-pressed="false"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4.2"/><path d="M4.2 21c.3-4.6 3.5-7.2 7.8-7.2s7.5 2.6 7.8 7.2"/></svg></button>
+    <button data-act="emote" class="party" aria-label="Emote"><svg viewBox="0 0 24 24"><circle cx="12" cy="6.4" r="2.6"/><path d="M12 11.5v5M12 16.5L8.6 22M12 16.5l3.4 5.5M12 12.4L5.2 5.6M12 12.4l6.8-6.8"/></svg></button>
     <button data-act="pause" class="halt" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button>
   </div>
   <div id="big" data-act="map"><div class="chart"><canvas width="1200" height="1200"></canvas></div></div>
 </div>
+
+<!-- The emote wheel: in a dive, and on the first screen -->
+<div id="wheel"><div class="ring"></div><p><b></b><small></small></p></div>
 
 <!-- Title -->
 <main id="title" class="screen">
@@ -73,7 +77,7 @@
       </section>
       <div class="row" id="doors">
         <button id="dive" class="main">Dive in</button><button class="sign"><img alt="" width="34" height="34" hidden><span>Sign in</span></button>
-        <button id="to-locker"><canvas width="128" height="128" aria-hidden="true"></canvas>Locker<small id="new" hidden>New</small></button><button id="to-board" aria-label="Wins board">Wins<span> board</span></button><button id="to-settings">Settings</button><button id="to-controls">Controls</button>
+        <button id="to-locker"><canvas width="128" height="128" aria-hidden="true"></canvas>Locker<small id="new" hidden>New</small></button><button id="to-shop">Shop<small><i class="coin"></i><span></span></small></button><button id="to-board" aria-label="Wins board">Wins<span> board</span></button><button id="to-settings">Settings</button><button id="to-controls">Controls</button>
       </div>
       <div class="ways"><fieldset class="seg" id="mode"><legend>Dive</legend></fieldset><fieldset class="seg" id="skill"><legend>Rivals</legend></fieldset></div>
     </div>
@@ -141,12 +145,22 @@
   <div class="row end"><button id="a-out" hidden>Sign out</button><button id="a-in" class="main" hidden></button><button class="back main">Done</button></div>
 </div></section>
 
+<section id="couch" class="screen veil"><div class="card">
+  <div id="c-top"><h2>Couch+</h2><p id="c-coins"></p></div>
+  <ol id="c-list"></ol>
+  <h3>How to earn coins</h3>
+  <dl id="c-how"></dl>
+  <p id="c-say" role="status"></p>
+  <div class="row end"><button id="c-in" class="main"></button><button class="back">Done</button></div>
+</div></section>
+
 <section id="end" class="screen"><div class="card">
   <p class="over" id="e-by"></p>
   <h2 id="e-head"></h2>
   <dl id="e-stats"></dl>
   <p class="day" id="e-day" hidden></p>
   <p class="day" id="e-season" hidden><span></span><b></b><em></em><span class="line"><i></i></span><span hidden></span></p>
+  <p id="e-coins" hidden><i class="coin"></i><span></span></p>
   <p id="e-rank" hidden></p>
   <div class="row"><button id="e-gift" class="main" hidden>Open your bonus</button><button id="again" class="main">Dive again</button><button id="e-title">Back to the surface</button><button id="watch">Watch the rest</button></div>
 </div></section>
@@ -159,7 +173,7 @@
 
 <section id="locker" class="screen">
   <header><h2>Locker</h2><p id="l-sum"></p><div class="tabs" id="l-tabs"></div></header>
-  <div class="hold"><p id="l-name"></p><p id="l-what"></p><button id="l-wear" class="main"></button></div>
+  <div class="hold"><p id="l-name"></p><p id="l-what"></p><div class="row"><button id="l-wear" class="main"></button><button id="l-plus" hidden>About Couch+</button></div></div>
   <div id="rack"></div>
   <button id="l-back" class="back">Back</button>
 </section>

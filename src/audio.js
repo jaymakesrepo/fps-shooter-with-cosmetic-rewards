@@ -1,4 +1,5 @@
 // All sound is made here from noise and sine waves; there are no recordings.
+import { JIGS } from './jigs.js';
 import { clamp, damp, lerp, rng, sat, smooth, TAU } from './util.js';
 
 const SR = 44100;
@@ -73,7 +74,7 @@ const STEP = ['sand', 'rock', 'metal', 'wood', 'rock', 'rock', 'water', 'wood'];
 const LEAD = [[2, 74], [1, 76], [2, 77], [1, 74], [3, 76], [2, 72], [1, 67], [2, 69], [1, 74], [2, 77], [1, 76], [3, 76], [3, 69], [2, 74], [1, 77], [2, 81], [1, 79], [2, 77], [1, 76], [3, 72], [2, 71], [1, 74], [2, 79], [1, 76], [5, 74], [1, 0],
   [3, 81], [2, 84], [1, 81], [2, 79], [1, 76], [3, 72], [2, 77], [1, 81], [2, 79], [1, 77], [3, 76], [3, 72], [1, 74], [1, 76], [1, 77], [3, 81], [2, 84], [1, 83], [3, 79], [2, 81], [1, 77], [2, 76], [1, 72], [6, 74]];
 const CHORD = ['Dm', 'C', 'Dm', 'Am', 'Dm', 'F', 'G', 'Dm', 'F', 'C', 'Dm', 'Am', 'Dm', 'G', 'F', 'Dm'], VOICE = { Dm: [38, 62, 65, 69], C: [36, 60, 64, 67], Am: [33, 60, 64, 69], F: [41, 60, 65, 69], G: [43, 59, 62, 67] };
-const hz = (m) => 440 * 2 ** ((m - 69) / 12);
+const hz = (m) => 440 * 2 ** ((m - 69) / 12), LOW = 0.12;   // LOW: how much of the music is left under an emote
 
 export class Sound {
   constructor() { this.buf = {}; this.ctx = null; this.vol = 0.8; this.mus = 0.6; this.l = { x: 0, y: 0, z: 0, yaw: 0 }; this.mode = 'none'; this.loops = {}; this.lvl = {}; this.live = 0; this.gullT = 6; this.names = Object.keys(BANK); }
@@ -96,7 +97,7 @@ export class Sound {
     for (const n of ['wind', 'roar', 'under', 'rush']) { const s = c.createBufferSource(); s.buffer = this.buf[n]; s.loop = true; const q = c.createGain(); q.gain.value = 0; s.connect(q).connect(this.amb); s.start(); this.loops[n] = q; this.lvl[n] = 0; }
     this.setMusic(this.mode, true);
   }
-  volume(v, m) { this.vol = v; this.mus = m; if (this.ctx) { this.out.gain.setTargetAtTime(v, this.ctx.currentTime, 0.05); this.music.gain.setTargetAtTime(m, this.ctx.currentTime, 0.05); } }
+  volume(v, m) { this.vol = v; this.mus = m; if (this.ctx) { this.out.gain.setTargetAtTime(v, this.ctx.currentTime, 0.05); this.music.gain.setTargetAtTime(m * (this.jig ? LOW : 1), this.ctx.currentTime, 0.05); } }
   pause(on) { if (!this.ctx) return; if (on) this.ctx.suspend().catch(() => {}); else this.ctx.resume().catch(() => {}); }
 
   play(name, { gain = 1, rate = 1, pan = 0, lp = 0, wet = 0.1, delay = 0, bus = null } = {}) {
@@ -111,7 +112,7 @@ export class Sound {
   update(dt, s) {
     const c = this.ctx; if (!c) return; const t = c.currentTime, set = (n, v, k = 3) => { this.lvl[n] = damp(this.lvl[n], v, k, dt); this.loops[n].gain.setTargetAtTime(this.lvl[n], t, 0.04); }; const near = 1 / (1 + Math.max(0, s.wall) / 11); set('wind', s.inside ? 0 : 0.10 + (s.high || 0) * 0.25); set('roar', s.inside ? 0.25 : 0.05 + near * 0.62); set('under', s.inside ? 0.95 : 0, 7); set('rush', s.fall ? 0.5 : 0, 4); this.muffle.frequency.setTargetAtTime(s.inside ? 620 : 20000, t, 0.09);
     if ((this.gullT -= dt) < 0) { this.gullT = 7 + Math.random() * 15; if (!s.inside && !s.hush) this.play('gull', { gain: 0.16 + Math.random() * 0.14, rate: 0.85 + Math.random() * 0.35, pan: Math.random() * 1.6 - 0.8, wet: 0.5 }); }
-    this.#tune();
+    this.#tune(); this.#steps();
   }
 
   // ---- music ------------------------------------------------------------------------
@@ -133,6 +134,20 @@ export class Sound {
       else { this.#drum(t, 0.42, 70); this.#drum(t + e * 2, 0.2, 100); this.#drum(t + e * 3, 0.36, 76); this.#drum(t + e * 5, 0.22, 104); for (let i = 0; i < 6; i++) this.#shaker(t + e * i, i % 3 ? 0.13 : 0.24); const r = [38, 38, 41, 36][(this.bar >> 1) % 4]; for (const i of [0, 3, 5]) this.#pluck(hz(r), t + e * i, 0.24, 0.32); if (b % 4 === 3) this.#reed(hz(r + 24), t + e * 3, e * 2.6, 0.026); }
       this.next += bar; this.bar++;
     }
+  }
+  // An emote's own tune, from jigs.js, with the rest of the music turned down for as long as it plays. '' or one that has none: quiet again.
+  dance(id) {
+    const c = this.ctx, J = JIGS[id], old = this.jig; if (!c || (!J && !old)) return; if (old) { old.bus.gain.setTargetAtTime(0, c.currentTime, 0.05); setTimeout(() => old.bus.disconnect(), 700); }
+    if (J) { const bus = c.createGain(); bus.gain.value = 0.6; bus.connect(this.sfx); const from = c.currentTime + 0.05 + (J.at || 0); this.jig = { J, bus, from, t: from, i: 0 }; } else this.jig = null; this.music.gain.setTargetAtTime(this.mus * (J ? LOW : 1), c.currentTime, J ? 0.1 : 0.7);
+  }
+  #steps() {
+    const q = this.jig, c = this.ctx; if (!q || c.state !== 'running') return; const { J } = q, was = this.bus; this.bus = q.bus;
+    while (q.t < c.currentTime + 0.3) {
+      const { i, t } = q, d = J.D?.[i], h = J.H?.[i], p = J.P?.[i]; if (t > c.currentTime - 0.04) { // whatever is late is left out
+        if (d === 'X') this.#drum(t, 0.5, 74); else if (d === 'x') this.#drum(t, 0.28, 92); else if (d === 'o') this.#drum(t, 0.2, 150); if (h === 'X' || h === 'x') this.#shaker(t, h === 'X' ? 0.26 : 0.1); if (p) this.#pluck(hz(p), t, p < 58 ? 0.34 : 0.2, p < 58 ? 0.42 : 0.3); for (const [at, len, m, g = 1] of J.R || []) if (at >= i && at < i + 1) this.#reed(hz(m), t + (at - i) * J.s, len * J.s * 0.94, 0.05 * g); }
+      if (++q.i >= J.n) { q.i = 0; q.from += J.n * J.s; } q.t = q.from + q.i * J.s;
+    }
+    this.bus = was;
   }
   #fanfare() { const t = this.ctx.currentTime + 0.1, e = 0.19; let q = t; for (const [n, m] of [[1, 74], [1, 78], [1, 81], [3, 86], [1, 83], [1, 81], [1, 83], [3, 85], [1, 81], [1, 83], [1, 85], [7, 86]]) { this.#reed(hz(m), q, n * e * 0.95, 0.075, 1.3); this.#reed(hz(m - 5), q, n * e * 0.95, 0.03); q += n * e; } for (const [i, ch] of [[0, [50, 62, 66, 69]], [3, [50, 62, 66, 69]], [6, [43, 59, 62, 67]], [9, [45, 61, 64, 69]], [12, [45, 61, 64, 67]], [15, [38, 62, 66, 69, 74]]]) { for (const m of ch) this.#reed(hz(m), t + i * e, e * (i === 15 ? 7 : 2.8), 0.022, 0.8); this.#pluck(hz(ch[0] - 12), t + i * e, 0.35, 1); this.#drum(t + i * e, 0.5, 74); } for (let i = 0; i < 4; i++) this.play('bell', { gain: 0.3, rate: [1.335, 1.498, 1.782, 2][i] / 1.12, delay: 15 * e + i * 0.13, wet: 0.5, bus: this.music }); }
 }

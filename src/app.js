@@ -4,6 +4,7 @@ import { SunLight } from '../vendor/SunLight.js';
 import { Account, accountView } from './account.js';
 import { Sound } from './audio.js';
 import { Board, boardView } from './board.js';
+import { couchView } from './couch.js';
 import { dayOf, goalOf, progress } from './daily.js';
 import { about, ARMS, BAG, CREW, GUNS, isOcto, ITEMS, ITEM_IDS, KNIFE, PEOPLE, personOf, PRIZE, SKINS, TIERS } from './data.js';
 import { Divers } from './divers.js';
@@ -24,7 +25,7 @@ import { Nav } from './nav.js';
 import { options } from './options.js';
 import { picture } from './picture.js';
 import { Post } from './post.js';
-import { faceOf, fullOf, keyFor, rewards, tell } from './rewards.js';
+import { count as many, faceOf, fullOf, keyFor, rewards, tell } from './rewards.js';
 import { Locker, PARTS, Settings } from './save.js';
 import { Sea } from './sea.js';
 import { Shoulder } from './shoulder.js';
@@ -35,11 +36,13 @@ import { angDiff, clamp, damp, dampAng, easeInOut, easeOut, hyp, lerp, sat, smoo
 import { View } from './view.js';
 import { POINTS } from './season.js';
 import { LIGHT, NOW } from './weather.js';
+import { wheelView } from './wheel.js';
 import { World } from './world.js';
 
 const V3 = THREE.Vector3;
+const HINT = { turns: { touch: 'Tap the diver to see yourself', pad: 'D-pad right: see yourself', mouse: 'Press N to see yourself' }, waves: { touch: 'Tap the raised arms to emote', pad: 'D-pad down: emote', mouse: 'Press B to emote' } };   // one of them, a while after you land, on your first few dives
 const rest = () => new Promise((r) => { let d = false; const go = () => { if (!d) { d = true; r(); } }; requestAnimationFrame(() => setTimeout(go)); setTimeout(go, 60); });
-const SHEETS = ['settings', 'controls', 'board', 'season', 'account'];   // cards that open over whatever you were doing
+const SHEETS = ['settings', 'controls', 'board', 'season', 'account', 'couch'];   // cards that open over whatever you were doing
 
 // Views behind the title: where the camera drifts from and to, and what it looks at.
 const SHOTS = [
@@ -82,7 +85,7 @@ export async function start(show01, fail, opening) {
   const S = { shot: 0, shotT: 0, dropPitch: -0.95, land: null, kick: 0, rec: 0, shake: 0, fov: 72, hurt: 0, handT: 0, handId: 'charge', quick: null, big: false, wonT: 0, outT: 0, bob: 0, use: null, goal: null, day: '', got: null, missed: false, tick: 0, foe: false, near: null, wasWet: false, conf: 0, rest: 0, card: '' };
   // You have been reeled in, but your crew has not: how the dive ends is still up to them.
   const waiting = () => mode === 'out' && !!you?.still && !g.over && !S.told, pals = () => you.mates.filter((m) => m.alive);
-  const show = () => { const w = waiting(); $('watch').hidden = !!g?.over; $('watch').textContent = w ? 'Watch your crew' : 'Watch the rest'; $('w-say').hidden = !w; $('w-next').textContent = w ? 'Next crewmate' : 'Next diver'; $('w-next').hidden = w && pals().length < 2; $('w-done').textContent = w ? 'My dive so far' : 'Back to my result'; document.body.dataset.at = [mode, over, mode === 'out' && S.card].filter(Boolean).join(' '); input.live = !over && (mode === 'drop' || mode === 'play'); if (!input.live) { input.clear(); input.unlock(); }
+  const show = () => { const w = waiting(); $('watch').hidden = !!g?.over; $('watch').textContent = w ? 'Watch your crew' : 'Watch the rest'; $('w-say').hidden = !w; $('w-next').textContent = w ? 'Next crewmate' : 'Next diver'; $('w-next').hidden = w && pals().length < 2; $('w-done').textContent = w ? 'My dive so far' : 'Back to my result'; document.body.dataset.at = [mode, over, mode === 'out' && S.card].filter(Boolean).join(' '); input.live = !over && (mode === 'drop' || mode === 'play'); if (!input.live) { input.clear(); input.unlock(); wheel.close(); }
     // Only the screen on top can be reached, and it has the keyboard.
     const top = $(over || (mode === 'out' ? S.card : mode)); for (const e of document.querySelectorAll('.screen')) e.inert = e !== top; if (top === S.top) return; S.top = top; const f = top ? top.querySelector('.card') || top : canvas; f.tabIndex = -1; f.focus({ preventScroll: true });
   };
@@ -92,26 +95,26 @@ export async function start(show01, fail, opening) {
   const click = () => { speak(); sound.play('click', { gain: 0.6, wet: 0 }); };
 
   // What you have put on and can meet with in a dive: its pictures and its shapes, all made before the dive starts.
-  function pack() { for (const [id, f] of Object.entries(locker.finish)) { thumbs.get(keyOf(id, f)); view.warm(id, f); } for (const k of locker.knives) thumbs.get(k); stage.freeThumbs(); }
+  function pack() { for (const [id, f] of Object.entries(locker.finish)) { thumbs.get(keyOf(id, f)); view.warm(id, f); } for (const k of locker.knives) thumbs.get(k); wheel.warm(); stage.freeThumbs(); }
   // What you have in your belt, in first person and in third.
   function blade(k) { S.knife = hud.knife = you.knife = k; }
-  function title() { pic.time(); mode = 'title'; over = null; watch = null; S.goal = null; g = new Game({ T, W, nav, skill: 'choppy', you: false, landed: true, guest: NOW.diver }); you = null; fx.clear(); S.shotT = 0; S.shot = (S.shot + 1) % SHOTS.length; sound.setMusic('menu'); front(); show(); }
+  function title() { sober(); sound.dance(''); pic.time(); mode = 'title'; over = null; watch = null; S.goal = null; g = new Game({ T, W, nav, skill: 'choppy', you: false, landed: true, guest: NOW.diver }); you = null; fx.clear(); S.shotT = 0; S.shot = (S.shot + 1) % SHOTS.length; sound.setMusic('menu'); front(); show(); }
   function dive() {
     quit(); board.first = false; speak(); input.clear(); swap(() => {
-      pic.time(); pack(); locker.begin(); g = new Game({ T, W, nav, skill: set.v.skill, you: true, finish: locker.finish, crews: set.v.mode === 'crew', skin: locker.skin, guest: NOW.diver }); you = g.you; Object.assign(you, { dome: locker.bell, move: locker.move, moveT: 0 }); S.wake = locker.wake; if (isOcto(you.skin)) divers.wear(you.skin); view.dress(you.skin); fx.clear(); mode = 'drop'; over = null; watch = null; blade(locker.knife); divers.ready(you, locker.finish); rig.reset(+third()); hud.reset(g, S.knife); view.set(S.knife); Object.assign(S, { dropPitch: -0.95, land: null, kick: 0, rec: 0, shake: 0, hurt: 0, quick: null, big: false, wonT: 0, outT: 0, foe: false, wasWet: false, conf: 0, use: null, handT: 0, told: false, tip: false, star: null }); S.day = dayOf(); Object.assign(S, { goal: locker.did(S.day) ? null : goalOf(S.day), got: null, missed: false, did: 0 }); hud.goal(null); S.c = new V3(you.x + Math.sin(you.yaw) * 9, you.y + 9, you.z + Math.cos(you.yaw) * 9); sound.setMusic('calm'); show(); hud.shout('Pick your spot', { touch: 'Steer with your left thumb, push far to fall faster', pad: 'Steer with the left stick, press it in to fall faster' }[input.kind] || 'Steer with W A S D, hold Shift to fall faster', 4.5);
+      sober(); sound.dance(''); pic.time(); pack(); locker.begin(); g = new Game({ T, W, nav, skill: set.v.skill, you: true, finish: locker.finish, crews: set.v.mode === 'crew', skin: locker.skin, guest: NOW.diver }); you = g.you; Object.assign(you, { dome: locker.bell, move: locker.move, moveT: 0 }); S.wake = locker.wake; if (isOcto(you.skin)) divers.wear(you.skin); view.dress(you.skin); fx.clear(); mode = 'drop'; over = null; watch = null; blade(locker.knife); divers.ready(you, locker.finish); rig.reset(+third()); hud.reset(g, S.knife); view.set(S.knife); Object.assign(S, { dropPitch: -0.95, land: null, kick: 0, rec: 0, shake: 0, hurt: 0, quick: null, big: false, wonT: 0, outT: 0, foe: false, wasWet: false, conf: 0, use: null, handT: 0, told: false, tip: false, star: null }); S.day = dayOf(); Object.assign(S, { goal: locker.did(S.day) ? null : goalOf(S.day), got: null, missed: false, did: 0 }); hud.goal(null); S.c = new V3(you.x + Math.sin(you.yaw) * 9, you.y + 9, you.z + Math.cos(you.yaw) * 9); sound.setMusic('calm'); show(); hud.shout('Pick your spot', { touch: 'Steer with your left thumb, push far to fall faster', pad: 'Steer with the left stick, press it in to fall faster' }[input.kind] || 'Steer with W A S D, hold Shift to fall faster', 4.5);
     }); input.lock();
   }
   function pause() { if (over || (mode !== 'play' && mode !== 'drop')) return; over = 'pause'; score(); sound.pause(true); show(); }
   function resume() { over = null; sound.pause(false); show(); input.lock(); last = performance.now(); }
   function open(what) { S.under = over; S.from = document.activeElement; over = what; show(); }
-  function back() { over = S.under || null; S.under = null; if (over === 'board') wins.draw(); show(); S.from?.focus?.({ preventScroll: true }); }
+  function back() { over = S.under || null; S.under = null; if (over === 'board') wins.draw(); if (over === 'couch') plus(); show(); S.from?.focus?.({ preventScroll: true }); }
   function card(c) { S.card = c; show(); }
 
   // ---- menus --------------------------------------------------------------------------------
   const press = (id, f) => $(id).addEventListener('click', (e) => { click(); f(e); });
   press('dive', dive); press('again', dive); press('z-again', dive); press('z-more', () => swap(gifts.reveal)); press('e-gift', () => swap(gifts.reveal)); press('resume', resume); press('leave', () => { sound.pause(false); over = null; locker.save(); swap(title); show(); }); press('e-title', () => { quit(); swap(title); }); press('watch', () => card('watching')); press('w-done', () => card('end')); press('w-next', () => { const L = waiting() ? pals() : g.actors.filter((a) => a.alive && a.state === 'live'); if (L.length) { watch = L[(L.indexOf(watch) + 1) % L.length]; S.cut = true; } });
   press('to-board', () => { board.look(); wins.draw(); open('board'); }); for (const [id, side] of [['strip', 'pass'], ['quests', 'set'], ['p-quests', 'set']]) press(id, () => { season.card(side); open('season'); }); press('to-settings', () => choose()); press('p-settings', () => choose()); press('to-controls', () => open('controls')); press('p-controls', () => open('controls')); for (const b of document.querySelectorAll('.card .back')) b.addEventListener('click', () => { click(); back(); });
-  press('to-locker', () => swap(() => gifts.rack())); press('z-locker', () => swap(() => gifts.rack(gifts.R.at))); press('l-back', () => swap(title));
+  press('to-locker', () => swap(() => gifts.rack())); press('to-shop', () => swap(() => gifts.store())); press('z-locker', () => swap(() => gifts.rack(gifts.R.at))); press('l-back', () => swap(title));
   window.addEventListener('keydown', (e) => { if (e.code !== 'Escape' || e.repeat) return; if (SHEETS.includes(over)) back(); else if (over === 'pause') resume(); else if (mode === 'locker') swap(title); else if (mode === 'out' && S.card === 'watching') card('end'); });
   input.onpause = pause; input.onkind = (k) => { document.body.classList.toggle('touch', k === 'touch'); document.body.classList.toggle('pad', k === 'pad'); hud.hold(k); }; if (set.touch) { input.kind = 'touch'; document.body.classList.add('touch'); } $('turn').setAttribute('aria-pressed', third());
   const count = () => { $('fps').hidden = !set.v.fps; $('fps').textContent = pic.pace.fps ? `${Math.round(pic.pace.fps)} FPS` : ''; }; count();
@@ -131,11 +134,13 @@ export async function start(show01, fail, opening) {
   const board = new Board(locker); board.data(set.v.data !== 'low'); const account = new Account({ locker, board }), wins = boardView({ board, locker, account, thumbs, keyFor, faceOf }), enter = (m) => { mode = m; over = null; if (g?.you && g.over) you = null; show(); };
   // One line for the score card: where you stand among the others, or, the first time, that they can see you now.
   const standing = () => { const m = board.mine; return board.first ? 'You are on the wins board now. Everyone who can open this game sees your name, wins, prizes' + (locker.d.rg ? ', skin and region there.' : ' and skin there.') : m && board.live && board.rows.length > 1 ? `Wins board: ${nth(m.place)} of ${board.rows.length}.` : ''; };
-  const keep = () => (account.state === 'off' && !account.left ? 'Kept in this browser. Sign in with Claude on the first screen to have it on every device.' : ''), gifts = rewards({ locker, stage, sound, thumbs, enter, swap, click, sign: () => { click(); mine(); }, standing: () => standing() || keep() });
+  const keep = () => (account.state === 'off' && !account.left ? 'Kept in this browser. Sign in with Claude on the first screen to have it on every device.' : ''), gifts = rewards({ locker, stage, sound, thumbs, enter, swap, click, sign: () => { click(); mine(); }, standing: () => [g?.you && S.told && purse(), standing() || keep()].filter(Boolean).join(' '), couch: () => sofa() });
   // The season: on the title, on its own card, and on the score card. Tapping a prize on the card shows it in the locker, unless you are in the middle of a dive.
-  const season = seasonView({ locker, thumbs, keyFor, faceOf, fullOf, busy: () => over === 'pause' || S.under === 'pause', pick: (p) => { click(); over = S.under = null; swap(() => gifts.rack(p)); } }), front = () => { gifts.side(); season.strip(); document.body.classList.toggle('dived', locker.d.dives > 0); };
-  locker.onchange = () => { if (mode === 'locker') gifts.text(); if (mode === 'title') front(); if (over === 'season') season.card(); if (over === 'settings') opts.paint(); }; locker.onsaved = () => board.sync(); board.onchange = () => { if (over === 'board') wins.draw(); if (mode === 'out') score(); gifts.again(); };
-  const self = accountView({ account, locker, click, thumbs, faceOf }), mine = () => { self.card(); locker.retry(); open('account'); }; account.onchange = () => { self.button(); if (over === 'account') self.card(); if (over === 'board') wins.draw(); }; self.button(); for (const b of [...document.querySelectorAll('.sign'), $('b-in')]) b.addEventListener('click', () => { click(); mine(); });
+  const season = seasonView({ locker, thumbs, keyFor, faceOf, fullOf, busy: () => over === 'pause' || S.under === 'pause', pick: (p) => { click(); over = S.under = null; swap(() => gifts.rack(p)); } }), front = () => { gifts.side(); season.strip(); wheel.fill(); $('to-shop').querySelector('span').textContent = locker.coins.toLocaleString('en'); document.body.classList.toggle('dived', locker.d.dives > 0); };
+  // Coins: what the last dive brought. Couch+: a card of its own, from the shop.
+  const purse = () => (locker.run?.coins ? `${many(locker.run.coins, 'coin')} for this dive. You have ${locker.coins.toLocaleString('en')}.` : ''), plus = couchView({ locker, thumbs, sound, click, sign: () => mine(), see: () => { over = S.under = null; swap(() => gifts.rack('sofa-suit')); } }), sofa = () => { plus(true); open('couch'); };
+  locker.onchange = () => { if (mode === 'locker') gifts.text(); if (over === 'couch') plus(); if (mode === 'title') front(); if (over === 'season') season.card(); if (over === 'settings') opts.paint(); }; locker.onsaved = () => board.sync(); board.onchange = () => { if (over === 'board') wins.draw(); if (mode === 'out') score(); gifts.again(); };
+  const self = accountView({ account, locker, click, thumbs, faceOf }), mine = () => { self.card(); locker.retry(); open('account'); }; account.onchange = () => { self.button(); if (over === 'couch') plus(); if (over === 'account') self.card(); if (over === 'board') wins.draw(); }; self.button(); for (const b of [...document.querySelectorAll('.sign'), $('b-in')]) b.addEventListener('click', () => { click(); mine(); });
   // The bonus is yours the moment you have earned it, whatever happens to you afterwards. The season's challenges count as you go, too.
   function check() {
     locker.count(you.stats); const c = locker.run?.did[S.did]; if (c && mode === 'play' && !(hud.sayT > 0)) { S.did++; hud.shout('Season challenge done', c.gift ? `${c.text}. That makes ${c.nth}: ${c.gift === 'pearl' ? 'a pearl' : PRIZE[c.gift].name} is waiting on the surface.` : `${c.text}. ${POINTS.challenge} points for you.`, 4.5); sound.play('chest', { gain: 0.8, wet: 0.3 }); }
@@ -143,7 +148,7 @@ export async function start(show01, fail, opening) {
     else if (p.off && !S.missed) { S.missed = true; if (you.alive) hud.toast(`Challenge off for this dive: ${S.goal.why}`, 3.4); }
   }
   // Fill in the lines on the pause and score cards.
-  function score() { const p = S.goal && progress(S.goal, you), why = S.missed && you.alive ? S.goal.why : ''; tell($('p-day'), S.goal, p, why); tell($('e-day'), S.goal, p); season.line(S.told ? locker.run : null); const w = locker.waiting.length > 0, h = waiting(), s = h ? 'Stay to the end: if your crew wins, you win.' : standing(); $('e-gift').hidden = !w || h; if (w) $('e-gift').textContent = gifts.label(); $('watch').classList.toggle('main', h); $('again').classList.toggle('main', !w && !h); $('e-rank').textContent = s; $('e-rank').hidden = !s; }
+  function score() { const p = S.goal && progress(S.goal, you), why = S.missed && you.alive ? S.goal.why : ''; tell($('p-day'), S.goal, p, why); tell($('e-day'), S.goal, p); season.line(S.told ? locker.run : null); const w = locker.waiting.length > 0, h = waiting(), s = h ? 'Stay to the end: if your crew wins, you win.' : standing(); $('e-gift').hidden = !w || h; if (w) $('e-gift').textContent = gifts.label(); $('watch').classList.toggle('main', h); $('again').classList.toggle('main', !w && !h); $('e-rank').textContent = s; $('e-rank').hidden = !s; const c = S.told ? purse() : ''; $('e-coins').lastElementChild.textContent = c; $('e-coins').hidden = !c; }
 
   function finish(won) { // the dive is over for you, one way or the other, and counts once
     if (!S.told) { const s = you.stats; S.told = true; you.place ||= g.left; locker.record({ won, place: g.crews && !won ? 0 : you.place, reeled: s.kills, outlasted: g.crews ? (g.crews - you.place) * CREW.size : g.actors.length - you.place, crew: !!g.crews, stats: s }); if (won) locker.hold(locker.offer(s.killsBy, s.by)); } check(); score(); sum();
@@ -159,7 +164,7 @@ export async function start(show01, fail, opening) {
   const gunOf = (a) => { const y = a.y + a.h * 0.78 * a.big, c = Math.cos(a.pitch); return P3.set(a.x + Math.cos(a.yaw) * 0.12 - Math.sin(a.yaw) * c * 0.9, y + Math.sin(a.pitch) * 0.9, a.z - Math.sin(a.yaw) * 0.12 - Math.cos(a.yaw) * c * 0.9); };
   function happen(e) {
     const a = e.a, me = !!a && a === you, first = me && mode === 'play', eyes = first && rig.eyes; switch (e.type) {   // first: it is you. eyes: and you are looking through your own
-      case 'land': sound.at('dong', e.x, e.y, e.z, { gain: 1, ref: 14, max: 120 }); for (let i = 0; i < 10; i++) { const q = (i / 10) * TAU; fx.dust(e.x + Math.cos(q) * 1.5, e.y, e.z + Math.sin(q) * 1.5, 0, 2.4); } if (me) { S.clue = set.v.turns < 3 ? 12 : 0; S.land = { t: 0, p: cam.position.clone(), q: cam.quaternion.clone(), f: cam.fov }; mode = 'play'; you.pitch = 0; S.shake = 0; jolt(0.7); view.set(S.knife); hud.names(false); hud.shout('Find a gun', g.crews ? { touch: 'Your crew follows you. Tap the pin to point.', pad: 'Your crew follows you. D-pad left points.' }[input.kind] || 'Your crew follows you. Press Z to point.' : 'Chests glow. Bubbles hold loot.', g.crews ? 5 : 3.4); show(); input.live = true; } break;
+      case 'land': sound.at('dong', e.x, e.y, e.z, { gain: 1, ref: 14, max: 120 }); for (let i = 0; i < 10; i++) { const q = (i / 10) * TAU; fx.dust(e.x + Math.cos(q) * 1.5, e.y, e.z + Math.sin(q) * 1.5, 0, 2.4); } if (me) { S.clue = Math.min(set.v.turns, set.v.waves) < 2 ? 12 : 0; S.land = { t: 0, p: cam.position.clone(), q: cam.quaternion.clone(), f: cam.fov }; mode = 'play'; you.pitch = 0; S.shake = 0; jolt(0.7); view.set(S.knife); hud.names(false); hud.shout('Find a gun', g.crews ? { touch: 'Your crew follows you. Tap the pin to point.', pad: 'Your crew follows you. D-pad left points.' }[input.kind] || 'Your crew follows you. Press Z to point.' : 'Chests glow. Bubbles hold loot.', g.crews ? 5 : 3.4); show(); input.live = true; } break;
       case 'thud': if (e.v > 3.5) { if (first) { view.thump(e.v); sound.play('thud', { gain: sat(e.v / 14) * 0.8 }); if (e.v > 11) jolt(0.25); } else sound.at('thud', a.x, a.y, a.z, { gain: 0.6, max: 40 }); fx.dust(a.x, a.y, a.z, a.surf || 0, sat(e.v / 9)); } break;
       case 'mantle': if (first) sound.play('cloth', { gain: 0.6 }); break;
       case 'jump': if (first) sound.play('jump', { gain: 0.5 }); break;
@@ -206,19 +211,19 @@ export async function start(show01, fail, opening) {
     });
   }
   function hurt(e) {
-    const { v, by } = e, flat = v.state === 'felled' && v.fellT < g.t; if (v === you) { const hard = set.v.hits, sea = e.how === 'sea'; S.hurt = Math.min(1, S.hurt + (0.25 + e.d / 60) * (hard ? 1 : 0.4)); if (!sea) { if (hard && (e.broke || e.d >= 34)) hud.crunch(e.broke); jolt(hard ? 0.2 + e.d / 110 : 0.16 + e.d / 160); sound.play(e.broke ? 'suit' : 'hurt', { gain: 0.9 }); } else sound.play('cold', { gain: 0.7 }); if (by && by !== you) hud.sting(by.x, by.z); if (e.broke && mode === 'play' && up(you)) hud.toast('Shield broken'); return; }
+    const { v, by } = e, flat = v.state === 'felled' && v.fellT < g.t; if (v === you) { sober(); const hard = set.v.hits, sea = e.how === 'sea'; S.hurt = Math.min(1, S.hurt + (0.25 + e.d / 60) * (hard ? 1 : 0.4)); if (!sea) { if (hard && (e.broke || e.d >= 34)) hud.crunch(e.broke); jolt(hard ? 0.2 + e.d / 110 : 0.16 + e.d / 160); sound.play(e.broke ? 'suit' : 'hurt', { gain: 0.9 }); } else sound.play('cold', { gain: 0.7 }); if (by && by !== you) hud.sting(by.x, by.z); if (e.broke && mode === 'play' && up(you)) hud.toast('Shield broken'); return; }
     if (e.how !== 'sea' && e.x !== undefined) fx.puncture(e.x, e.y, e.z, by ? (v.x - by.x) / 10 : 0, by ? (v.z - by.z) / 10 : 0, e.suit > 0, e.head, e.d); if (e.broke) fx.suitBreak(v.x, v.y + 1.1, v.z); if (by === you && you) { hud.number(e); hud.mark(flat ? '' : v.hp <= 0.5 ? 'kill' : e.head ? 'head' : e.suit > 0 ? 'suit' : ''); sound.play(e.head && e.how !== 'knife' ? 'head' : 'hit', { gain: 0.7, wet: 0, rate: e.suit > 0 ? 1.12 : 1 }); if (e.broke) sound.play('suit', { gain: 0.6 }); }
   }
   function down(e) {
     const { v, by } = e, boss = v === g.boss; hud.down(v, by, e.how); fx.reel(v.x, v.y, v.z); if (boss && by) { fx.blast(v.x, v.y + 1.1, v.z); sound.at('blast', v.x, v.y + 1, v.z, { gain: 1.2, ref: 14, max: 190, wet: 0.3 }); } sound.at('winch', v.x, v.y + 1, v.z, { gain: 0.9, ref: 8, max: 80 }); sound.at('reel', v.x, v.y + 1, v.z, { gain: 1, ref: 8, max: 60 });
-    if (v === you) { S.how = e.how; S.by = by; mode = 'out'; S.outT = 0; S.done = false; quiet(); watch = null; S.land = { t: 0, p: cam.position.clone(), q: cam.quaternion.clone(), f: cam.fov }; view.root.visible = false; S.card = ''; sound.setMusic('none'); show(); }
+    if (v === you) { sober(); S.how = e.how; S.by = by; mode = 'out'; S.outT = 0; S.done = false; quiet(); watch = null; S.land = { t: 0, p: cam.position.clone(), q: cam.quaternion.clone(), f: cam.fov }; view.root.visible = false; S.card = ''; sound.setMusic('none'); show(); }
     else if (by === you && you) { sound.play('kill', { gain: 0.8 }); if (!boss) hud.toast(`You reeled in ${v.name}`); } else if (g.crews && you && v.crew === you.crew) { sound.play('bell', { gain: 0.6, rate: 0.6, wet: 0.4 }); if (you.alive) hud.toast(`${v.name} has been reeled in`, 2.4); if (mode === 'out') show(); } if (!g.crews && you?.alive && g.alive <= 5 && g.alive > 1 && mode === 'play') { sound.setMusic('final'); if (g.alive === 5 || g.alive === 3 || g.alive === 2) hud.shout(g.alive === 2 ? 'One rival left' : `${g.alive} left`, '', 2.4); }
     if (boss && you?.alive && mode === 'play' && !g.over) { if (by === you) { sound.play('chest', { gain: 0.9, wet: 0.3 }); hud.shout('Boss beaten', `Everything ${v.name} had is lying there. Take it!`, 3.6); } else hud.toast(by ? `${by.name} beat ${v.name}` : `The sea took ${v.name}, guns and all`, 3); }
   }
   // ---- with a crew: down, helped up, and crews leaving the match ----
   function fell(e) {
     const { v, by } = e, ours = !!you && v.crew === you.crew; sound.at('thud', v.x, v.y, v.z, { gain: 1, max: 50 }); fx.dust(v.x, v.y, v.z, v.surf || 0, 1.4); if (ours) sound.play('bell', { gain: v === you ? 0.8 : 0.6, rate: 0.75, wet: 0.4 });
-    if (v === you) { quiet(); S.quick = null; S.kick = S.rec = 0; jolt(0.6); hud.shout('You are down', 'Crawl to cover. Your crew can help you up.', 3.4); return; }
+    if (v === you) { sober(); wheel.close(); quiet(); S.quick = null; S.kick = S.rec = 0; jolt(0.6); hud.shout('You are down', 'Crawl to cover. Your crew can help you up.', 3.4); return; }
     if (ours && you.alive && !S.tip && up(you)) { S.tip = true; hud.shout(`${v.name} is down`, { touch: 'Go to them and tap Help', pad: 'Go to them and press X' }[input.kind] || 'Go to them and press E', 3.4); } else if (ours) hud.toast(`${v.name} is down`, 2.4); else if (by === you && you) { sound.play('kill', { gain: 0.6, rate: 0.85 }); hud.toast(`${v.name} is down`); }
   }
   function helped({ a, v }) {
@@ -229,7 +234,7 @@ export async function start(show01, fail, opening) {
   }
   // If you were reeled in and your crew won it for you, one of them has the picture.
   function win() {
-    const star = (S.star = you.alive ? you : pals()[0] || you), blink = mode === 'out'; if (blink) S.blink = 1; mode = 'won'; S.wonT = 0; S.conf = 0; S.done = false; quiet(); view.root.visible = false; hud.reset(g, S.knife); S.land = { t: +blink, p: cam.position.clone(), q: cam.quaternion.clone(), f: cam.fov }; S.face = star.yaw = facing(star); sound.setMusic('none'); finish(true); star.cur = 0; star.use = null; star.useT = 0; for (const m of g.actors) m.knife = ''; if (g.crews) gather(star); $('won').firstElementChild.textContent = g.crews ? 'Last crew dry' : 'Last one dry'; show();
+    const star = (S.star = you.alive ? you : pals()[0] || you), blink = mode === 'out'; if (blink) S.blink = 1; sober(); mode = 'won'; S.wonT = 0; S.conf = 0; S.done = false; quiet(); view.root.visible = false; hud.reset(g, S.knife); S.land = { t: +blink, p: cam.position.clone(), q: cam.quaternion.clone(), f: cam.fov }; S.face = star.yaw = facing(star); sound.setMusic('none'); finish(true); star.cur = 0; star.use = null; star.useT = 0; for (const m of g.actors) m.knife = ''; if (g.crews) gather(star); $('won').firstElementChild.textContent = g.crews ? 'Last crew dry' : 'Last one dry'; show();
   }
   // The others come and stand on either side, wherever there is room.
   function gather(star) {
@@ -255,18 +260,31 @@ export async function start(show01, fail, opening) {
   function otherKnife() { const L = locker.knives; if (L.length < 2) { view.inspect(); return; } blade(L[(L.indexOf(S.knife) + 1) % L.length]); locker.carry(S.knife); view.set(S.knife); you.equipT = 0.32; sound.play('equip', { gain: 0.8 }); hud.toast(PRIZE[S.knife]?.name || KNIFE.name); }
   // First person, or third: at any time in a dive.
   function turn() { set.set('view', third() ? 'first' : 'third'); changed('view'); set.set('turns', 9); hud.toast(third() ? 'Third person' : 'First person', 1.2); }
+  // ---- emotes: you turn to the camera and go on until you do something else, and meanwhile you can look at it from all round ----
+  const wheel = wheelView({ locker, thumbs, keyFor, click, done: (p) => dance(p) }), IDLE = ['emote', 'map', 'view', 'pause', 'point'];   // IDLE: what you can do without stopping
+  function dance(p) {
+    const a = you; if (mode !== 'play' || !up(a)) return; if (!a.ground || a.mantle || a.slideT > 0 || a.use) { hud.toast('Not just now', 1.2); return; }
+    S.act = { face: S.act ? S.act.face : a.yaw, to: a.yaw + Math.PI - 0.4, held: true }; Object.assign(a, { cheer: 1, move: PRIZE[p].finish, moveT: 0 }); document.body.classList.add('acting'); sound.dance(PRIZE[p].finish); if (set.v.waves < 9) set.set('waves', 9);
+  }
+  function sober() { if (!S.act) return; S.act = null; if (you) Object.assign(you, { cheer: 0, move: locker.move, moveT: 0 }); document.body.classList.remove('acting'); sound.dance(''); }
+  // While the wheel is open it has the mouse, the right stick and the buttons, and it keeps the buttons until you let go of them. Your legs stay yours.
+  function party(o) {
+    const pad = input.kind === 'pad', low = pad && o.crouch, had = S.had || {}; S.had = { ads: o.ads, low }; if (wheel.on) { S.mute = true; wheel.aim(o.lx, o.ly); o.lx = o.ly = 0; o.taps = o.taps.filter((k) => !wheel.key(k)); if (wheel.on && o.press) wheel.take(); else if (wheel.on && ((o.ads && !had.ads) || (low && !had.low))) wheel.close(); }
+    if (S.mute) { S.mute = wheel.on || o.fire || o.ads || o.jump || low; o.fire = o.press = o.ads = o.jump = false; if (low) o.crouch = false; }
+    if (S.act) { const go = hyp(o.x, o.y) > 0.3; if (!go) S.act.held = false; if ((go && !S.act.held) || o.crouch || o.fire || o.press || o.ads || !you.ground || o.taps.some((k) => !IDLE.includes(k))) sober(); else o.x = o.y = 0; }
+  }
   function control(dt, o) {
-    const a = you, i = a.in, v = set.v, zoom = Math.tan((cam.fov * Math.PI) / 360) / Math.tan((S.base * Math.PI) / 360), slow = assist(dt, o); let sx = o.lx * v.sens * zoom * slow, sy = o.ly * v.sens * zoom * slow * (v.invert ? -1 : 1); a.yaw -= sx; if (mode === 'drop') S.dropPitch = clamp(S.dropPitch - sy, -1.45, -0.3); else a.pitch = clamp(a.pitch - sy, -1.5, 1.5); if (S.rec > 0 && sy > 0) S.rec = Math.max(0, S.rec - sy);
+    if (mode === 'play' && up(you)) party(o); const a = you, i = a.in, v = set.v, zoom = Math.tan((cam.fov * Math.PI) / 360) / Math.tan((S.base * Math.PI) / 360), slow = assist(dt, o); let sx = o.lx * v.sens * zoom * slow, sy = o.ly * v.sens * zoom * slow * (v.invert ? -1 : 1); a.yaw -= sx; if (mode === 'drop') S.dropPitch = clamp(S.dropPitch - sy, -1.45, -0.3); else a.pitch = clamp(a.pitch - sy, -1.5, 1.5); if (S.rec > 0 && sy > 0) S.rec = Math.max(0, S.rec - sy);
     const c = Math.cos(a.yaw), s = Math.sin(a.yaw); i.mx = o.x * c - o.y * s; i.mz = -o.x * s - o.y * c; i.sprint = (o.sprint || (v.sprint && o.y > 0.5)) && (mode === 'drop' || o.y > 0.3); i.crouch = o.crouch; i.hold = o.jump; S.lx = sx; S.ly = sy;
     if (mode === 'drop') { for (const t of o.taps) { if (t === 'pause') pause(); if (t === 'map') S.big = !S.big; } i.fire = i.press = i.ads = false; return; }
     if (a.state === 'felled') { for (const t of o.taps) { if (t === 'pause') pause(); if (t === 'map') S.big = !S.big; if (t === 'point' || t === 'padl') point(); if (t === 'view') turn(); } i.fire = i.press = i.ads = false; S.quick = null; return; }   // on the ground you can look, crawl and point
-    i.ads = o.ads; i.fire = o.fire; if (o.press) i.press = true; if (input.kind === 'touch' && v.autofire && S.foe && !a.use?.mate && a.slot && a.cool <= 0 && !a.reloadT) { i.fire = true; i.press = true; }
-    for (const t of o.taps) switch (t) { case 'jump': i.jump = true; break; case 'reload': i.reload = true; break; case 'act': interact(); break; case 'padx': if (!interact()) i.reload = true; break; case 'heal': g.heal(a); break; case 'charge': throwOne(); break; case 'wall': putUp(); break; case 'knife': if (a.cur) { S.quick = { back: a.cur, t: 0 }; g.select(a, 0); a.equipT = 0.1; } else i.press = true; break; case 'inspect': view.inspect(); break; case 'view': turn(); break; case 'map': S.big = !S.big; break; case 'pause': pause(); break; case 'next': cycle(1); break; case 'prev': cycle(-1); break; case 'point': point(); break; case 'padl': if (g.crews) point(); else cycle(-1); break; default: if (t[0] === 's') reach(+t[1]); }
+    i.ads = o.ads; i.fire = o.fire; if (o.press) i.press = true; if (input.kind === 'touch' && v.autofire && S.foe && !S.act && !wheel.on && !a.use?.mate && a.slot && a.cool <= 0 && !a.reloadT) { i.fire = true; i.press = true; }
+    for (const t of o.taps) switch (t) { case 'jump': i.jump = true; break; case 'reload': i.reload = true; break; case 'act': interact(); break; case 'padx': if (!interact()) i.reload = true; break; case 'heal': g.heal(a); break; case 'charge': throwOne(); break; case 'wall': putUp(); break; case 'knife': if (a.cur) { S.quick = { back: a.cur, t: 0 }; g.select(a, 0); a.equipT = 0.1; } else i.press = true; break; case 'inspect': view.inspect(); break; case 'view': turn(); break; case 'emote': if (input.t.ads) { input.t.ads = false; document.querySelector('#pad .ads').classList.remove('on'); } wheel.open(); break; case 'map': S.big = !S.big; break; case 'pause': pause(); break; case 'next': cycle(1); break; case 'prev': cycle(-1); break; case 'point': point(); break; case 'padl': if (g.crews) point(); else cycle(-1); break; default: if (t[0] === 's') reach(+t[1]); }
     if (S.quick) { const q = S.quick; q.t += dt; if (a.cur !== 0) S.quick = null; else if (q.t > 0.1 && !q.hit) { q.hit = true; a.equipT = 0; g.slash(a); } else if (q.t > 0.52) { S.quick = null; if (!o.fire) g.select(a, q.back); } }
   }
   // Thumbs and sticks get a gentle hand near a target.
   function assist(dt, o) {
-    if (input.kind === 'mouse' || mode !== 'play' || !you.slot) return 1; const y = eyeOf(you), O = rig.out ? rig.at : { x: you.x, y, z: you.z }; let best = null, bd = 0.075; for (const a of g.actors) { if (a.crew === you.crew || !a.alive || a.state !== 'live') continue; const dx = a.x - you.x, dz = a.z - you.z, d = hyp(dx, dz); if (d > 80 || d < 1) continue; const ex = a.x - O.x, ez = a.z - O.z, ya = angDiff(you.yaw, Math.atan2(-ex, -ez)), pa = Math.atan2(a.y + a.h * 0.72 - O.y, hyp(ex, ez)) - you.pitch, q = Math.hypot(ya, pa); if (q < bd + 0.35 / d && g.sight(you.x, y, you.z, a.x, a.y + a.h * 0.72, a.z)) { bd = q; best = { ya, pa }; } } if (!best) return 1; if (Math.abs(o.lx) + Math.abs(o.ly) > 0.0004 || hyp(o.x, o.y) > 0.2) { const k = 1 - Math.exp(-dt * (you.ads > 0.5 ? 5 : 3)); you.yaw += best.ya * k; you.pitch += best.pa * k * 0.7; } return 0.58;
+    if (input.kind === 'mouse' || mode !== 'play' || !you.slot || S.act || wheel.on) return 1; const y = eyeOf(you), O = rig.out ? rig.at : { x: you.x, y, z: you.z }; let best = null, bd = 0.075; for (const a of g.actors) { if (a.crew === you.crew || !a.alive || a.state !== 'live') continue; const dx = a.x - you.x, dz = a.z - you.z, d = hyp(dx, dz); if (d > 80 || d < 1) continue; const ex = a.x - O.x, ez = a.z - O.z, ya = angDiff(you.yaw, Math.atan2(-ex, -ez)), pa = Math.atan2(a.y + a.h * 0.72 - O.y, hyp(ex, ez)) - you.pitch, q = Math.hypot(ya, pa); if (q < bd + 0.35 / d && g.sight(you.x, y, you.z, a.x, a.y + a.h * 0.72, a.z)) { bd = q; best = { ya, pa }; } } if (!best) return 1; if (Math.abs(o.lx) + Math.abs(o.ly) > 0.0004 || hyp(o.x, o.y) > 0.2) { const k = 1 - Math.exp(-dt * (you.ads > 0.5 ? 5 : 3)); you.yaw += best.ya * k; you.pitch += best.pa * k * 0.7; } return 0.58;
   }
 
   // ---- the camera ---------------------------------------------------------------------------------------------
@@ -274,7 +292,7 @@ export async function start(show01, fail, opening) {
   const lookAt = (p, at) => QA.setFromRotationMatrix(M4.lookAt(p, at, UP));
   const clear = (from, to, pad = 0.35) => { D3.subVectors(to, from); const d = D3.length(); D3.divideScalar(d || 1); const h = g.trace(from.x, from.y, from.z, D3.x, D3.y, D3.z, d + pad, null, false); if (h) to.copy(from).addScaledVector(D3, Math.max(0.4, h.t - pad)); const y = T.height(to.x, to.z) + 0.4; if (to.y < y) to.y = y; return to; };
   // In third person, from your eyes to over your shoulder. A gun with a scope still goes up to your eye.
-  const EYE = new V3(), seat = (dt) => { if (dt) EYE.copy(cam.position); const gd = you.slot && GUNS[you.slot.id]; cam.position.copy(rig.step(g, you, EYE, dt, third() && !(gd?.scope && you.ads > 0.12))); rig.bells(g.actors, EYE); };
+  const EYE = new V3(), seat = (dt) => { if (dt) EYE.copy(cam.position); const gd = you.slot && GUNS[you.slot.id]; cam.position.copy(rig.step(g, you, EYE, dt, !!S.act || (third() && !(gd?.scope && you.ads > 0.12)), !!S.act)); rig.bells(g.actors, EYE); };
   const slowmo = () => (mode === 'won' ? lerp(0.22, 1, smooth(0.9, 2.2, S.wonT)) : 1);   // the moment you win
   const mark = landing(scene); let calm = false; try { calm = matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { /* no preference known */ }
   // Once around the winner, k seconds in, for the picture of the win: what it looks at in B3, and from where in A3.
@@ -319,7 +337,8 @@ export async function start(show01, fail, opening) {
     if (you?.slideT > 0 && mode === 'play' && Math.random() < dt * 40) fx.dust(you.x, you.y, you.z, you.surf, 0.6);
   }
   // Everything that can be seen from here takes its place in the picture.
-  function place(dt) { if (mode !== 'play') for (const a of g.actors) if (a.bell) a.bell.clear = false; S.wide = cam.aspect; look(cam); tend(); divers.update(dt, t, g.actors, mode === 'play' && !rig.body ? you : null, true); things.update(g, cam.position, offer?.type === 'loot' ? offer.o : null); }
+  function place(dt) { if (mode !== 'play') for (const a of g.actors) if (a.bell) a.bell.clear = false; S.wide = cam.aspect; look(cam); tend(); const A = S.act, as = A && [you.yaw, you.pitch, you.cur]; if (A) { A.face = dampAng(A.face, A.to, 9, dt); you.moveT += dt; Object.assign(you, { yaw: A.face, pitch: 0, cur: 0 }); }
+    divers.update(dt, t, g.actors, mode === 'play' && !rig.body ? you : null, true); if (A) [you.yaw, you.pitch, you.cur] = as; things.update(g, cam.position, offer?.type === 'loot' ? offer.o : null); }
   function frame(now) {
     requestAnimationFrame(frame); if (!pic.due(now)) return; const raw = (now - last) / 1000; last = now; if (raw <= 0) return; let dt = Math.min(raw, 0.05); pic.measure(raw);
     // Fades between places.
@@ -329,7 +348,7 @@ export async function start(show01, fail, opening) {
     if (mode === 'title' && (S.tick += raw) > 15) { S.tick = 0; gifts.today(); season.strip(); }   // the challenge, and now and then the season, turns over at midnight
     if (over && you) { if (S.wide !== cam.aspect) { place(0); divers.send(r); } post.render(scene, cam, t); return; }   // paused: hold the picture, but turning the device shows more of it
     const o = input.poll(dt); if (you && (mode === 'play' || mode === 'drop') && !over) { control(dt, o); if (over) return; if (mode === 'play' && rig.out) rig.step(g, you, EYE, 0, true); }
-    const slow = slowmo(); t += dt; world(dt * slow); if (mode === 'drop' && S.wake && you.bell.falling) fx.wake(S.wake, you.bell, dt); camera(dt); if (S.clue > 0 && mode === 'play' && (S.clue -= dt) <= 0 && up(you)) { set.set('turns', set.v.turns + 1); hud.toast({ touch: 'Tap the diver to see yourself', pad: 'D-pad down: see yourself' }[input.kind] || 'Press B to see yourself', 3.4); } if (you && mode === 'play') hands(dt); else view.root.visible = false; view.trail.visible = view.trail.visible && mode === 'play';
+    const slow = slowmo(); t += dt; world(dt * slow); if (mode === 'drop' && S.wake && you.bell.falling) fx.wake(S.wake, you.bell, dt); camera(dt); if (S.clue > 0 && mode === 'play' && (S.clue -= dt) <= 0 && up(you)) { const k = set.v.turns <= set.v.waves ? 'turns' : 'waves'; set.set(k, set.v[k] + 1); hud.toast(HINT[k][input.kind], 3.4); } if (you && mode === 'play') hands(dt); else view.root.visible = false; view.trail.visible = view.trail.visible && mode === 'play';
     const c = cam.position, wet = hyp(c.x - g.tide.x, c.z - g.tide.z) > g.tide.r && c.y < 34; sea.update(t, dt, g.tide, c); place(dt * slow); fx.update(dt * slow);
     S.hurt = Math.max(0, S.hurt - dt * 2.2); f.hurt = S.hurt * S.hurt; f.low = damp(f.low, mode === 'play' && you.hp < 35 ? (1 - you.hp / 50) * (set.v.hits ? 1 : 0.5) : 0, 5, dt); f.wet = damp(f.wet, wet ? 1 : 0, 8, dt); f.gold = damp(f.gold, mode === 'won' ? 0.12 : 0, 2, dt); if (wet !== S.wasWet && mode === 'play') { S.wasWet = wet; sound.play('water0', { gain: 0.9 }); jolt(0.2); }
     if (you) { hud.update(dt, { a: mode === 'out' ? watch : you, card: mode === 'out' && S.card === 'end', yaw: mode === 'out' ? S.wy || 0 : you.yaw, drop: mode === 'drop', alt: S.alt || 0, spread: spread(), foe: S.foe, strong: set.v.hits && mode === 'play' && rig.eyes, eyes: rig.eyes, shut: rig.shut, scoped: S.scoped && mode === 'play', big: S.big && (mode === 'play' || mode === 'drop'), offer: mode === 'play' && !you.use ? offer : null }); hud.names(mode === 'drop'); }
@@ -342,7 +361,7 @@ export async function start(show01, fail, opening) {
   // ---- ready ------------------------------------------------------------------------------------------------------------------
   await step(0.95, 'Opening the hatch'); pic.fit(); title(); document.body.dataset.at = 'load'; while (thumbs.tick() || view.sew(locker.skin)) await step(0.95); stage.freeThumbs(); camera(0); sea.update(0, 0.016, g.tide, cam.position); divers.update(0.016, 0, g.actors, null); things.update(g, cam.position, null); fx.update(0.016); divers.wear('reef', 0.06).show(true); r.setRenderTarget(post.main); try { await Promise.race([r.compileAsync(scene, cam), new Promise((q) => setTimeout(q, 6000))]); } catch { /* it will compile as it goes */ } r.setRenderTarget(null); divers.drop('reef');
   await step(1); await opening; $('intro').remove(); fadeTo = 0; fade = 1; document.body.classList.add('ready', 'first'); setTimeout(() => document.body.classList.remove('first'), 2600); show(); last = performance.now(); requestAnimationFrame(frame); pic.sorry(); account.find(window.claude);
-  if (location.hostname === 'localhost') window.app = { THREE, S, sight, things, sea, divers, set, locker, account, pic, rig, turn, pace: pic.pace, post, scene, cam, view, sound, input, hud, fx, stage, nav, T, W, r, sun, title, dive, facing, around, gifts, board, wins, check, resume, pause, fit: pic.fit, opts, note, KNIFE, get g() { return g; }, get you() { return you; }, get mode() { return mode; }, get t() { return t; }, SHOTS, step: (n, dt) => { for (let i = 0; i < n; i++) world(dt); }, draw: () => { look(cam); tend(); post.render(scene, cam, t); } };
+  if (location.hostname === 'localhost') window.app = { THREE, S, wheel, dance, plus, sofa, sight, things, sea, divers, set, locker, account, pic, rig, turn, pace: pic.pace, post, scene, cam, view, sound, input, hud, fx, stage, nav, T, W, r, sun, title, dive, facing, around, gifts, board, wins, check, resume, pause, fit: pic.fit, opts, note, KNIFE, get g() { return g; }, get you() { return you; }, get mode() { return mode; }, get t() { return t; }, SHOTS, step: (n, dt) => { for (let i = 0; i < n; i++) world(dt); }, draw: () => { look(cam); tend(); post.render(scene, cam, t); } };
 }
 
 // Where the bell will come down: a ring on the ground and a thin column of light.

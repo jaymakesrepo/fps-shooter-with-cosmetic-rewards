@@ -12,19 +12,21 @@ const TIME = 0.22;              // seconds from your eyes to your shoulder, or b
 export class Shoulder {
   constructor() { this.at = V(); this.seat = V(); this.aim = { yaw: 0, pitch: 0 }; this.reset(); }
   // out: 0 is looking through your own eyes, 1 is all the way behind you. at once, if need be.
-  reset(out = 0) { this.out = out; this.side = this.back = this.line = 1; this.far = 0; this.shut = false; }
+  reset(out = 0) { this.out = out; this.side = this.back = this.line = 1; this.far = this.show = 0; this.shut = false; }
   get eyes() { return this.out < 0.5; }
   get body() { return this.far > CLOSE; }
 
   // One frame. eye: where the camera would be in first person. want: do you want to see yourself. With no time passing it only looks again, for when you have turned.
-  step(g, a, eye, dt, want) {
+  // show: you are doing something worth seeing, so you stand in the middle of the picture, head to foot.
+  step(g, a, eye, dt, want, show = false) {
+    this.show = damp(this.show, show ? 1 : 0, 7, dt);
     const to = want ? 1 : 0; this.out = to > this.out ? Math.min(to, this.out + dt / TIME) : Math.max(to, this.out - dt / TIME); if (!this.out) { this.far = 0; this.shut = false; a.aim = null; this.at.copy(eye); return this.at; }
     this.#sit(g, a, eye, dt); this.at.lerpVectors(eye, this.seat, easeInOut(this.out)); this.far = this.at.distanceTo(eye); this.#look(g, a); a.aim = this.aim; return this.at;
   }
   // Out to the side first, and then back, as far as there is room. It comes in at once, and goes out again gently.
   #sit(g, a, eye, dt) {
-    const e = easeInOut(a.ads), c = Math.cos(a.pitch), short = 1 - (personOf(a.skin)?.small || 1), side = lerp(0.62, 0.5, e) - short * 0.1, back = lerp(2.75, 1.7, e) - short * 0.7, up = 0.2 + (1 - this.side) * 0.36 - e * 0.06, room = (k, want) => Math.min(want, dt ? damp(k, want, 5, dt) : k);
-    F.set(-Math.sin(a.yaw) * c, Math.sin(a.pitch), -Math.cos(a.yaw) * c); R.set(Math.cos(a.yaw), 0, -Math.sin(a.yaw)); P.copy(eye); P.y += 0.08 - short * 1.3;
+    const e = easeInOut(a.ads), c = Math.cos(a.pitch), short = 1 - (personOf(a.skin)?.small || 1), side = (lerp(0.62, 0.5, e) - short * 0.1) * (1 - this.show * 0.9), back = lerp(2.75, 1.7, e) - short * 0.7 + this.show * 1.15, up = 0.2 + (1 - this.side) * 0.36 - e * 0.06, room = (k, want) => Math.min(want, dt ? damp(k, want, 5, dt) : k);
+    F.set(-Math.sin(a.yaw) * c, Math.sin(a.pitch), -Math.cos(a.yaw) * c); R.set(Math.cos(a.yaw), 0, -Math.sin(a.yaw)); P.copy(eye); P.y += 0.08 - short * 1.3 - this.show * 0.6 * (1 - short);
     D.set(R.x * side, up, R.z * side); let l = D.length(); D.divideScalar(l); this.side = room(this.side, this.#reach(g, l) / l); P.addScaledVector(D, l * this.side);
     D.copy(F).negate(); this.back = room(this.back, this.#reach(g, back) / back); P.addScaledVector(D, back * this.back);
     // Nothing may come between the glass and your eye: stand off whatever is right beside it.
