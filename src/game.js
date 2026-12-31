@@ -16,7 +16,7 @@ const HIT = { t: 0, nx: 0, ny: 0, nz: 0, surf: 0 }, N3 = { x: 0, y: 0, z: 0 };
 
 export class Actor {
   constructor(id, name, suitId) {
-    Object.assign(this, { id, name, suitId, skin: '', you: false, alive: true, state: 'bell', x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, h: STAND, ground: true, surf: 0, crouch: false, slideT: 0, slideCool: 0, hp: 100, suit: 50, most: [100, 100], big: 1 });
+    Object.assign(this, { id, name, suitId, skin: '', you: false, alive: true, state: 'bell', x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, h: STAND, ground: true, surf: 0, crouch: false, slideT: 0, slideCool: 0, hp: 100, suit: 50, most: [100, 100], big: 1, knife: KNIFE.plain, aim: null });   // aim: which way your shots go, when that is not straight from your eyes: see shoulder.js
     Object.assign(this, { bag: Array(BAG.size).fill(null), cur: 0, ammo: Object.fromEntries(AMMO_IDS.map((k) => [k, 0])), cool: 0, reloadT: 0, equipT: 0, bloom: 0, ads: 0, shotT: 9, aimT: 0, slashT: 0, hitAt: -1, use: null, useT: 0, throwT: 0, mantle: null, coyote: 0, jumpBuf: 0, walked: 0, flinch: 0, reelT: 0, cheer: 0 });
     this.in = { mx: 0, mz: 0, jump: false, hold: false, crouch: false, sprint: false, fire: false, press: false, ads: false, reload: false };
     for (const k in BAG.start) this.bag[BAG.home[k]] = { kind: k, n: BAG.start[k] };
@@ -153,11 +153,12 @@ export class Game {
     if (ax < 0) return -1; const l = [0, 0, 0]; l[ax] = sg; HIT.nx = l[0] * c + l[2] * n; HIT.ny = l[1]; HIT.nz = -l[0] * n + l[2] * c; return t0;
   }
   // First thing a ray meets. Fills and returns `out`, or null.
-  trace(ox, oy, oz, dx, dy, dz, max, skip = null, actors = true) {
+  // bells: false looks straight through them, as the camera does.
+  trace(ox, oy, oz, dx, dy, dz, max, skip = null, actors = true, bells = true) {
     let best = max, o = null; const q = this.T.ray(ox, oy, oz, dx, dy, dz, best);
     if (q >= 0) { best = q; this.T.normal(ox + dx * q, oz + dz * q, N3); o = { what: 'sand', t: q, nx: N3.x, ny: N3.y, nz: N3.z, surf: this.T.isPool(ox + dx * q, oz + dz * q) ? 6 : this.T.sample(ox + dx * q, oz + dz * q, 2) > 150 ? 1 : 0 }; }
     if (this.b.ray(ox, oy, oz, dx, dy, dz, best, HIT)) { best = HIT.t; o = { what: 'world', t: best, nx: HIT.nx, ny: HIT.ny, nz: HIT.nz, surf: HIT.surf }; }
-    for (const s of this.solids) { const ex = s.x - ox, ez = s.z - oz, al = ex * dx + ez * dz; if (al < -3 || al > best + 3) continue; const t = this.solidRay(s, ox, oy, oz, dx, dy, dz, best); if (t >= 0) { best = t; o = { what: 'solid', t, nx: HIT.nx, ny: HIT.ny, nz: HIT.nz, surf: s.kind === 'bell' ? 2 : 3, solid: s }; } }
+    for (const s of this.solids) { if (!bells && s.kind === 'bell') continue; const ex = s.x - ox, ez = s.z - oz, al = ex * dx + ez * dz; if (al < -3 || al > best + 3) continue; const t = this.solidRay(s, ox, oy, oz, dx, dy, dz, best); if (t >= 0) { best = t; o = { what: 'solid', t, nx: HIT.nx, ny: HIT.ny, nz: HIT.nz, surf: s.kind === 'bell' ? 2 : 3, solid: s }; } }
     if (actors) for (const a of this.actors) { if (!there(a) || a.crew === skip?.crew) continue; const h = this.#hitActor(a, ox, oy, oz, dx, dy, dz, best); if (h) { best = h.t; o = h; } }
     return o;
   }
@@ -274,9 +275,9 @@ export class Game {
   select(a, n) { if (n === a.cur || n < 0 || (n && a.bag[n]?.kind !== 'gun')) return false; a.last = a.cur; a.cur = n; a.reloadT = 0; a.equipT = 0.32; a.ads = 0; a.use = null; a.useT = 0; this.emit('equip', { a }); return true; }
   spread(a) { const s = a.slot, g = s && GUNS[s.id]; if (!g) return 0; const m = hyp(a.vx, a.vz), k = lerp(g.hip, g.ads, a.ads); return k * (1 + (a.ground ? sat(m / 8) * (a.ads > 0.5 ? 0.6 : 0.55) : 1.1)) * (a.crouch && a.ground ? 0.8 : 1) + a.bloom * lerp(1, 0.55, a.ads); }
   #fire(a, s, g, T) {
-    s.mag--; a.cool = 1 / g.rate; a.shotT = 0; a.aimT = 1.4; a.loud = this.t; a.stats.shots++; const sp = (this.spread(a) * Math.PI) / 180, y = eyeOf(a), hits = [], cp = Math.cos(a.pitch); let landed = false; const n = g.swim ? 0 : g.pellets || 1, sum = new Map(); if (g.swim) this.#launch(a, s, g, T, sp);
+    s.mag--; a.cool = 1 / g.rate; a.shotT = 0; a.aimT = 1.4; a.loud = this.t; a.stats.shots++; const sp = (this.spread(a) * Math.PI) / 180, y = eyeOf(a), hits = [], A = a.aim || a, cp = Math.cos(A.pitch); let landed = false; const n = g.swim ? 0 : g.pellets || 1, sum = new Map(); if (g.swim) this.#launch(a, s, g, T, sp);
     for (let k = 0; k < n; k++) {
-      const q = this.r() * TAU, d = Math.sqrt(n > 1 ? (k + this.r()) / n : this.r()) * sp, yw = a.yaw + Math.cos(q) * d, pt = a.pitch + Math.sin(q) * d, c = Math.cos(pt), dx = -Math.sin(yw) * c, dy = Math.sin(pt), dz = -Math.cos(yw) * c, h = this.trace(a.x, y, a.z, dx, dy, dz, 260, a), t = h ? h.t : 160, o = { x: a.x + dx * t, y: y + dy * t, z: a.z + dz * t, h };
+      const q = this.r() * TAU, d = Math.sqrt(n > 1 ? (k + this.r()) / n : this.r()) * sp, yw = A.yaw + Math.cos(q) * d, pt = A.pitch + Math.sin(q) * d, c = Math.cos(pt), dx = -Math.sin(yw) * c, dy = Math.sin(pt), dz = -Math.cos(yw) * c, h = this.trace(a.x, y, a.z, dx, dy, dz, 260, a), t = h ? h.t : 160, o = { x: a.x + dx * t, y: y + dy * t, z: a.z + dz * t, h };
       hits.push(o); if (!h) continue; if (h.what === 'actor') { landed = true; const f = lerp(1, g.low, sat((h.t - g.near) / (g.far - g.near))), dm = g.dmg * T.mul * f * (h.head ? g.head : 1), e = sum.get(h.a) || { d: 0, head: false, x: o.x, y: o.y, z: o.z }; e.d += dm; e.head ||= h.head; sum.set(h.a, e); } else if (h.solid?.kind === 'wall') this.#crack(h.solid, g.dmg * T.mul, a);
     }
     a.bloom = Math.min(a.bloom + g.bloom, 2.4); const k = g.kick * (1 - a.ads * 0.32) * (a.crouch ? 0.85 : 1); a.kick += k; a.kickX += (this.r() - 0.5) * 2 * g.side; this.emit('shot', { a, id: s.id, finish: s.finish, tier: s.tier, hits, cp }); if (landed) a.stats.hits++;
@@ -284,7 +285,7 @@ export class Game {
   }
   // A torpedo leaves the tube, which is beside your eye, and heads for whatever you are looking at.
   #launch(a, s, g, T, sp) {
-    const q = this.r() * TAU, d = Math.sqrt(this.r()) * sp, yaw = a.yaw + Math.cos(q) * d, pt = a.pitch + Math.sin(q) * d, c = Math.cos(pt), y = eyeOf(a), dx = -Math.sin(yaw) * c, dy = Math.sin(pt), dz = -Math.cos(yaw) * c, h = this.trace(a.x, y, a.z, dx, dy, dz, 160, a), t = h ? h.t : 160, k = t > 2.4 ? 1 : 0, x = a.x + (Math.cos(a.yaw) * 0.16 + dx * 0.7) * k, z = a.z + (dz * 0.7 - Math.sin(a.yaw) * 0.16) * k, y0 = y + (dy * 0.7 - 0.12) * k;
+    const q = this.r() * TAU, d = Math.sqrt(this.r()) * sp, A = a.aim || a, yaw = A.yaw + Math.cos(q) * d, pt = A.pitch + Math.sin(q) * d, c = Math.cos(pt), y = eyeOf(a), dx = -Math.sin(yaw) * c, dy = Math.sin(pt), dz = -Math.cos(yaw) * c, h = this.trace(a.x, y, a.z, dx, dy, dz, 160, a), t = h ? h.t : 160, k = t > 2.4 ? 1 : 0, x = a.x + (Math.cos(a.yaw) * 0.16 + dx * 0.7) * k, z = a.z + (dz * 0.7 - Math.sin(a.yaw) * 0.16) * k, y0 = y + (dy * 0.7 - 0.12) * k;
     const ex = a.x + dx * t - x, ey = y + dy * t - y0, ez = a.z + dz * t - z, l = Math.sqrt(ex * ex + ey * ey + ez * ez) || 1; this.throws.push({ x, y: y0, z, dx: ex / l, dy: ey / l, dz: ez / l, t: 4.5, a, spin: 0, id: this.lootId++, blast: { how: s.id, dmg: g.dmg * T.mul, r: g.r, wall: g.wall, swim: g.swim } });
   }
   // One step of its way. True when it has met something, or has swum far enough.
@@ -314,8 +315,8 @@ export class Game {
   // Point your crew at a place, or at a rival.
   mark(a, x, y, z, who = null) { this.order = { x, y, z, who, t: this.t }; this.emit('mark', { a, x, y, z, who }); }
   toss(a, power = 1) {
-    if (!a.has('charge') || a.throwT > 0 || a.mantle || a.use) return false; this.#spend(a, 'charge'); a.stats.tossed++; a.throwT = 0.5; a.reloadT = 0; const p = a.pitch + 0.14, c = Math.cos(p), sp = CHARGE.speed * power, rx = Math.cos(a.yaw), rz = -Math.sin(a.yaw);
-    this.throws.push({ x: a.x + rx * 0.2, y: eyeOf(a) - 0.05, z: a.z + rz * 0.2, vx: -Math.sin(a.yaw) * c * sp + a.vx * 0.5, vy: Math.sin(p) * sp + 1.6, vz: -Math.cos(a.yaw) * c * sp + a.vz * 0.5, t: CHARGE.fuse, a, spin: 0, blast: { how: 'charge', dmg: CHARGE.dmg, r: CHARGE.r, wall: CHARGE.wall } }); this.emit('toss', { a }); return true;
+    if (!a.has('charge') || a.throwT > 0 || a.mantle || a.use) return false; this.#spend(a, 'charge'); a.stats.tossed++; a.throwT = 0.5; a.reloadT = 0; const A = a.aim || a, p = A.pitch + 0.14, c = Math.cos(p), sp = CHARGE.speed * power, rx = Math.cos(a.yaw), rz = -Math.sin(a.yaw);
+    this.throws.push({ x: a.x + rx * 0.2, y: eyeOf(a) - 0.05, z: a.z + rz * 0.2, vx: -Math.sin(A.yaw) * c * sp + a.vx * 0.5, vy: Math.sin(p) * sp + 1.6, vz: -Math.cos(A.yaw) * c * sp + a.vz * 0.5, t: CHARGE.fuse, a, spin: 0, blast: { how: 'charge', dmg: CHARGE.dmg, r: CHARGE.r, wall: CHARGE.wall } }); this.emit('toss', { a }); return true;
   }
   build(a) {
     if (!a.has('wall') || a.mantle || a.state !== 'live' || this.t - (a.builtT || -9) < 0.45) return false; const fx = -Math.sin(a.yaw), fz = -Math.cos(a.yaw);

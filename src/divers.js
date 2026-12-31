@@ -1,7 +1,7 @@
 // The other divers: brass-helmeted figures drawn as shared rigid parts, posed every frame.
 import * as THREE from 'three';
 import { DREDGER } from './boss.js';
-import { BOSS, personOf, SUIT, suitOf, SUITS, TIERS, YOU } from './data.js';
+import { BOSS, HEALS, KNIFE, personOf, SUIT, suitOf, SUITS, TIERS, YOU } from './data.js';
 import { coat, gunGeometry, keyOf, prop } from './guns.js';
 import { ball, cyl, Kit, lathe, LOOK, pill, rbox, ring, tube, xf } from './kit.js';
 import { material } from './materials.js';
@@ -56,10 +56,11 @@ const N_PER = { helmet: 1, torso: 1, pole: 1, mast: 1, flag: 1, hips: 1, uarm: 2
 const UA = 0.29, FA = 0.27, TH = 0.42, SH = 0.40, LEGS = [TH, SH], THEIRS = [PEOPLE.TH, PEOPLE.SH];   // THEIRS: people's, who stand straighter
 // Which bone of a person goes where each part of a brass diver would.
 const AS = { hips: ['hips'], torso: ['chest'], helmet: ['head'], uarm: ['uarm0', 'uarm1'], farm: ['farm0', 'farm1'], glove: ['hand0', 'hand1'], thigh: ['thigh0', 'thigh1'], shin: ['shin0', 'shin1'], boot: ['foot0', 'foot1'] }; for (const k in AS) AS[k] = AS[k].map((b) => PEOPLE.BONE[b]);
-const FIST = [-0.012, -0.086, 0];   // the middle of a person's closed hand, from the wrist
+const WHITE = [1, 1, 1], FIST = [-0.012, -0.086, 0];   // the middle of a person's closed hand, from the wrist
 
+const SWEEP = (d) => sat((0.42 - d.slashT) / 0.26);   // how far across a knife has come
 const REACH = 1.9, BELL = 4.2;   // how far somebody reaches from their middle, and a bell from its foot
-const v = () => new THREE.Vector3(), a1 = v(), a2 = v(), a3 = v(), X = v(), Y = v(), Z = v(), M = new THREE.Matrix4(), M2 = new THREE.Matrix4(), M3 = new THREE.Matrix4(), MB = new THREE.Matrix4(), MC = new THREE.Matrix4(), MG = new THREE.Matrix4(), ML = new THREE.Matrix4(), ML2 = new THREE.Matrix4(), E = new THREE.Euler(), QQ = new THREE.Quaternion(), P = v(), ONE = new THREE.Vector3(1, 1, 1), BIG = new THREE.Vector3(1.18, 1.18, 1.18), HUGE = new THREE.Vector3(1.6, 1.6, 1.6), joint = v();
+const v = () => new THREE.Vector3(), a1 = v(), a2 = v(), a3 = v(), X = v(), Y = v(), Z = v(), M = new THREE.Matrix4(), M2 = new THREE.Matrix4(), M3 = new THREE.Matrix4(), MB = new THREE.Matrix4(), MC = new THREE.Matrix4(), MG = new THREE.Matrix4(), MK = new THREE.Matrix4(), ML = new THREE.Matrix4(), ML2 = new THREE.Matrix4(), E = new THREE.Euler(), QQ = new THREE.Quaternion(), P = v(), ONE = new THREE.Vector3(1, 1, 1), BIG = new THREE.Vector3(1.18, 1.18, 1.18), HUGE = new THREE.Vector3(1.6, 1.6, 1.6), joint = v();
 // Matrix with its -Y axis running from a to b and -Z leaning toward `front`.
 function seg(a, b, front, out) {
   Y.subVectors(a, b).normalize(); Z.copy(front).negate(); X.crossVectors(Y, Z); if (X.lengthSq() < 1e-6) X.set(1, 0, 0); X.normalize(); Z.crossVectors(X, Y);
@@ -79,7 +80,8 @@ const shapes = {}, share = (g) => { const o = new THREE.BufferGeometry(); for (c
 // max: the most divers at once. fine: how closely people are cut, 1 for close up.
 export class Divers {
   constructor(scene, max = MAX, fine = 0.55) {
-    this.max = max; this.fine = fine; this.all = []; this.lay = new Layout(); this.k = 0; this.people = new Map(); this.who = null; this.scene = scene; this.mesh = {}; this.more = new Map(); this.guns = new Map(); this.st = new Map(); this.head = v();
+    this.max = max; this.fine = fine; this.all = []; this.lay = new Layout(); this.k = 0; this.people = new Map(); this.who = null; this.scene = scene; this.mesh = {}; this.more = new Map(); this.guns = new Map(); this.st = new Map(); this.head = v(); this.muzzle = v(); this.blade = new THREE.Matrix4();   // muzzle, blade: where yours are, for when you can see yourself
+   
     const lin = (h) => [((h >> 16) & 255) / 255, ((h >> 8) & 255) / 255, (h & 255) / 255]; this.octo = new Map(); this.plain = SUITS.length + 1; const glove = (h) => lin(h).map((c) => c * c * 1.7); this.hands = { ...Object.fromEntries(Object.entries(KIND).map(([id, k]) => [id, glove(k.hand)])), ...Object.fromEntries(Object.entries(SUIT).map(([id, s]) => [id, glove(s[1])])), [BOSS.skin]: glove(0x4a2c1c) }; this.wears = [...Object.keys(KIND), ...Object.keys(SUIT), BOSS.skin]; this.suits = [...SUITS, YOU, ...Object.values(KIND).map((k) => k.suit), ...Object.values(SUIT).map(([cloth, , flag]) => [flag, cloth]), [0xc01810, 0x2c2622]].map(([a, b]) => { const p = lin(a), q = lin(b); return [p.map((c) => c * c * 1.1), q.map((c) => c * c * 0.9)]; });
     for (const k in PARTS) { if (!shapes[k]) { const K = new Kit(); PARTS[k](K); shapes[k] = K.geometry(); } this.mesh[k] = this.#inst(share(shapes[k]), N_PER[k] * max); }
     this.bells = this.#inst(share(prop('bell')), max); this.cable = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.02, 0.02, 1, 6).translate(0, 0.5, 0), new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.6 }), max * 2); this.cable.frustumCulled = false; scene.add(this.cable);
@@ -90,7 +92,8 @@ export class Divers {
   }
   // Somebody bigger or smaller is posed at the usual size, and everything is then spread out from where they stand, or drawn in.
   #put(m, mat, s, tint) { const c = this.suits[s]; if (this.big !== 1) mat = ML2.multiplyMatrices(ML, mat); this.lay.add(m, mat, this.k, tint || c[0], c[1]); }
-  #gun(id, finish) { const k = keyOf(id, finish); if (!this.guns.has(k)) this.guns.set(k, this.#inst(share(gunGeometry(id, finish).geometry), this.max)); return this.guns.get(k); }
+  // Anything somebody holds: a gun, a knife, or what they are healing with.
+  #gun(id, finish) { const k = keyOf(id, finish); if (!this.guns.has(k)) this.guns.set(k, this.#inst(share(HEALS.includes(id) ? prop(id) : gunGeometry(id, finish).geometry), this.max)); return this.guns.get(k); }
   // A part or a bell in one of the finishes. Hardly anyone has one, so each is made when first needed, for one diver.
   #fine(part, finish) { const k = `${part}*${finish}`; if (!this.more.has(k)) this.more.set(k, this.#inst(share(part === 'bell' ? prop(k) : dressed(part, finish)), N_PER[part] || 1)); return this.more.get(k); }
   // A part of whoever is being posed: a bone of a person, or one more of the shared shapes.
@@ -102,6 +105,9 @@ export class Divers {
   // An octopus is made the first time somebody wears it. Only you ever do, so there is one of each.
   wear(id, h) { if (!this.octo.has(id)) this.octo.set(id, new Octo(this.scene, id, h)); return this.octo.get(id); }
 
+  // Have ready whatever it takes to draw this diver, in all the finishes of theirs: before a dive, so that it need not wait for any of it.
+  ready(d, finish = {}) { if (personOf(d.skin)) this.person(d.skin); const w = suitOf(d.skin); if (w) for (const part of ['torso', 'helmet']) this.#fine(part, w); for (const id in finish) this.#gun(id, finish[id]); for (const k of new Set([KNIFE.plain, d.knife])) this.#gun(k); for (const k of HEALS) this.#gun(k); }
+
   // Everybody's bones, sent before a picture is begun. Sent while it is being drawn, each would make an iPad put the picture away and take it out again.
   send(r) { for (const l of this.people.values()) for (const p of l) if (p.mesh.visible) r.initTexture(p.mesh.skeleton.boneTexture); }
 
@@ -110,7 +116,7 @@ export class Divers {
     this.cable.count = 0; for (const o of this.octo.values()) o.used = false; for (const l of this.people.values()) l.n = 0;
     for (const d of list) {
       const w = suitOf(d.skin), who = personOf(d.skin), s = d.skin && !who ? this.plain + this.wears.indexOf(w || d.skin) : d.suitId % this.plain;
-      this.big = 1; if (d.bell) { const b = d.bell; this.k = bay ? round(b.x, b.y, b.z, BELL) : 0; M.compose(P.set(b.x, b.y, b.z), QQ.setFromEuler(E.set(b.tx || 0, b.yaw || 0, b.tz || 0)), ONE); this.#put(d.dome ? this.#fine('bell', d.dome) : this.bells, M, s); if (b.falling) this.#wire(P.set(b.x, b.y + 2.8, b.z), 0.05); }
+      this.big = 1; if (d.bell && !d.bell.clear) { const b = d.bell; this.k = bay ? round(b.x, b.y, b.z, BELL) : 0; M.compose(P.set(b.x, b.y, b.z), QQ.setFromEuler(E.set(b.tx || 0, b.yaw || 0, b.tz || 0)), ONE); this.#put(d.dome ? this.#fine('bell', d.dome) : this.bells, M, s); if (b.falling) this.#wire(P.set(b.x, b.y + 2.8, b.z), 0.05); }
       if (d === skip || d.state === 'bell' || d.state === 'gone') continue; const big = (this.big = (d.big || 1) * (who?.small || 1)); this.k = bay ? round(d.x, d.y + big, d.z, REACH * big) : 0; if (this.k === GONE) { if (d.state !== 'reel') continue; this.k = 1; }   // the line somebody is reeled in on goes a long way up
       this.who = who ? this.person(d.skin, this.people.get(d.skin)?.n || 0) : null; if (who) this.people.get(d.skin).n++; this.iron = d.skin === BOSS.skin; if (big !== 1) ML.makeScale(big, big, big).setPosition(d.x * (1 - big), d.y * (1 - big), d.z * (1 - big)); this.#pose(d, s, w, dt, t); if (who) this.who.finish(dt, d.cheer > 0 ? 0.4 : 0);
     }
@@ -124,7 +130,8 @@ export class Divers {
   #pose(d, s, w, dt, t) {
     let q = this.st.get(d.id); if (!q || q.d !== d) this.st.set(d.id, (q = { d, ph: Math.random() * 6, legs: d.yaw, hip: 0.88, aim: 0, lean: 0, roll: 0, mv: 0, dead: 0, low: 0 })); const real = dt; if (t - q.t > 0.25) dt = 1; q.t = t;   // back in the picture: settled at once
     const m = this.mesh, sp = Math.hypot(d.vx, d.vz), reel = d.state === 'reel', slide = d.slideT > 0 ? 1 : 0, air = d.ground || reel ? 0 : 1, crouch = sat((1.75 - d.h) / 0.6);
-    q.mv = damp(q.mv, d.ground ? sat(sp / 3) : 0, 10, dt); q.aim = damp(q.aim, d.aimT > 0 && d.gun ? 1 : 0, 9, dt); q.slide = damp(q.slide || 0, slide, 10, dt); q.air = damp(q.air || 0, air, 9, dt); q.low = damp(q.low, d.state === 'felled' ? 1 : 0, 8, dt); q.flinch = Math.max(0, (d.flinch || 0));
+    q.mv = damp(q.mv, d.ground ? sat(sp / 3) : 0, 10, dt); q.aim = damp(q.aim, !d.gun ? 0 : d.aimT > 0 ? 1 : d.aim && !d.running ? 0.45 : 0, d.aim && d.aimT > 0 ? 22 : 9, dt); q.cut = damp(q.cut || 0, d.slashT > 0.13 ? 1 : 0, 24, dt); q.climb = damp(q.climb || 0, d.mantle ? 1 : 0, 16, dt); q.side = damp(q.side || 0, d.aim && d.gun && !(d.useT > 0) && !this.who?.P.stub ? (d.running ? 0.2 : 1) : 0, 9, dt);   // seen from behind, you stand a little sideways, or your own back would hide your gun
+    q.slide = damp(q.slide || 0, slide, 10, dt); q.air = damp(q.air || 0, air, 9, dt); q.low = damp(q.low, d.state === 'felled' ? 1 : 0, 8, dt); q.flinch = Math.max(0, (d.flinch || 0));
     // Legs follow the way they walk; the body follows the way they look.
     const go = sp > 0.6 ? Math.atan2(-d.vx, -d.vz) : d.yaw; let rel = angDiff(d.yaw, go), back = 1; if (Math.abs(rel) > 1.75) { rel = angDiff(0, rel + Math.PI); back = -1; } rel = clamp(rel, -1.1, 1.1); q.legs = dampAng(q.legs, d.yaw + (sp > 0.6 ? rel * 0.85 : clamp(angDiff(d.yaw, q.legs), -0.6, 0.6)), 10, dt);
     const box = this.who?.P.stub, L = (1.25 + sp * 0.17) * Math.min(1, this.big); q.ph += ((sp * dt) / L) * TAU * back; const hipH = Math.max(box ? 0.62 : 0, lerp(lerp(lerp(this.who ? 0.905 : 0.89, 0.56, crouch), 0.36, q.slide), 0.45, q.low)) + (box ? Math.sin(t * 2.6) * 0.018 : 0) - (reel ? 0 : Math.abs(Math.sin(q.ph)) * 0.035 * q.mv); q.hip = damp(q.hip, hipH, 16, dt);
@@ -135,7 +142,7 @@ export class Divers {
     // Body frame at the hips.
     MB.compose(P.set(d.x, by + hip, d.z), QQ.setFromEuler(E.set(rx, turn, rz, 'YXZ')), ONE); this.#part('hips', 0, MB, s);
     const twist = angDiff(q.legs, d.yaw), nod = reel ? 0.35 : clamp(d.pitch, -1.2, 1.2);
-    M.compose(P.set(0, 0.03, 0), QQ.setFromEuler(E.set(-q.lean + nod * (box ? 0.45 : 0.22 * q.aim) - q.flinch * 0.25 - (mv ? mv.lean * k : 0), twist * 0.85 + (mv ? mv.twist * k : 0), Math.sin(q.ph) * (box ? 0.1 : 0.04) * q.mv + (mv ? mv.side * k : 0), 'YXZ')), ONE); MC.multiplyMatrices(MB, M); this.#part('torso', 0, MC, s, w); const oct = d.skin && !w && !this.who && !this.iron;
+    M.compose(P.set(0, 0.03, 0), QQ.setFromEuler(E.set(-q.lean + nod * (box ? 0.45 : 0.22 * q.aim) - q.flinch * 0.25 - (mv ? mv.lean * k : 0), twist * 0.85 + (mv ? mv.twist * k : 0) + (d.gun ? 0 : q.cut * lerp(-0.42, 0.5, SWEEP(d))) - q.side * 0.42, Math.sin(q.ph) * (box ? 0.1 : 0.04) * q.mv + (mv ? mv.side * k : 0), 'YXZ')), ONE); MC.multiplyMatrices(MB, M); this.#part('torso', 0, MC, s, w); const oct = d.skin && !w && !this.who && !this.iron;
     if (this.iron) this.#put(this.#fine('screw', BOSS.skin), M2.multiplyMatrices(MC, M.compose(P.set(0, 0.235, 0.41), QQ.setFromEuler(E.set(0, 0, t * (3 + sp * 2.4))), ONE)), s);
     if (!oct && (!this.who || d.mates?.length)) { const MF = box ? M3.makeTranslation(0, 0.6, 0.16).premultiply(MC) : MC; this.#put(this.who ? m.mast : m.pole, MF, s); M.compose(this.who ? P.set(0.305, 0.862, 0.194) : P.set(0.125, 0.86, 0.285), QQ.setFromEuler(E.set(0, -1.2 + Math.sin(t * 5 + d.id) * 0.25 - Math.min(1.1, sp * 0.1), Math.sin(t * 7 + d.id) * 0.08, 'YXZ')), ONE); M2.multiplyMatrices(MF, M); this.#put(m.flag, M2, s); }
     // Helmet looks where they look.
@@ -162,35 +169,50 @@ export class Divers {
     }
   }
 
+  // A knife in the right hand, blade up, and across from right to left when it is used. Leaves the hand where it is in at, and which way the hand is turned in MK: the blade along Y, the knuckles along -Z.
+  #knife(at, id, d, q, s, sw, sp) {
+    const who = this.who, box = who?.P.stub, k = SWEEP(d), c = q.cut, an = lerp(1.05, -1.15, k), sn = Math.sin(an), cs = Math.cos(an), x0 = who ? who.P.sh : 0.245;
+    if (box) at.set(x0 + box * lerp(1, 0.62, c * k), who.P.arm + 0.02 + 0.06 * c, lerp(-0.04, -0.62 * box * k, c)); else at.set(lerp(x0 + 0.17, sn * 0.5 + 0.04, c), lerp(0.1 + Math.abs(sw) * 0.05 * q.mv, lerp(0.42, 0.28, k), c), lerp(-0.2 - sw * (0.05 + Math.min(sp, 8) * 0.018) * q.mv, -cs * 0.5, c)); at.applyMatrix4(MC);
+    const u = a1.set(lerp(0.12, sn * 0.85, c), lerp(0.9, 0.5, c), lerp(-0.42, -cs * 0.85, c)).normalize().transformDirection(MC), f = a2.set(lerp(0, sn, c), 0, lerp(-1, -cs, c)).transformDirection(MC); f.addScaledVector(u, -f.dot(u)).normalize(); X.crossVectors(f, u); MK.makeBasis(X, u, a3.copy(f).negate()).setPosition(at);
+    // The blade runs along -Z of its own shape, and its edge is underneath: leading, when it cuts.
+    Z.copy(u).negate(); Y.set(lerp(1, cs, c), 0, lerp(0.25, sn, c)).transformDirection(MC); Y.addScaledVector(Z, -Y.dot(Z)).normalize(); X.crossVectors(Y, Z); const z = box ? 2.1 : 1.5; M.makeBasis(X.multiplyScalar(z), Y.multiplyScalar(z), Z.multiplyScalar(z)).setPosition(at); this.#put(this.#gun(id), M, s, WHITE); if (d.you) { this.blade.copy(M); if (this.big !== 1) this.blade.premultiply(ML); }
+  }
+
   #arms(d, q, s, w, dt, t, reel, sp) {
-    const m = this.mesh, who = this.who, box = who?.P.stub, sw0 = who ? who.P.sh : 0.245, armed = d.gun && !reel && !(d.useT > 0), knife = !d.gun && d.slashT > 0, out = v().set(1, 0, 0).transformDirection(MC), fwdC = v().set(0, 0, -1).transformDirection(MC), hands = [v(), v()];
-    let dir = null;
+    const m = this.mesh, who = this.who, box = who?.P.stub, sw0 = who ? who.P.sh : 0.245, armed = d.gun && !reel && !(d.useT > 0), knife = !d.gun && d.state === 'live' && !(d.useT > 0 || d.cheer > 0) && d.knife, item = d.useT > 0 && !reel && HEALS.includes(d.use?.id) && d.use.id, out = v().set(1, 0, 0).transformDirection(MC), fwdC = v().set(0, 0, -1).transformDirection(MC), hands = [v(), v()];
+    let dir = null, GM = MG;
     if (armed) { // carry the gun low until there is something to point it at
       const o = gunGeometry(d.gun, d.finish), a = easeInOut(q.aim), info = o.info, long = info.hold === 'long', kick = d.shotT < 0.12 ? (1 - d.shotT / 0.12) * 0.06 : 0, rl = d.reloadT > 0 ? 1 : 0; q.rl = damp(q.rl || 0, rl, 8, dt);
-      P.set(lerp(0.13, 0.115, a), lerp(long ? 0.16 : 0.2, 0.385, a) - q.rl * 0.08, lerp(long ? -0.24 : -0.3, long ? -0.24 : -0.44, a) + kick).applyMatrix4(MC);
+      P.set(lerp(0.13, 0.115, a) + q.side * 0.07, lerp(long ? 0.16 : 0.2, 0.385, a) - q.rl * 0.08, lerp(long ? -0.24 : -0.3, long ? -0.24 : -0.44, a) + kick).applyMatrix4(MC);
       const bob = Math.sin(q.ph * 2) * 0.05 * q.mv; E.set(lerp(-0.42 + bob, clamp(d.pitch, -1.2, 1.2), a) + q.rl * 0.35 + kick * 1.5, lerp(d.yaw + (long ? 0.72 : 0.25), d.yaw, a), lerp(0.1, 0, a) + q.rl * 0.35, 'YXZ'); if (box) { P.set(sw0 + box * 1.05, who.P.arm + 0.05 - q.rl * 0.08, -0.17 + kick).applyMatrix4(MC); E.set(lerp(-0.3 + bob, clamp(d.pitch, -1.2, 1.2), a) + q.rl * 0.35 + kick * 1.5, d.yaw, q.rl * 0.35, 'YXZ'); } MG.compose(P, QQ.setFromEuler(E), box ? HUGE : BIG);   // one hand and one gun, out at the side
       const g = this.#gun(d.gun, d.finish), T = TIERS[d.tier || 0].hex; this.#put(g, MG, s, [((T >> 16) & 255) / 255, ((T >> 8) & 255) / 255, (T & 255) / 255].map((c) => c * c));
       hands[0].set(0.01, 0.02, 0.03).applyMatrix4(MG); hands[1].set(info.fore[0], info.fore[1] - 0.03 - q.rl * (0.08 + 0.05 * Math.sin(t * 9)), info.fore[2] + q.rl * 0.18).applyMatrix4(MG); dir = v().set(0, 0, -1).transformDirection(MG);
+      if (d.you) { this.muzzle.fromArray(info.muzzle).applyMatrix4(MG); if (this.big !== 1) this.muzzle.applyMatrix4(ML); }
     } else for (let i = 0; i < 2; i++) {
       const sd = i ? -1 : 1, sw = Math.sin(q.ph + (i ? 0 : Math.PI));
-      if (reel) hands[i].set(sd * (0.38 + 0.08 * Math.sin(d.reelT * 6 + i)), 0.28 + 0.2 * Math.sin(d.reelT * 7 + i * 2), -0.12); else if (d.cheer > 0) hands[i].set(sd * 0.3, 0.86 + Math.sin(t * 9 + i) * 0.05, -0.12); else if (d.useT > 0) hands[i].set(sd * 0.07, 0.24 + Math.sin(t * 8 + i * 3) * 0.03, -0.32); else if (knife && !i) { const w = sat(1 - d.slashT / 0.35); hands[i].set(lerp(0.42, -0.2, w), 0.36, -0.46 + Math.abs(w - 0.5) * 0.3); } else if (box) hands[i].set(sd * 0.6, 0.33 - sw * 0.16 * q.mv + Math.sin(t * 2.6 + i) * 0.03, 0.01 - sw * 0.14 * q.mv); else hands[i].set(sd * ((who ? sw0 + 0.085 : 0.29) + 0.03 * q.mv), 0.0 + Math.abs(sw) * 0.09 * q.mv, -0.06 - sw * (0.1 + Math.min(sp, 8) * 0.032) * q.mv);
-      hands[i].applyMatrix4(MC);
+      if (reel) hands[i].set(sd * (0.38 + 0.08 * Math.sin(d.reelT * 6 + i)), 0.28 + 0.2 * Math.sin(d.reelT * 7 + i * 2), -0.12); else if (d.cheer > 0) hands[i].set(sd * 0.3, 0.86 + Math.sin(t * 9 + i) * 0.05, -0.12); else if (d.useT > 0) hands[i].set(sd * 0.07, 0.24 + Math.sin(t * 8 + i * 3) * 0.03, -0.32); else if (knife && !i) this.#knife(hands[0], knife, d, q, s, sw, sp); else if (box) hands[i].set(sd * 0.6, 0.33 - sw * 0.16 * q.mv + Math.sin(t * 2.6 + i) * 0.03, 0.01 - sw * 0.14 * q.mv); else hands[i].set(sd * ((who ? sw0 + 0.085 : 0.29) + 0.03 * q.mv), 0.0 + Math.abs(sw) * 0.09 * q.mv, -0.06 - sw * (0.1 + Math.min(sp, 8) * 0.032) * q.mv);
+      if (!knife || i) hands[i].applyMatrix4(MC);
       if (q.low > 0.02) { const cy = Math.cos(q.legs), sy = Math.sin(q.legs), fx = sd * 0.2, fz = -0.55 - sw * 0.14 * q.mv; a3.set(d.x + cy * fx + sy * fz, 0, d.z - sy * fx + cy * fz); a3.y = clamp(d.floorAt ? d.floorAt(a3.x, a3.z) : d.y, d.y - 0.3, d.y + 0.35) + 0.07; hands[i].lerp(a3, q.low); }
       if (q.mvd) hands[i].lerp(a3.fromArray(i ? q.mvd.L : q.mvd.R).applyMatrix4(MC), q.act);
     }
+    if (item) { const k = item === 'med' ? 0.02 : 0.1; this.#put(this.#gun(item), M2.multiplyMatrices(MC, M.compose(P.set(0, k + Math.sin(t * 8) * 0.012, box ? -0.5 : -0.4), QQ.setFromEuler(E.set(0.25, 0, 0)), ONE)), s, WHITE); }
+    if (knife) { GM = MK; dir = v().setFromMatrixColumn(MK, 2).negate(); }
+    // A free hand throws, or holds on to the edge you are climbing over.
+    if (d.throwT > 0.1 && !reel && !box) { const k = 1 - (d.throwT - 0.1) / 0.4; hands[1].lerp(a3.set(lerp(-0.34, -0.06, k), lerp(0.74, 0.24, k * k), lerp(0, -0.6, k)).applyMatrix4(MC), smooth(0, 0.12, k) * smooth(1, 0.7, k)); }
+    if (q.climb > 0.02 && !box) for (let i = armed || knife ? 1 : 0; i < 2; i++) hands[i].lerp(a3.set(i ? -0.2 : 0.2, lerp(0.78, 0.1, d.mantle ? sat(d.mantle.t * 1.3) : 1), -0.34).applyMatrix4(MC), q.climb);
     for (let i = 0; i < 2; i++) {
       const sd = i ? -1 : 1, sh = v().set(sd * sw0, 0.385, 0.01).applyMatrix4(MC), pole = v().copy(out).multiplyScalar(sd * (armed ? 0.55 : 0.35)).addScaledVector(fwdC, -0.55); pole.y -= q.mvd ? lerp(0.75, 0.05, smooth(0.25, 0.6, (i ? q.mvd.L : q.mvd.R)[1])) : reel || d.cheer > 0 ? 0.1 : 0.75;
       if (box) { // a block at each side, with no elbow in it, that points the way an arm would
-        sh.set(sd * 0.2, 0.385, 0.01).applyMatrix4(MC); a3.subVectors(hands[i], sh); sh.set(sd * sw0, who.P.arm, 0).applyMatrix4(MC); if (armed) if (i) a3.copy(out).multiplyScalar(-1).addScaledVector(fwdC, 0.25); else a3.subVectors(hands[0], sh); a3.normalize(); const o = a3.dot(out) * sd; if (o < 0.55) a3.addScaledVector(out, sd * (0.55 - o)).normalize(); seg(sh, hands[i].copy(sh).addScaledVector(a3, box), fwdC, M); this.#part('farm', i, M, s); continue;
+        sh.set(sd * 0.2, 0.385, 0.01).applyMatrix4(MC); a3.subVectors(hands[i], sh); sh.set(sd * sw0, who.P.arm, 0).applyMatrix4(MC); if (armed || (knife && !i)) if (i) a3.copy(out).multiplyScalar(-1).addScaledVector(fwdC, 0.25); else a3.subVectors(hands[0], sh); a3.normalize(); const o = a3.dot(out) * sd; if (o < 0.55) a3.addScaledVector(out, sd * (0.55 - o)).normalize(); seg(sh, hands[i].copy(sh).addScaledVector(a3, box), fwdC, M); this.#part('farm', i, M, s); continue;
       }
-      if (who && armed) { // a person's hand closes round what it holds: the right one upright on the grip, the left one from below
-        X.setFromMatrixColumn(MG, 0).normalize(); Y.setFromMatrixColumn(MG, 1).normalize(); Z.setFromMatrixColumn(MG, 2).normalize(); const u = a1.copy(Y), g = a2.copy(Z).negate(), r = a3.copy(X);
+      if (who && (armed || (knife && !i))) { // a person's hand closes round what it holds: the right one upright on the grip, the left one from below
+        X.setFromMatrixColumn(GM, 0).normalize(); Y.setFromMatrixColumn(GM, 1).normalize(); Z.setFromMatrixColumn(GM, 2).normalize(); const u = a1.copy(Y), g = a2.copy(Z).negate(), r = a3.copy(X);
         if (i) { X.copy(u).multiplyScalar(0.9).addScaledVector(r, -0.44); Z.copy(g).negate(); Y.crossVectors(Z, X); } else { Z.copy(u).multiplyScalar(-0.957).addScaledVector(g, -0.29); Y.copy(g).multiplyScalar(-0.957).addScaledVector(u, 0.29); X.crossVectors(Y, Z); }
-        M2.makeBasis(X, Y, Z); P.set(i ? -FIST[0] : FIST[0], FIST[1], FIST[2]).applyMatrix4(M2); if (i) hands[1].addScaledVector(u, 0.045); else hands[0].addScaledVector(u, -0.075).addScaledVector(g, 0.012); hands[i].sub(P);
+        M2.makeBasis(X, Y, Z); P.set(i ? -FIST[0] : FIST[0], FIST[1], FIST[2]).applyMatrix4(M2); if (i) hands[1].addScaledVector(u, 0.045); else if (armed) hands[0].addScaledVector(u, -0.075).addScaledVector(g, 0.012); hands[i].sub(P);
       }
       const el = bend(sh, hands[i], UA, FA, pole).clone(); seg(sh, el, fwdC, M); this.#part('uarm', i, M, s); seg(el, hands[i], fwdC, M); this.#part('farm', i, M, s);
-      if (who) { if (armed) M.copy(M2).setPosition(hands[i]); else M.setPosition(hands[i]); this.#part('glove', i, M, s); continue; }
-      const f = dir || a3.subVectors(hands[i], el).normalize(); a1.subVectors(el, hands[i]).normalize(); Y.copy(a1); if (dir) Y.y += 0.6; Y.normalize(); Z.copy(f).negate(); X.crossVectors(Y, Z); if (X.lengthSq() < 0.02) X.copy(out); X.normalize(); Z.crossVectors(X, Y); M.makeBasis(X, Y, Z).setPosition(hands[i]); if (d.skin) this.#put(m.glove2, M, s, this.hands[w || d.skin]); else this.#put(m.glove, M, s);
+      if (who) { if (armed || (knife && !i)) M.copy(M2).setPosition(hands[i]); else M.setPosition(hands[i]); this.#part('glove', i, M, s); continue; }
+      const to = armed || !i ? dir : null, f = to || a3.subVectors(hands[i], el).normalize(); a1.subVectors(el, hands[i]).normalize(); Y.copy(a1); if (to) Y.y += 0.6; Y.normalize(); Z.copy(f).negate(); X.crossVectors(Y, Z); if (X.lengthSq() < 0.02) X.copy(out); X.normalize(); Z.crossVectors(X, Y); M.makeBasis(X, Y, Z).setPosition(hands[i]); if (d.skin) this.#put(m.glove2, M, s, this.hands[w || d.skin]); else this.#put(m.glove, M, s);
     }
   }
 }

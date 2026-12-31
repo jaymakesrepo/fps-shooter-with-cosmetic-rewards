@@ -19,7 +19,8 @@ export function options({ set, changed, locker, pic }) {
   const choose = (k, x) => { for (const [y, i] of picks[k].all) i.checked = y === x; }, pc = (x) => `${Math.round(x * 100)}%`;
 
   // ---- the game ----
-  const G = page.Game.box; range(G, 'sens', 'Look speed', 0.2, 3, 0.05, (x) => x.toFixed(2)); range(G, 'fov', 'Field of view', 80, 120, 1, (x) => `${x}°`); range(G, 'vol', 'Sound', 0, 1, 0.05, pc); range(G, 'music', 'Music', 0, 1, 0.05, pc);
+  const G = page.Game.box; choice(G, 'view', 'View', [['first', 'First person'], ['third', 'Third person']], (x) => { put('view', x); paint(); }); range(G, 'sens', 'Look speed', 0.2, 3, 0.05, (x) => x.toFixed(2)); range(G, 'fov', 'Field of view', 80, 120, 1, (x) => `${x}°`); range(G, 'vol', 'Sound', 0, 1, 0.05, pc); range(G, 'music', 'Music', 0, 1, 0.05, pc);
+  words(picks.view.note, 'You can switch in the middle of a dive, too: press B, tap the diver at the top, or press down on the D-pad.');
   tick(G, 'invert', 'Invert up and down'); tick(G, 'sprint', 'Always sprint'); tick(G, 'sway', 'Camera sway and shake'); tick(G, 'autofire', 'Fire by itself on touch'); tick(G, 'hits', 'Strong hit effects');
 
   // ---- the picture ----
@@ -41,7 +42,7 @@ export function options({ set, changed, locker, pic }) {
   const sum = () => { try { return [...performance.getEntriesByType('navigation'), ...performance.getEntriesByType('resource')].reduce((n, e) => n + (e.transferSize || 0), 0); } catch { return 0; } };
   // What is chosen now, whoever chose it: you, Automatic, or your other device.
   function paint() {
-    const p = pic(), q = p.mix(), most = p.most(); seen = p.pace.level; choose('quality', v.own ? 'own' : v.quality); choose('lines', v.lines); choose('limit', v.limit); choose('shadows', q.shadows); for (const [x, i] of picks.edges.all) i.disabled = x > most; choose('edges', Math.min(q.edges, most)); for (const k of ['glow', 'corners', 'air', 'plants']) ticks[k].checked = q[k];
+    const p = pic(), q = p.mix(), most = p.most(); seen = p.pace.level; choose('quality', v.own ? 'own' : v.quality); choose('lines', v.lines); choose('limit', v.limit); choose('view', v.view); choose('shadows', q.shadows); for (const [x, i] of picks.edges.all) i.disabled = x > most; choose('edges', Math.min(q.edges, most)); for (const k of ['glow', 'corners', 'air', 'plants']) ticks[k].checked = q[k];
     choose('region', locker.d.rg); choose('data', v.data); words(picks.edges.note, most < 4 ? `At this Quality, ${most ? '4×' : '2× or 4×'} would need too much memory.` : '');
     words(picks.data.note, v.data === 'low' ? 'The wins board is only fetched when you open it.' : 'The wins board keeps itself up to date.'); const n = sum(); words(load, `${n > 5e4 ? `Loaded this time: ${(n / 1e6).toFixed(1)} MB. ` : ''}Diving needs no internet: your device draws the picture instead of streaming it, so there is no bitrate to set.`); tell();
   }

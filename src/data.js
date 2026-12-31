@@ -12,7 +12,7 @@ export const GUNS = {
 };
 // ARMS: every gun there is. GUN_IDS: those that come in finishes to win. The launcher is only ever found on the sand.
 export const ARMS = Object.keys(GUNS), GUN_IDS = ARMS.filter((g) => !GUNS[g].swim);
-export const KNIFE = { name: 'Shucker', dmg: 45, back: 1.6, reach: 2.1, rate: 2.1 };
+export const KNIFE = { plain: 'shucker', name: 'Shucker', dmg: 45, back: 1.6, reach: 2.1, rate: 2.1 };
 
 // Loot grades, flown as signal flags: white, blue, red, yellow.
 export const TIERS = [

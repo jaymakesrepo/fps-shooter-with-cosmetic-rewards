@@ -152,7 +152,7 @@ export class Hud {
   }
 
   // ---- once a frame --------------------------------------------------------------------
-  // o: { a, yaw, drop, spread (pixels), foe, scoped, big, offer }
+  // o: { a, yaw, drop, spread (pixels), foe, eyes (first person), shut, scoped, big, offer }
   update(dt, o) {
     const { g } = this, a = o.a, t = g.tide; this.frame++;
     this.#compass(o.yaw, a, t); if (this.frame % 2 === 0) this.#map(this.mx, 360, o.drop ? 190 : 112, a ? a.x : t.x, a ? a.z : t.z, a, o.yaw, false); flip($('big'), 'on', o.big); if (o.big && this.frame % 2) this.#map(this.bx, 1200, SPAN, 0, 0, a, o.yaw, true);
@@ -176,7 +176,8 @@ export class Hud {
       s.x.clearRect(0, 0, 150, 100); if (pic) { const im = this.thumbs.get(pic), k = Math.min(146 / im.width, 96 / im.height); s.x.drawImage(im, 75 - (im.width * k) / 2, 50 - (im.height * k) / 2, im.width * k, im.height * k); }
     }
     const A = $('ammo'), w = a.slot, gd = w && GUNS[w.id]; say(A.children[0], w ? w.mag : ''); say(A.children[1], w ? a.ammo[gd.ammo] : ''); say(A.children[2], w ? (a.reloadT > 0 ? 'Reloading' : w.mag === 0 && a.ammo[gd.ammo] === 0 ? (gd.swim ? 'No torpedoes' : 'Out of rounds') : AMMO[gd.ammo].name) : PRIZE[this.knife]?.name || KNIFE.name); flip(A, 'dry', w && w.mag <= gd.mag * 0.2);
-    const c = $('aim'); css(c, '--g', `${Math.round(o.spread)}px`); flip(c, 'foe', o.foe); flip(c, 'off', o.scoped || (w && a.ads > 0.55) || a.mantle || a.use); flip(c, 'dot', !w || a.running); flip($('scope'), 'on', o.scoped);
+    const c = $('aim'); css(c, '--g', `${Math.round(o.spread)}px`); flip(c, 'foe', o.foe); flip(c, 'off', o.scoped || (w && a.ads > 0.55 && o.eyes) || a.mantle || a.use); flip(c, 'dot', !w || a.running); flip(c, 'shut', o.shut && !a.running);   // shut: something is in the way of your gun, though not of your eye
+    flip($('scope'), 'on', o.scoped);
     const u = $('use'), fell = a.state === 'felled', h = fell && a.helper?.use ? a.helper : null, use = h ? h.use : a.use; flip(this.root, 'floored', fell); flip(u, 'on', fell || !!use); flip(u, 'air', fell && !h);
     if (use || fell) { u.children[0].style.width = `${(sat(use ? use.t : a.air / 100) * 100).toFixed(1)}%`; say(u.children[1], h ? `${h.name} is helping you up` : fell ? `${airOf(a)} s of air left` : use.mate ? `Helping ${use.mate.name} up` : ITEMS[use.id].name); }
     for (const q of this.arcs) { if (q.t > 1.6) continue; q.t += dt; css(q.e, 'opacity', sat((1.5 - q.t) * 1.6).toFixed(2)); q.e.style.transform = `rotate(${(Math.atan2(q.x - a.x, -(q.z - a.z)) + o.yaw).toFixed(3)}rad)`; }

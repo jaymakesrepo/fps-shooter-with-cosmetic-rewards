@@ -148,13 +148,14 @@ export class View {
     // Flash and world points.
     const f = this.fl, lit = sat(1 - st / 0.055); f.visible = lit > 0 && !this.knife && !s.scoped; this.gunG.updateMatrix(); const mz = this.info.muzzle; f.position.set(mz[0], mz[1], mz[2] - 0.03).applyMatrix4(this.gunG.matrix); f.scale.setScalar(({ grouper: 0.95, longfin: 0.85, minnow: 0.5, mako: 1.15 }[this.id] || 0.6) * (0.8 + 0.4 * lit)); f.material.uniforms.k.value = lit;
     this.sway.updateWorldMatrix(true, false); this.gunG.updateWorldMatrix(false, true); this.muzzle.set(...mz).applyMatrix4(this.gunG.matrixWorld); if (this.info.eject) this.eject.set(...this.info.eject).applyMatrix4(this.gunG.matrixWorld);
-    this.#ribbon(show, dt);
+    this.#ribbon(show, dt, s.blade || this.cur.matrixWorld);
   }
 
-  #ribbon(on, dt) {
+  // m: where the blade is. In third person that is in your diver's hand.
+  #ribbon(on, dt, m) {
     const h = this.hist; if (!this.knife) { this.trail.visible = false; return; }
     for (const p of h) p.t += dt; while (h.length && h[h.length - 1].t > 0.24) h.pop();
-    if (on) { const m = this.cur.matrixWorld, len = this.id === 'shucker' ? 0.17 : 0.25; h.unshift({ a: new THREE.Vector3(0, 0, -0.06).applyMatrix4(m), b: new THREE.Vector3(0, 0.02, -len).applyMatrix4(m), t: 0 }); if (h.length > this.tn) h.pop(); }
+    if (m !== this.from) { this.from = m; h.length = 0; } if (on) { const len = this.id === 'shucker' ? 0.17 : 0.25; h.unshift({ a: new THREE.Vector3(0, 0, -0.06).applyMatrix4(m), b: new THREE.Vector3(0, 0.02, -len).applyMatrix4(m), t: 0 }); if (h.length > this.tn) h.pop(); }
     this.trail.visible = h.length > 1; if (h.length < 2) return;
     for (let i = 0; i < this.tn; i++) { const p = h[Math.min(i, h.length - 1)]; p.a.toArray(this.tp, i * 6); p.b.toArray(this.tp, i * 6 + 3); const u = sat(p.t / 0.24); this.ta[i * 4] = u; this.ta[i * 4 + 1] = 0; this.ta[i * 4 + 2] = u; this.ta[i * 4 + 3] = 1; }
     const g = this.trail.geometry; g.attributes.position.needsUpdate = g.attributes.uv.needsUpdate = true; const q = this.trailM.uniforms, [ca, cb] = STREAK[this.id] || FAINT; q.rb.value = this.id === 'rainbow' ? 1 : 0; q.ca.value.fromArray(ca); q.cb.value.fromArray(cb); q.k.value = 1;
