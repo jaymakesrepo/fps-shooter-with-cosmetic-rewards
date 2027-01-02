@@ -14,7 +14,7 @@ const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } ca
 const num = (v) => (Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
 const some = (list, from) => (Array.isArray(from) ? list.filter((p) => from.includes(p)) : []);
 const DAYS = 400;                                        // finished daily challenges remembered, one line each
-const isSkin = (p) => PRIZE[p]?.of === 'suit' || isDiver(p);   // suits and season divers are who you are, like the octopuses, so they are kept as your skin
+const isSkin = (p) => PRIZE[p]?.of === 'suit' || isDiver(p);   // suits, and the divers of the seasons and of Couch+, are who you are, like the octopuses, so they are kept as your skin
 // Of a season's challenges: how far each has got, and how many are done.
 const tally = (sn, sc) => Object.fromEntries(setOf(themeOf(sn)).map((c) => [c.id, Math.min(c.need, num(sc?.[c.id]))]).filter(([, n]) => n)), doneIn = (sn, sc) => setOf(themeOf(sn)).filter((c) => sc[c.id] === c.need).length;
 
