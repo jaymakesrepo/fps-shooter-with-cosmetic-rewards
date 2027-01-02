@@ -77,6 +77,9 @@ const WEAR = {
     const NAVY = rubber(0x14344a); A.tube([[0.05, 0.0262], [0.12, 0.0305], [0.2, 0.0365], [0.28, 0.039], [A.L, 0.037]], this.hand); A.hem(0.036, 0.07, 0.0285, NAVY);
     if (A.left) { const m = A.at(0.053, 0.032, [-0.45, 0.8, 0.5]); A.K.push(m); A.K.add(rbox(0.036, 0.038, 0.014, 0.006, 2), null, NAVY); A.K.add(ring(0.0145, 0.0022, 22, 6), xf(0, 0, 0.007), SHINE); A.K.add(cyl(0.0138, 0.0138, 0.003, 20), xf(0, 0, 0.007, Math.PI / 2, 0, 0), { color: 0x7fe9ff, glow: 0.5 }); for (const [r, l] of [[0.6, 0.0085], [-1.3, 0.0115]]) A.K.add(rbox(0.0018, l, 0.001, 0.0004, 1), xf(-Math.sin(r) * l * 0.45, Math.cos(r) * l * 0.45, 0.0094, 0, 0, r), NAVY); A.K.pop(); }
   } },
+  snug: { hand: skinOf(0xe0aa84), nail: skinOf(0xf2c9ac), half: knit(0xf0ad2c), thin: 0.9, arm(A) {
+    const PJ = cloth(0x9c2b40), PIPE = cloth(0xfdf0d8), WOOL = knit(0xf0ad2c); A.tube([[0.012, 0.0325], [0.03, 0.0345], [0.075, 0.0365]], WOOL); A.hem(0.006, 0.02, 0.0325, WOOL, 0.0026); A.tube([[0.07, 0.0505], [0.08, 0.0525], [0.14, 0.0515], [0.21, 0.054], [0.3, 0.06], [A.L, 0.062]], PJ, 0.0032); A.hem(0.062, 0.072, 0.0505, PIPE, 0.0032); A.hem(0.112, 0.118, 0.052, PIPE, 0.0028); A.mouth(0.06, 0.05);
+  } },
   wick: { hand: skinOf(0xeeb48e), nail: skinOf(0xf6cdb2), thin: 0.9, arm(A) {
     const COAT = rubber(0xf2b01e, 0.42); A.tube([[0.052, 0.044], [0.06, 0.0465], [0.11, 0.0455], [0.2, 0.05], [0.29, 0.056], [A.L, 0.058]], COAT, 0.0024); A.hem(0.05, 0.102, 0.0462, rubber(0xffd066, 0.42)); A.mouth(0.053, 0.0445); A.K.add(cyl(0.007, 0.007, 0.004, 14), A.at(0.076, 0.0505, [-0.2, 0.8, 0.6]).multiply(xf(0, 0, 0, Math.PI / 2, 0, 0)), SHINE);
   } },

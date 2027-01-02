@@ -141,7 +141,7 @@ export class Locker {
   get someone() { return !!skinOf(this.skin)?.by; }
   dress(id) { if (this.can(id) && this.d.skin !== id) { this.d.skin = id; this.save(); } }
   // The one you are nearest to. A win takes about three dives, and there is one challenge a day. The season has its own place on the page, and so do its divers.
-  get next() { const far = (k) => this.left(k) * ({ dives: 1, days: 2.5 }[k.by] || 3); return [...PEOPLE, ...SKINS].filter((k) => k.by !== 'season' && k.by !== 'claude' && this.left(k)).sort((a, b) => far(a) - far(b))[0] || null; }
+  get next() { const far = (k) => this.left(k) * ({ dives: 1, days: 2.5 }[k.by] || 3); return [...PEOPLE, ...SKINS].filter((k) => k.by !== 'season' && k.by !== 'claude' && k.by !== 'couch' && this.left(k)).sort((a, b) => far(a) - far(b))[0] || null; }
 
   // Everything won and not yet seen, in the order to show it.
   get waiting() { const d = this.d; return [...(d.pending.length ? [{ kind: 'prize', list: d.pending }] : []), ...d.fresh.map((p) => (isDiver(p) ? { kind: 'skin', k: skinOf(p), p } : { kind: PRIZE[p].season ? 'season' : 'bonus', p })), ...[...PEOPLE.filter((k) => k.need && k.by !== 'season' && !this.left(k) && !d.met.includes(k.id)), ...SKINS.filter((k) => k.need > d.shown && !this.left(k))].map((k) => ({ kind: 'skin', k }))]; }

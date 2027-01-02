@@ -10,7 +10,7 @@ Dive solo against 19 rivals, or in a crew of four against four other crews. In a
 
 Win a dive and you choose a prize, such as a rainbow knife or a gold gun. There are a hundred prizes in all: painted guns and knives, bells, suits, trails and victory moves. A new challenge every day earns a bonus prize.
 
-You can also choose who you are. Juno Reef and Wick are there from the start, and six more people join you as you dive, win and finish daily challenges, each with a face, hair and clothes of their own. Eight more come with the seasons, one with each. Wins unlock five octopus skins too. Three more, Clawd, Spark and Prompt, are only for people signed in with Claude.
+You can also choose who you are. Juno Reef and Wick are there from the start, and six more people join you as you dive, win and finish daily challenges, each with a face, hair and clothes of their own. Eight more come with the seasons, one with each. Wins unlock five octopus skins too. Three more, Clawd, Spark and Prompt, are only for people signed in with Claude, and Snug, who went to bed and woke up on the seabed, comes only with Couch+.
 
 A new season begins every month, with its own light and weather. Every dive earns points for its Diver Pass, which has ten prizes. The pass is free, and everybody has it. Each season also has eight challenges of its own: finish any six and its diver is yours to play as. There are eight seasons and they take turns, so whatever you miss comes round again.
 
@@ -30,7 +30,7 @@ Diving earns coins: 10 for a dive, 5 for each rival you reel in, 60 for a win, 4
 
 The shop sells 46 things: emotes, finishes for the guns, suits, bells, knives and trails. Four of them cost less each day.
 
-**Couch+** costs 1,000 coins for 30 days. It brings the mode maker, a Sofa set that you keep, and half off in the daily deals. It goes with your account, so you have to be signed in, and it stops by itself.
+**Couch+** costs 1,000 coins for 30 days. It brings Snug, a whole new diver, and a Sofa set, both yours to keep, along with the mode maker and half off in the daily deals. It goes with your account, so you have to be signed in, and it stops by itself.
 
 Emotes go on a wheel, which works in a dive and on the first screen. Three are there from the start.
 

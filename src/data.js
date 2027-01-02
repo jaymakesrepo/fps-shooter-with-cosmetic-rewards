@@ -123,7 +123,8 @@ const EMOTES = [
 ];
 const LOTS = [lot('duck', 'Duckie', true), lot('neon', 'Neon', true), lot('nacre', 'Pearl', true), lot('galleon', 'Galleon', true)], guns = (L) => L.slice(0, GUN_IDS.length);
 export const SHOP = [...EMOTES, ...LOTS.flatMap(guns), ...LOTS.map((L) => L[GUN_IDS.length + 1]), ...LOTS.map((L) => L[GUN_IDS.length]), blade('fishbone', 'Fishbone', 300), blade('paddle', 'Paddle', 200), trail('bunting', 'Bunting wake', 150), trail('ink', 'Ink wake', 150)];
-export const COUCH = [emote('couchtime', 'Couch time', 'Feet up. The sea can wait.'), ...lot('sofa', 'Sofa').reverse(), blade('remote', 'Remote'), trail('popcorn', 'Popcorn wake')];
+PRIZE.snug = { name: 'Snug', of: 'diver', model: 'snug' };
+export const COUCH = ['snug', emote('couchtime', 'Couch time', 'Feet up. The sea can wait.'), ...lot('sofa', 'Sofa').reverse(), blade('remote', 'Remote'), trail('popcorn', 'Popcorn wake')];
 
 // EARNED is what diving has brought you, and what the wins board shows. ALL is everything there is to have.
 export const EARNED = [...WON, ...BONUS, ...SEASONAL], ALL = [...EARNED, ...SHOP, ...COUCH, ...FREE], isDiver = (p) => PRIZE[p]?.of === 'diver', isEmote = (p) => PRIZE[p]?.of === 'emote';
@@ -147,6 +148,7 @@ export const PEOPLE = [
   { id: 'nim', name: 'Captain Nim', by: 'wins', need: 2, what: 'Has retired four times so far.' },
   { id: 'kettle', name: 'Old Kettle', by: 'dives', need: 20, what: 'Went down with a ship in 1911 and walked home.' },
   { id: 'oona', name: 'Oona', by: 'wins', need: 4, what: 'Nobody saw her arrive. Hums.' },
+  { id: 'snug', name: 'Snug', by: 'couch', need: 1, what: 'Went to bed and woke up on the seabed. Has asked for five more minutes.' },
   { id: 'clawd', name: 'Clawd', by: 'claude', need: 1, small: 0.56, what: 'The little mascot of Claude Code, fan-made. Always lends a hand, despite having none.' },
   { id: 'spark', name: 'Spark', by: 'claude', need: 1, what: 'A sea star with twelve arms on its head and a bright idea on each.' },
   { id: 'prompt', name: 'Prompt', by: 'claude', need: 1, what: 'Half diver, half computer. Waiting for you to say something.' },
@@ -162,10 +164,10 @@ export const SKINS = [
   { id: 'kraken', name: 'Kraken', need: 12, what: 'Gold bands, lit suckers and a crown of spines.' },
 ];
 export const personOf = (skin) => PEOPLE.find((p) => p.id === skin), isOcto = (skin) => !!skin && SKINS.some((k) => k.id === skin), skinOf = (skin) => personOf(skin) || SKINS.find((k) => k.id === skin);
-// Can you meet them in a dive? Everybody but the divers of other seasons, and those who come with signing in, who are nobody but you.
-export const about = (k, guest) => (k.by === 'season' ? k.id === guest : k.by !== 'claude');
-// How many more wins, dives or daily challenges it takes to wear one of these, for somebody who has done this many. A season's diver is simply yours or not, and some need you signed in: a member.
-export const toGo = (k, { wins, dives, days, owned = [], member = false }) => (k.by === 'claude' ? (member ? 0 : k.need) : k.by === 'season' ? (owned.includes(k.id) ? 0 : k.need) : Math.max(0, k.need - ({ dives, days }[k.by] ?? wins)));
+// Can you meet them in a dive? Everybody but the divers of other seasons, and those who come with signing in or with Couch+, who are nobody but you.
+export const about = (k, guest) => (k.by === 'season' ? k.id === guest : k.by !== 'claude' && k.by !== 'couch');
+// How many more wins, dives or daily challenges it takes to wear one of these, for somebody who has done this many. A season's diver and the one from Couch+ are simply yours or not, and some need you signed in: a member.
+export const toGo = (k, { wins, dives, days, owned = [], member = false }) => (k.by === 'claude' ? (member ? 0 : k.need) : k.by === 'season' || k.by === 'couch' ? (owned.includes(k.id) ? 0 : k.need) : Math.max(0, k.need - ({ dives, days }[k.by] ?? wins)));
 
 // Measured over 60 solo matches each with a stand-in player: an ordinary one wins about 8 in 10 calm dives, 2 or 3 in 10 choppy ones and
 // next to none in a gale; a beginner about 7 in 10 calm ones and 1 or 2 in 10 choppy ones. Leaving the boss alone costs nobody a win. 'open' and 'first' are the gentler first minute.

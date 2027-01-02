@@ -6,8 +6,9 @@ import { $, make } from './menu.js';
 const say = (e, s) => { if (e.textContent !== s) e.textContent = s; }, many = (n) => n.toLocaleString('en'), on = (ms) => new Date(ms).toLocaleDateString('en', { day: 'numeric', month: 'long' });
 export const EARN = [['Finish a dive', PAY.dive], ['Each rival you reel in', PAY.reel], ['Win', PAY.win], ["Today's challenge", PAY.day], ['A season challenge', PAY.challenge]];
 const COMES = [
-  ['bell*sofa', 'The Sofa set', 'A bell, a suit and a finish for every gun, with the Remote, the Popcorn wake and Couch time. Yours to keep.'],
-  ['', 'Your own game modes', 'Make them, play them, and share them with everybody who can open this game.'],
+  ['face*snug', 'Snug', 'A whole new diver who comes only with Couch+. Yours to keep.'],
+  ['bell*sofa', 'The Sofa set', 'A bell, a suit, a finish for every gun, a knife, a wake and an emote. Yours to keep.'],
+  ['', 'Your own game modes', 'Make them, play them, and share them with other players.'],
   ['wake*bunting', `Shop deals at ${CUT.plus * 100}% off`, `Everybody else gets ${(1 - CUT.deal) * 100}% off.`],
 ];
 
@@ -20,7 +21,7 @@ function maker(c) {
 // see: show what came with it in the locker.
 export function couchView({ locker, thumbs, sound, click, sign, see }) {
   let sure = false, just = false;
-  for (const [k, name, what] of COMES) { const li = make('li', $('c-list')), c = make('canvas', li, { width: 300, height: 120 }), p = make('p', li); if (k) c._k = k; else maker(c); make('b', p, { textContent: name }); make('span', p, { textContent: what }); }
+  for (const [k, name, what] of COMES) { const li = make('li', $('c-list')), who = k.startsWith('face'), c = make('canvas', li, { width: who ? 128 : 300, height: who ? 128 : 120, className: who ? 'who' : '' }), p = make('p', li); if (k) c._k = k; else maker(c); make('b', p, { textContent: name }); make('span', p, { textContent: what }); }
   for (const [what, n] of EARN) { const d = make('div', $('c-how')); make('dt', d, { textContent: what }); make('dd', d, { textContent: `+${n}` }); }
 
   function card(fresh = false) {
@@ -28,7 +29,7 @@ export function couchView({ locker, thumbs, sound, click, sign, see }) {
     const { coins, couch, member } = locker, more = PLUS.price - coins, b = $('c-in'), end = on(couch.end); if (more > 0) sure = false;
     $('c-coins').replaceChildren(make('i', $('c-coins'), { className: 'coin' }), many(coins));
     say($('c-say'), just ? `Couch+ is on until ${end}. What came with it is in your locker.` : sure ? `That leaves you ${many(coins - PLUS.price)} coins. It stops by itself ${couch.on ? `on ${on(couch.end + PLUS.days * 864e5)}` : `after ${PLUS.days} days`}.`
-      : couch.on ? `Couch+ is on until ${end}. Then it stops by itself, and you keep the Sofa set and the modes you made.` : couch.ever && member ? `Couch+ ended on ${end}. The Sofa set and the modes you made are still yours.`
+      : couch.on ? `Couch+ is on until ${end}. Then it stops by itself, and you keep Snug, the Sofa set and the modes you made.` : couch.ever && member ? `Couch+ ended on ${end}. Snug, the Sofa set and the modes you made are still yours.`
         : `${many(PLUS.price)} coins for ${PLUS.days} days. Coins come from diving, never from money, and it stops by itself.${member ? '' : ' It goes with your account, so sign in first.'}`);
     b.disabled = member && !just && more > 0; b.textContent = just ? 'See what you got' : !member ? 'Sign in with Claude' : more > 0 ? `${many(more)} more coins to go` : sure ? `Yes, pay ${many(PLUS.price)} coins` : couch.on ? `Add ${PLUS.days} days for ${many(PLUS.price)} coins` : `Get it for ${many(PLUS.price)} coins`;
   }
